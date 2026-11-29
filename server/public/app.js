@@ -3376,13 +3376,7 @@ document.addEventListener('click', async e => {
 			await loadMessages(S.active, true).catch(err => toast(err.message))
 			return renderMessages(false)
 		}
-		case 'view-img': {
-			const v = document.createElement('div')
-			v.className = 'viewer'
-			v.innerHTML = `<img src="${el.src}" alt=""><button aria-label="Cerrar">✕</button>`
-			v.onclick = () => v.remove()
-			return document.body.appendChild(v)
-		}
+		case 'view-img': return openImageViewer(el.src)
 		case 'add-account': return openAddAccount()
 		case 'tpl-chat': e.preventDefault(); return openTemplateChat()
 		case 'new-campaign': return openNewCampaign()
@@ -4055,6 +4049,68 @@ function renderLiveUI() {
 	if (S.active && $('#c-banners')) renderChatHeader()
 }
 setInterval(() => { if ((S.live || []).length) { if (!liveActive().length) stopLiveWatch(); else renderLiveUI() } }, 30000)
+
+// ---------- Visor de fotos: acercar, alejar y mover ----------
+function openImageViewer(src) {
+	document.querySelector('.iv')?.remove()
+	const v = document.createElement('div')
+	v.className = 'iv'
+	v.innerHTML = `<div class="iv-bar">
+		<button data-z="out" aria-label="Alejar">−</button><span class="iv-pct">100%</span><button data-z="in" aria-label="Acercar">+</button>
+		<button data-z="fit" aria-label="Ajustar">⤢</button>
+		<a href="${src}" download="foto.jpg" aria-label="Descargar">⬇︎</a>
+		<a href="${src}" target="_blank" rel="noopener" aria-label="Abrir en otra pestaña">↗︎</a>
+		<button data-z="close" aria-label="Cerrar">✕</button></div>
+		<img src="${src}" alt="" draggable="false">`
+	document.body.appendChild(v)
+	const img = v.querySelector('img'), pct = v.querySelector('.iv-pct')
+	let fit = 1, s = 1, x = 0, y = 0
+	const apply = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${s})`; pct.textContent = Math.round(s / fit * 100) + '%' }
+	const clamp = () => {
+		const w = img.naturalWidth * s, h = img.naturalHeight * s, W = v.clientWidth, H = v.clientHeight
+		x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, x))
+		y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, y))
+	}
+	const reset = () => { fit = Math.min(v.clientWidth / img.naturalWidth, v.clientHeight / img.naturalHeight, 1); s = fit; clamp(); apply() }
+	// Acercar/alejar dejando fijo el punto (cx, cy)
+	const zoomAt = (ns, cx = v.clientWidth / 2, cy = v.clientHeight / 2) => {
+		ns = Math.max(fit, Math.min(fit * 8, ns))
+		x = cx - (cx - x) * ns / s; y = cy - (cy - y) * ns / s; s = ns; clamp(); apply()
+	}
+	if (img.complete && img.naturalWidth) reset(); else img.onload = reset
+	const close = () => { v.remove(); document.removeEventListener('keydown', key) }
+	const key = e => { if (e.key === 'Escape') close(); if (e.key === '+' || e.key === '=') zoomAt(s * 1.4); if (e.key === '-') zoomAt(s / 1.4); if (e.key === '0') reset() }
+	document.addEventListener('keydown', key)
+	addEventListener('resize', () => { if (document.body.contains(v)) reset() })
+	v.querySelector('.iv-bar').onclick = e => {
+		const z = e.target.closest('[data-z]')?.dataset.z
+		if (z === 'in') zoomAt(s * 1.5); else if (z === 'out') zoomAt(s / 1.5); else if (z === 'fit') reset(); else if (z === 'close') close()
+	}
+	v.addEventListener('wheel', e => { e.preventDefault(); zoomAt(s * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY) }, { passive: false })
+	v.addEventListener('dblclick', e => { if (e.target.closest('.iv-bar')) return; s > fit * 1.05 ? reset() : zoomAt(fit * 2.5, e.clientX, e.clientY) })
+	// Mover con el mouse o el dedo; con dos dedos, pellizcar para acercar
+	const pts = new Map(); let pinch = null, moved = false, lastTap = 0
+	v.addEventListener('pointerdown', e => { if (e.target.closest('.iv-bar')) return; v.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false
+		if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s } } })
+	v.addEventListener('pointermove', e => {
+		const p = pts.get(e.pointerId); if (!p) return
+		if (pts.size === 2 && pinch) {
+			pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+			const [a, b] = [...pts.values()]
+			zoomAt(pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); moved = true; return
+		}
+		const dx = e.clientX - p.x, dy = e.clientY - p.y
+		if (Math.abs(dx) + Math.abs(dy) > 3) moved = true
+		x += dx; y += dy; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); clamp(); apply()
+	})
+	const up = e => {
+		pts.delete(e.pointerId); if (pts.size < 2) pinch = null
+		if (e.type !== 'pointerup' || moved || e.target.closest('.iv-bar')) return
+		// Doble toque en el celular: acercar / volver a ajustar
+		if (e.pointerType === 'touch') { if (Date.now() - lastTap < 300) { s > fit * 1.05 ? reset() : zoomAt(fit * 2.5, e.clientX, e.clientY); lastTap = 0 } else lastTap = Date.now() }
+	}
+	v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up)
+}
 
 async function boot() {
 	if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})

@@ -911,3 +911,13 @@ select option { background: var(--card); color: var(--text); }
 /* Siguiente mensaje de un envío */
 .next-send { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 13.5px; color: var(--text-2, var(--muted)); }
 .next-send b { font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* Visor de fotos */
+.iv { position: fixed; inset: 0; z-index: 40; background: #000; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.iv:active { cursor: grabbing; }
+.iv img { position: absolute; left: 0; top: 0; max-width: none; max-height: none; transform-origin: 0 0; border-radius: 0; }
+.iv-bar { position: absolute; z-index: 2; top: calc(10px + var(--safe-top)); right: 10px; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px;
+	background: rgba(40, 40, 44, 0.72); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); cursor: default; }
+.iv-bar button, .iv-bar a { width: 38px; height: 38px; border: 0; border-radius: 50%; background: none; color: #fff; font-size: 19px; display: grid; place-items: center; text-decoration: none; }
+.iv-bar button:hover, .iv-bar a:hover { background: rgba(255, 255, 255, 0.14); }
+.iv-pct { color: #fff; font-size: 13px; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
