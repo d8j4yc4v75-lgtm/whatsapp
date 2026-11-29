@@ -209,7 +209,7 @@ export class CampaignRunner {
 		if (!c) return null
 		const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? GROUP BY status').all(id).map(r => [r.status, r.n]))
 		const read = db.prepare(`
-			SELECT COUNT(*) AS n FROM campaign_items i JOIN messages m ON m.id = i.message_id
+			SELECT COUNT(*) AS n FROM campaign_items i JOIN messages m ON m.account_id = i.sent_by AND m.id = i.message_id
 			WHERE i.campaign_id = ? AND m.status >= 4`).get(id).n
 		const withChat = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'skipped' AND error LIKE 'Ya tiene chat%'").get(id).n
 		const replied = db.prepare(`
