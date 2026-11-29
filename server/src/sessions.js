@@ -1225,6 +1225,7 @@ export class SessionManager extends EventEmitter {
 			info.proxyError = s?.proxyError || null
 			info.reserve = Boolean(a.reserve)
 			info.restAllow = a.rest_allow || 0
+			info.dailyManual = a.daily_manual || 0
 		}
 		if (a.kind === 'cloud') {
 			const cfg = JSON.parse(a.cloud || '{}')

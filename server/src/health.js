@@ -8,6 +8,8 @@ for (const sql of [
 	'ALTER TABLE accounts ADD COLUMN rest_ended_at INTEGER',
 	// Mensajes al día que tú permites aunque el número esté descansando (0 = ninguno)
 	'ALTER TABLE accounts ADD COLUMN rest_allow INTEGER NOT NULL DEFAULT 0',
+	// Envíos al día que tú fijas a mano para este número (0 = automático)
+	'ALTER TABLE accounts ADD COLUMN daily_manual INTEGER NOT NULL DEFAULT 0',
 	// Restricción de WhatsApp (no puede iniciar chats nuevos) y hasta cuándo, según WhatsApp mismo
 	'ALTER TABLE accounts ADD COLUMN restricted_until INTEGER',
 	'ALTER TABLE accounts ADD COLUMN restriction_type TEXT',
@@ -199,5 +201,9 @@ export function accountHealth(accountId, status) {
 		if (suggestedDaily > 0 && level !== 'red') suggestedDaily = Math.max(Math.min(suggestedDaily, 3), Math.round(suggestedDaily * factor))
 		warmup = { phase: a.warmup_phase, score: a.warmup_score ?? null, factor }
 	}
-	return { level, reason, rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, warmup, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
+	// Tope a mano: manda sobre el automático (antigüedad, calentamiento y tope del envío). No aplica si está
+	// desconectado, restringido, descansando o con rechazos: ahí manda la salud.
+	const manual = a.daily_manual > 0 && level !== 'red' ? a.daily_manual : 0
+	if (manual) suggestedDaily = manual
+	return { level, reason, rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, manual, warmup, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
 }

@@ -2421,7 +2421,9 @@ function renderAccount(id, full) {
 				<div class="item"><span class="grow">Semáforo</span><span>${healthDot(a)} ${HEALTH[h.level][1]}</span></div>
 				<div class="item"><span class="grow">Rechazos de WhatsApp</span><span>${h.rejections24h} en 24 h · ${h.rejections72h} en 3 días</span></div>
 				<div class="item"><span class="grow">Días vinculado</span><span>${h.ageDays}</span></div>
-				<div class="item"><span class="grow">Envíos sugeridos hoy${h.warmup ? `<small>Ajustado por el calentamiento: ×${h.warmup.factor}</small>` : ''}</span><span><b>${h.suggestedDaily}</b></span></div>
+				<div class="item"><span class="grow">Envíos sugeridos hoy${h.manual ? '<small>Fijado a mano</small>' : h.warmup ? `<small>Ajustado por el calentamiento: ×${h.warmup.factor}</small>` : ''}</span><span><b>${h.suggestedDaily}</b></span></div>
+				<div class="item"><span class="grow">Envíos al día a mano<small>0 = automático. Cambia también los envíos en curso; siguen las pausas y el tope por hora.</small></span><input type="number" id="ac-daily-manual" min="0" max="200" value="${a.dailyManual || 0}" class="num"></div>
+				<button class="btn" data-act="daily-manual" data-val="${a.id}">Guardar envíos al día</button>
 				${h.warmup ? `<a class="item" href="#/warmup"><span class="grow">Calentamiento<small>Fase ${h.warmup.phase + 1} de 5 · ${['Recién vinculado', 'Primeros pasos', 'Socializando', 'Activo', 'Listo'][h.warmup.phase] || ''}${h.warmup.score != null ? ` · madurez ${h.warmup.score}/100` : ''}</small></span>${IC.chevron}</a>` : ''}
 			</div>
 			${h.restUntil ? `<div class="group"><div class="item"><span class="grow">Permitir mientras descansa<small>Mensajes de envíos masivos al día (0 = ninguno)</small></span><input type="number" id="ac-rest-allow" min="0" max="50" value="${a.restAllow || 0}" class="num"></div><button class="btn" data-act="rest-allow" data-val="${a.id}">Guardar</button></div>` : ''}
@@ -3430,6 +3432,15 @@ document.addEventListener('click', async e => {
 				S.campaigns = S.campaigns.map(x => x.id === upd.id ? upd : x)
 				renderCampaignList()
 				toast(upd.forced ? '⚡ Enviando sin límites (con pausas entre mensajes)' : 'Volvió a los límites normales')
+			} catch (err) { toast(err.message) }
+			return
+		}
+		case 'daily-manual': {
+			const n = Math.max(0, Math.min(200, Number($('#ac-daily-manual')?.value) || 0))
+			try {
+				Object.assign(account(Number(val)), await api('PATCH', `/accounts/${val}`, { dailyManual: n }))
+				toast(n ? `Este número podrá mandar ${n} al día en los envíos (con pausas)` : 'Volvió al tope automático')
+				render()
 			} catch (err) { toast(err.message) }
 			return
 		}

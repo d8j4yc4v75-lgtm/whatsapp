@@ -369,6 +369,8 @@ export class CampaignRunner {
 
 	/** Tope diario de un número en este envío (el mismo cálculo para enviar y para la estimación) */
 	dailyLimitFor(c, acc, health) {
+		// Si fijaste a mano cuántos manda este número al día, se usa ese número exacto (también en envíos en curso)
+		if (health?.manual) return health.manual + this.extraToday(c)
 		let base = c.auto_ramp !== 0 && health ? Math.min(c.daily_per_number, health.suggestedDaily) : c.daily_per_number
 		// Freno: si casi nadie le contesta, baja a la mitad (con «subir poco a poco» ya lo hace la salud)
 		if (c.auto_ramp === 0) { const rr = replyStats(acc); if (rr.sent >= 30 && rr.rate < 0.05) base = Math.ceil(base / 2) }
