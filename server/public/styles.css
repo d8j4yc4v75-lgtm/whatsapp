@@ -921,3 +921,6 @@ select option { background: var(--card); color: var(--text); }
 .iv-bar button, .iv-bar a { width: 38px; height: 38px; border: 0; border-radius: 50%; background: none; color: #fff; font-size: 19px; display: grid; place-items: center; text-decoration: none; }
 .iv-bar button:hover, .iv-bar a:hover { background: rgba(255, 255, 255, 0.14); }
 .iv-pct { color: #fff; font-size: 13px; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.tag-out { opacity: .45; text-decoration: line-through; text-decoration-thickness: 2px; }
+.tag-out .tag { text-decoration: line-through; }

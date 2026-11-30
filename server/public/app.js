@@ -344,6 +344,7 @@ function handleEvent({ type, data }) {
 			const i = S.accounts.findIndex(a => a.id === data.id)
 			if (i >= 0) S.accounts[i] = data
 			else S.accounts.push(data)
+			if (route().name === 'campaigns') renderCampaignList()
 			break
 		}
 		case 'account.removed':
@@ -1758,6 +1759,20 @@ setInterval(() => {
 	}
 }, 1000)
 
+// ¿Por qué un número no está mandando en este envío? (se muestra tachado)
+function campAccOut(id, c) {
+	const a = account(id)
+	if (!a) return 'Ya no existe'
+	if (c.disabledIds.includes(id)) return 'Apartado de este envío'
+	if (a.status === 'logged_out') return 'WhatsApp lo quitó o se desvinculó'
+	if (a.status === 'blocked') return 'Bloqueado'
+	if (a.status !== 'connected') return 'Desconectado'
+	const h = a.health
+	if (h?.restrictedUntil) return 'Restringido por WhatsApp'
+	if (h?.restUntil && !(a.restAllow > 0)) return 'Descansando'
+	if (h?.level === 'red') return h.reason || 'No disponible'
+	return ''
+}
 function renderCampaignList() {
 	const el = $('#camp-list')
 	if (!el) return
@@ -1777,7 +1792,7 @@ function renderCampaignList() {
 			: c.note === 'limit-safe' ? (c.forced ? 'Esperando a que algún número pueda enviar (conectado y sin rechazos).' : 'Esperando: los números ya enviaron su máximo de hoy. Sigue mañana sola. Para mandar unos más hoy sin quitar las pausas, toca «➕ Más hoy»; si es urgente, «⚡ Enviar ya».')
 			: c.note || ''
 		const tags = safe
-			? c.accountIds.map(id => c.disabledIds.includes(id) ? `<span style="opacity:.4;text-decoration:line-through">${accountTag(id)}</span>` : accountTag(id)).join('')
+			? c.accountIds.map(id => { const why = campAccOut(id, c); return why ? `<span class="tag-out" title="${esc(why)}">${accountTag(id)}</span>` : accountTag(id) }).join('')
 			: accountTag(c.accountId)
 		const info = safe
 			? `Modo seguro · ${c.autoRamp ? 'sube poco a poco hasta ' : ''}${c.dailyPerNumber} por número al día · ${c.hourlyPerNumber || 8} por hora · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · ${c.startHour}:00–${c.endHour}:00`
