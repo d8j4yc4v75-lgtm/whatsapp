@@ -1808,6 +1808,7 @@ function renderCampaignList() {
 			<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
 				${c.status === 'running' ? `<button class="chip" data-act="camp" data-val="${c.id}:pause">Pausar</button>` : ''}
 				${c.status === 'paused' ? `<button class="chip" data-act="camp" data-val="${c.id}:resume">Reanudar</button>` : ''}
+				${safe && (c.status === 'running' || c.status === 'paused') && n.pending && S.accounts.some(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id)) ? `<button class="chip" data-act="camp-add-acc" data-val="${c.id}">＋ Números</button>` : ''}
 				${safe && !c.forced && (c.status === 'running' || c.status === 'paused') && n.pending ? `<button class="chip" style="--c:#25D366" data-act="camp-extra" data-val="${c.id}">➕ Más hoy (con pausas)${c.extraToday ? ` · +${c.extraToday}` : ''}</button>` : ''}
 				${safe && (c.status === 'running' || c.status === 'paused') && n.pending ? `<button class="chip" style="--c:#C77700" data-act="camp-force" data-val="${c.id}">${c.forced ? 'Quitar urgente' : '⚡ Enviar ya (ignorar límites)'}</button>` : ''}
 				${c.status === 'running' || c.status === 'paused' ? `<button class="chip" style="--c:var(--danger)" data-act="camp" data-val="${c.id}:cancel">Cancelar</button>` : ''}
@@ -3423,6 +3424,24 @@ document.addEventListener('click', async e => {
 				S.campaigns = S.campaigns.map(x => x.id === campaign.id ? campaign : x)
 				renderCampaignList()
 				toast(retried ? `Reintentando ${retried} mensaje(s)` : 'No hay fallidos que se puedan reintentar')
+			} catch (err) { toast(err.message) }
+			return
+		}
+		case 'camp-add-acc': {
+			const c = S.campaigns.find(x => x.id === Number(val)); if (!c) return
+			const free = S.accounts.filter(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id))
+			return sheet('Agregar números al envío', `<div class="group" style="margin-top:12px">${free.map(a => `<label class="item"><input type="checkbox" class="ca-acc" value="${a.id}" ${a.status === 'connected' ? 'checked' : ''}><span class="grow">${accountTag(a.id)} ${a.phone ? esc(fmtPhone(a.phone)) : ''}</span><small style="display:inline;color:${statusColor(a)}">${statusText(a)}</small></label>`).join('')}</div>
+				<p class="hint">Empiezan a mandar en este envío con sus propios topes, pausas y horario. Un número recién vinculado arranca con pocos al día (puedes subirlo en Cuentas › número › Envíos al día a mano).</p>
+				<div class="pad"><button class="btn primary" data-act="camp-add-acc-go" data-val="${c.id}">Agregar</button></div>`)
+		}
+		case 'camp-add-acc-go': {
+			const add = [...document.querySelectorAll('.ca-acc:checked')].map(i => Number(i.value))
+			if (!add.length) return toast('Marca al menos un número')
+			try {
+				const upd = await api('POST', `/campaigns/${val}/accounts`, { add })
+				S.campaigns = S.campaigns.map(x => x.id === upd.id ? upd : x)
+				closeSheet(); renderCampaignList()
+				toast(`${add.length} número(s) agregado(s) al envío`)
 			} catch (err) { toast(err.message) }
 			return
 		}

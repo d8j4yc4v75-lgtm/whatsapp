@@ -380,6 +380,20 @@ export class CampaignRunner {
 	/** Extra por número que diste para hoy (se borra solo al cambiar el día) */
 	extraToday(c) { return c.extra_day === todayKey() ? (c.extra_today || 0) : 0 }
 
+	/** Agrega números a un envío en curso (por ejemplo, uno recién vinculado) */
+	addAccounts(id, ids) {
+		const c = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(id)
+		const accounts = JSON.parse(c.accounts || '[]')
+		const valid = (ids || []).map(Number).filter(a => !accounts.includes(a) && db.prepare("SELECT 1 FROM accounts WHERE id = ? AND kind != 'cloud'").get(a))
+		if (!valid.length) throw new Error('Elige al menos un número que no esté ya en el envío')
+		const all = [...accounts, ...valid]
+		const disabled = JSON.parse(c.disabled || '[]').filter(a => !valid.includes(a))
+		db.prepare('UPDATE campaigns SET accounts = ?, disabled = ?, target_numbers = ?, note = NULL WHERE id = ?')
+			.run(JSON.stringify(all), JSON.stringify(disabled), c.target_numbers ? c.target_numbers + valid.length : null, id)
+		this.emit(id)
+		return this.get(id)
+	}
+
 	/** «Más hoy»: suma mensajes por número solo por hoy. No quita pausas, tope por hora, horario ni salud. */
 	addExtraToday(id, add) {
 		const c = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(id)
