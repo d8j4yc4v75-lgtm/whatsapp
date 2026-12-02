@@ -139,14 +139,17 @@ export async function checkProxy(url) {
 
 // ---- Asignación ----
 const usable = (cfg, url) => { const c = cfg.checks?.[url]; return !c || c.ok || (c.fails || 0) < 2 }
+// En cuarentena: lo usaba un número que WhatsApp bloqueó (esa IP ya está ligada a una cuenta bloqueada)
+const QUARANTINE_DAYS = 14
+const burned = (cfg, url) => (cfg.burned?.[url] || 0) > Date.now()
 /** Elige el proxy para un número: el que funcione, de México si se puede, con menos números y más rápido */
 function pickFor(cfg, accountId, avoid = []) {
 	if (cfg.mode === 'gateway') return null
 	const counts = new Map(cfg.list.map(u => [u, 0]))
 	for (const a of q.accounts.all()) if (a.id !== accountId && a.proxy && counts.has(a.proxy)) counts.set(a.proxy, counts.get(a.proxy) + 1)
 	// Primero los que funcionan (o aún no se prueban); un proxy que falló solo si no queda otro
-	let cands = cfg.list.filter(u => !avoid.includes(u) && cfg.checks?.[u]?.ok !== false)
-	if (!cands.length) cands = cfg.list.filter(u => usable(cfg, u) && !avoid.includes(u))
+	let cands = cfg.list.filter(u => !avoid.includes(u) && !burned(cfg, u) && cfg.checks?.[u]?.ok !== false)
+	if (!cands.length) cands = cfg.list.filter(u => usable(cfg, u) && !burned(cfg, u) && !avoid.includes(u))
 	if (!cands.length) return null
 	const score = u => { const c = cfg.checks?.[u]; return counts.get(u) * 1000 + (c?.ok === false ? 500 : 0) + (c?.country && c.country !== 'MX' ? 100 : 0) + (c?.ms ? Math.min(99, c.ms / 100) : 50) }
 	return cands.sort((x, y) => score(x) - score(y))[0]
@@ -168,6 +171,12 @@ export function ensureAssigned(accountId) {
 		if (!session) { session = newSession(accountId); q.setSession.run(session, accountId) }
 		const url = parseProxy(gatewayUrl(cfg.gateway, session))
 		if (url && url !== a.proxy) { q.setProxy.run(url, 1, accountId); return true }
+		return false
+	}
+	// Si comparte la IP de un número bloqueado, se cambia a otra (si hay); el bloqueado se queda con la suya
+	if (a.proxy && cfg.list.includes(a.proxy) && burned(cfg, a.proxy) && !a.blocked_at) {
+		const other = pickFor(cfg, accountId, [a.proxy])
+		if (other) { q.setProxy.run(other, 1, accountId); return true }
 		return false
 	}
 	if (a.proxy && cfg.list.includes(a.proxy) && usable(cfg, a.proxy)) return false
@@ -206,6 +215,16 @@ export function onProxyFailure(accountId, reason) {
 		try { sendPush({ title: `🌐 ${a.name}: su proxy falló`, body: `El proxy ${label} no respondió; ${did}.`, url: '/#/proxies' }) } catch {}
 	}
 	return did
+}
+/** WhatsApp bloqueó a este número: su proxy queda en cuarentena 14 días (no se le da a otro). Devuelve la etiqueta o null. */
+export function quarantineProxyOf(accountId) {
+	const cfg = proxyConfig()
+	const a = q.account.get(accountId)
+	if (!a?.proxy || cfg.mode !== 'list' || !cfg.list.includes(a.proxy)) return null
+	cfg.burned = { ...(cfg.burned || {}), [a.proxy]: Date.now() + QUARANTINE_DAYS * 864e5 }
+	for (const [u, t] of Object.entries(cfg.burned)) if (t <= Date.now() || !cfg.list.includes(u)) delete cfg.burned[u]
+	save(cfg)
+	return proxyLabel(a.proxy)
 }
 /** La conexión por el proxy funcionó: queda marcado como bueno */
 export function onProxyOk(accountId) {
@@ -254,7 +273,7 @@ export function rebalance(manager, { restartAll = false } = {}) {
 		const open = s?.status === 'connected'
 		const cfg = proxyConfig()
 		// Una conexión que funciona por un proxy que sigue en tu lista no se corta (aunque la prueba diga otra cosa)
-		if (open && !restartAll && a.proxy && cfg.mode === 'list' && cfg.list.includes(a.proxy)) continue
+		if (open && !restartAll && a.proxy && cfg.mode === 'list' && cfg.list.includes(a.proxy) && !burned(cfg, a.proxy)) continue
 		if (ensureAssigned(a.id) && s && s.status !== 'logged_out') restart.push(s)
 	}
 	// Reconecta escalonado (20–40 s entre uno y otro) para no mover todos tus números al mismo tiempo
@@ -278,13 +297,15 @@ export function proxyState() {
 		proxy: a.proxy ? proxyLabel(a.proxy) : null,
 		check: a.proxy ? cfg.checks?.[cfg.mode === 'gateway' ? `gw:${a.proxy}` : a.proxy] || null : null
 	}))
-	const list = cfg.list.map(u => ({ url: u, label: proxyLabel(u), check: cfg.checks?.[u] || null, used: accounts.filter(a => a.proxy === proxyLabel(u)).map(a => a.name) }))
+	const list = cfg.list.map(u => ({ url: u, label: proxyLabel(u), check: cfg.checks?.[u] || null, used: accounts.filter(a => a.proxy === proxyLabel(u)).map(a => a.name), burnedUntil: burned(cfg, u) ? cfg.burned[u] : null }))
 	const autoCount = accounts.filter(a => a.mode === 'auto').length
 	const warnings = []
 	const working = list.filter(p => !p.check || p.check.ok).length
 	if (cfg.mode === 'list' && working < autoCount) warnings.push(`Tienes ${autoCount} números en automático y ${working} proxies que funcionan: algunos números comparten IP. Lo ideal es uno por número.`)
 	const foreign = list.filter(p => p.check?.country && p.check.country !== 'MX')
 	if (foreign.length) warnings.push(`${foreign.length} proxy(s) salen fuera de México (${[...new Set(foreign.map(p => p.check.country))].join(', ')}). Para números de México conviene que salgan de México.`)
+	const quarantined = list.filter(p => p.burnedUntil)
+	if (quarantined.length) warnings.push(`${quarantined.length} proxy(s) en cuarentena: los usaba un número que WhatsApp bloqueó, así que no se le dan a otro número por ${QUARANTINE_DAYS} días.`)
 	const dead = list.filter(p => p.check && !p.check.ok)
 	if (dead.length) warnings.push(`${dead.length} proxy(s) no funcionan ahora; los números se pasan solos a otros.`)
 	if (cfg.mode === 'gateway' && cfg.gateway && !/\{(sesion|sesión|session)\}/i.test(cfg.gateway)) warnings.push('La dirección no tiene {sesion}: todos tus números saldrían por la misma IP rotativa. Agrega {sesion} donde tu proveedor pone el número de sesión.')

@@ -8,6 +8,7 @@ import { db } from './db.js'
 import { API_TOKEN, PORT, DATA_DIR } from './config.js'
 import { SessionManager, diag, note, accountHistory, normalizeProxy } from './sessions.js'
 import { proxyState, saveProxyConfig, checkAll, ensureAssigned, startProxyMonitor } from './proxies.js'
+import { protectionStatus, saveProtection, endWave } from './bans.js'
 import { VAPID_PUBLIC_KEY, saveSubscription, sendPush } from './push.js'
 import { changePassword, hasPassword, login, setupPassword } from './auth.js'
 import { checkToken, createDevice, listDevices, pruneDevices, removeDevice, removeOthers, touch, touchNow } from './devices.js'
@@ -271,6 +272,11 @@ app.get('/api/cloud/setup', route(req => ({
 
 app.post('/api/accounts/:id/connect', route(async req => {
 	const id = accountParam(req)
+	// Bloqueado por WhatsApp: un solo intento (si lo vuelve a rechazar, se queda bloqueado sin insistir)
+	if (db.prepare('SELECT blocked_at FROM accounts WHERE id = ?').get(id)?.blocked_at) {
+		await manager.probe(id)
+		return manager.accountInfo(id)
+	}
 	const s = manager.sessions.get(id)
 	if (s) s.forbidden = 0 // reintento pedido por ti: vuelve a contar desde cero
 	await manager.start(id)
@@ -525,6 +531,18 @@ app.put('/api/proxies', route(req => {
 app.post('/api/proxies/check', route(() => { checkAll(manager).catch(() => {}); return { ...proxyState(), checking: true } }))
 
 app.post('/api/warmup/caution/end', route(() => { warmup.endCaution(); return warmup.status() }))
+// Protección contra bloqueos: riesgo de cada número, autopsias, lecciones, ola de bloqueos y números bloqueados
+const protectionWithRisks = () => ({
+	...protectionStatus(manager),
+	risks: manager.accounts().filter(a => a.kind !== 'cloud' && a.status === 'connected').map(a => {
+		const h = a.health
+		return { id: a.id, name: a.name, risk: h?.risk || null, suggestedDaily: h?.suggestedDaily ?? null, brakes: h?.brakes || [], manual: h?.manual || 0 }
+	}).sort((x, y) => (y.risk?.score ?? 0) - (x.risk?.score ?? 0))
+})
+app.get('/api/protection', route(() => protectionWithRisks()))
+app.put('/api/protection', route(req => { saveProtection(req.body || {}); return protectionWithRisks() }))
+app.post('/api/protection/wave/end', route(() => { endWave(); return protectionWithRisks() }))
+app.post('/api/accounts/:id/recheck', route(async req => { const id = accountParam(req); await manager.probe(id); return manager.accountInfo(id) }))
 app.post('/api/warmup/test', route(async () => { await warmup.runTest('manual'); return warmup.status() }))
 app.get('/api/warmup/number/:id', route(req => warmup.numberDetail(Number(req.params.id))))
 app.post('/api/warmup/unflag/:id', route(req => { warmup.unflag(Number(req.params.id)); return warmup.status() }))

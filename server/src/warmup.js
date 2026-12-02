@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { db } from './db.js'
 import { DATA_DIR } from './config.js'
 import { accountHealth } from './health.js'
+import { protectionStatus } from './bans.js'
 import { localHour } from './smart.js'
 import { vary } from './text.js'
 import { sendPush } from './push.js'
@@ -442,7 +443,8 @@ export class WarmupManager {
 		n(a => a.resting, c => `😴 ${c} número(s) en descanso de masivos: platican a ritmo bajo`)
 		n(a => a.restricted, c => `⛔ ${c} número(s) restringidos por WhatsApp: solo contestan`)
 		n(a => a.level === 'red' && !a.resting && !a.restricted, c => `🔴 ${c} número(s) en rojo (rechazos o mensajes que no se entregan): casi no envían`)
-		n(a => a.level === 'yellow', c => `🟡 ${c} número(s) en amarillo: no se aceleran`)
+		n(a => a.level === 'yellow' && a.h?.rejections72h > 0, c => `🟡 ${c} número(s) con rechazos recientes: no pasan del ritmo normal`)
+		n(a => !a.grace && (a.phase ?? 4) >= 2 && this.ageDays(a) < 14 && a.target >= a.cap, c => `📏 ${c} número(s) llegaron al tope diario por antigüedad: sube solo conforme maduran`)
 		n(a => a.slow, c => `🐢 ${c} número(s) lentos: hablan a la mitad`)
 		n(a => this.flagged(a.id), c => `⚠️ ${c} número(s) en pausa porque sus mensajes no llegan`)
 		n(a => a.target > 0 && this.sentToday(a.id) >= a.target, c => `✅ ${c} número(s) ya cumplieron su cupo de hoy`)
@@ -590,12 +592,14 @@ export class WarmupManager {
 	boostActive() { return Number(this.s.boostUntil) > Date.now() }
 	// ¿Modo acelerado? (Turbo o sesión intensiva)
 	hot() { return this.s.intensity === 'turbo' || this.s.intensity === 'maximo' || this.boostActive() }
-	// Solo se acelera a los números sanos; a los demás nunca se les sube de lo normal
+	// Solo se acelera a los números sanos: en verde, o nuevos (o con pocas respuestas en masivos) sin rechazos.
+	// Antes un número de menos de 3 días quedaba fuera (salía en amarillo por nuevo) y hablaba casi nada en Máximo;
+	// lo que lo protege es el tope diario por antigüedad. Restringidos, lentos, en descanso o con rechazos: máximo lo normal.
 	multiplierFor(a) {
 		const m = INTENSITY[this.s.intensity || 'normal'] * (this.boostActive() ? BOOST : 1)
-		const healthy = a.level === 'green' && !a.restricted && !a.slow && !a.recovering && !a.resting
-		const out = healthy ? m : Math.min(1, m)
-		return this.cautionActive() ? Math.min(out, 1) : out // modo precaución: nadie pasa de lo normal (sin Turbo/Máximo)
+		const sound = !a.restricted && !a.slow && !a.recovering && !a.resting && (a.level === 'green' || (a.level === 'yellow' && !(a.h?.rejections72h > 0)))
+		const out = sound ? m : Math.min(1, m)
+		return this.cautionActive() ? Math.min(out, 2) : out // modo precaución: hasta Turbo (sin Máximo ni sesión intensiva encima)
 	}
 	// Racha sana: +4% por cada día seguido sin problemas (hasta +50%)
 	streakBonus(a) {
@@ -930,6 +934,7 @@ export class WarmupManager {
 			test: this.test ? { ...this.test, results: this.test.results.map(r => ({ id: r.id, name: r.name, toName: r.toName, state: r.state, ms: r.ms, error: r.error })) } : null,
 			pendingFollows: this.follows.length,
 			why: this.diagnose(snap, h),
+			protection: (() => { try { return protectionStatus(this.manager) } catch { return null } })(),
 			limits: this.limits(snap),
 			boostUntil: this.boostActive() ? this.s.boostUntil : 0,
 			hot: this.hot(),
@@ -955,6 +960,8 @@ export class WarmupManager {
 				phase: a.phase, phaseLabel: PHASES[a.phase]?.label, phaseDesc: PHASES[a.phase]?.desc, phaseNext: PHASES[a.phase]?.next, phaseProgress: this.phaseProgress(a),
 				autoMentors: a.autoMentors || [],
 				streak: this.streak[a.id]?.n || 0, streakBonus: Math.round((this.streakBonus(a) - 1) * 100),
+				risk: a.h?.risk ? { score: a.h.risk.score, level: a.h.risk.level, label: a.h.risk.label, reasons: a.h.risk.reasons.slice(0, 4), good: a.h.risk.good || [] } : null,
+				suggestedDaily: a.h?.suggestedDaily ?? null, brakes: a.h?.brakes || [], manualDaily: a.h?.manual || 0,
 				contacts: Object.entries(this.saved).filter(([k, v]) => v?.ok && k.startsWith(`${a.id}>`)).length
 			}))
 		}

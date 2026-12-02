@@ -2089,7 +2089,7 @@ function accountsBanner() {
 	const off = S.accounts.filter(a => a.kind !== 'cloud' && ['logged_out', 'disconnected'].includes(a.status))
 	const blocked = S.accounts.filter(a => a.status === 'blocked')
 	const out = []
-	if (blocked.length) out.push(`<div class="notice danger"><b>⛔ ${blocked.length === 1 ? '1 número bloqueado' : blocked.length + ' números bloqueados'} por WhatsApp</b>${blocked.map(a => esc(a.name)).join(', ')}. WhatsApp rechaza su conexión; revisa la app de WhatsApp en ese teléfono. Ya no se reintenta solo.</div>`)
+	if (blocked.length) out.push(`<div class="notice danger"><b>⛔ ${blocked.length === 1 ? '1 número bloqueado' : blocked.length + ' números bloqueados'} por WhatsApp</b>${blocked.map(a => esc(a.name)).join(', ')}. WhatsApp rechaza su conexión. Ya no se reconectan en cada reinicio: se revisan solos con un intento de vez en cuando durante 2 semanas y te aviso si vuelven. Lo que aprendimos de cada bloqueo está en Calentamiento → Protección.</div>`)
 	if (off.length) out.push(`<div class="notice"><b>${off.length === 1 ? '1 número necesita' : off.length + ' números necesitan'} vincularse</b>${off.map(a => esc(a.name)).join(', ')}. Toca cada uno para vincularlo de nuevo, o elimínalo si ya no lo usas.</div>`)
 	return out.join('')
 }
@@ -2112,7 +2112,7 @@ function renderAccounts() {
 		${S.accounts.length ? `<div class="section">Tus WhatsApp (${S.accounts.length})</div><div class="group">${S.accounts.map(a => `
 			<a class="item" href="#/account/${a.id}">
 				<span class="swatch" style="--c:${esc(a.color)};width:16px;height:16px;border:0"></span>
-				<span class="grow"><b>${esc(a.name)} ${a.status === 'connected' ? healthDot(a) : ''}${a.reserve ? ' <small style="display:inline;color:#7C5CFF">reserva</small>' : ''}</b><small>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}${a.health && a.status === 'connected' ? ' · ' + esc(a.health.reason) : ''}${a.health?.replyRate != null ? ` · le contestan ${a.health.replyRate}%` : ''}</small></span>
+				<span class="grow"><b>${esc(a.name)} ${a.status === 'connected' ? healthDot(a) : ''}${a.reserve ? ' <small style="display:inline;color:#7C5CFF">reserva</small>' : ''}</b><small>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}${a.health && a.status === 'connected' ? ' · ' + esc(a.health.reason) : ''}${a.health?.replyRate != null ? ` · le contestan ${a.health.replyRate}%` : ''}${a.status === 'connected' && a.health?.risk?.score >= 30 ? ` · <b style="color:${RISK_COLOR[a.health.risk.level]}">riesgo ${a.health.risk.label.toLowerCase()} (${a.health.risk.score})</b>` : ''}${a.status === 'blocked' && a.blocked ? ` · ${a.blocked.checking ? 'revisando…' : a.blocked.next ? `se revisa sola el ${new Date(a.blocked.next).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'ya no se revisa sola'}` : ''}</small></span>
 				<span class="status" style="color:${statusColor(a)}">${statusText(a)}</span>${IC.chevron}
 			</a>`).join('')}</div>` : `<div class="empty"><div class="big">📱</div>Toca <b>＋</b> para agregar tu primer WhatsApp.</div>`}
 		<div class="group" style="margin-top:14px"><a class="item" href="#/proxies"><span class="grow">🌐 Proxies automáticos<small id="px-sum">${S.proxySum || 'Cada número sale a internet por su propia IP'}</small></span>${IC.chevron}</a></div>
@@ -2437,7 +2437,8 @@ function renderAccount(id, full) {
 				<div class="item"><span class="grow">Semáforo</span><span>${healthDot(a)} ${HEALTH[h.level][1]}</span></div>
 				<div class="item"><span class="grow">Rechazos de WhatsApp</span><span>${h.rejections24h} en 24 h · ${h.rejections72h} en 3 días</span></div>
 				<div class="item"><span class="grow">Días vinculado</span><span>${h.ageDays}</span></div>
-				<div class="item"><span class="grow">Envíos sugeridos hoy${h.manual ? '<small>Fijado a mano</small>' : h.warmup ? `<small>Ajustado por el calentamiento: ×${h.warmup.factor}</small>` : ''}</span><span><b>${h.suggestedDaily}</b></span></div>
+				${h.risk ? `<a class="item" href="#/warmup" data-act="wu-open-prot" style="align-items:flex-start"><span class="grow">Riesgo de bloqueo <b style="color:${RISK_COLOR[h.risk.level]}">${h.risk.score} · ${h.risk.label}</b><div class="wu-risk"><i style="width:${Math.max(2, h.risk.score)}%;background:${RISK_COLOR[h.risk.level]}"></i></div>${h.risk.reasons.length ? h.risk.reasons.slice(0, 4).map(r => `<small>• ${esc(r)}</small>`).join('') : '<small>Sin señales de riesgo</small>'}${h.risk.good?.length ? h.risk.good.map(g => `<small style="color:var(--accent)">✓ ${esc(g)}</small>`).join('') : ''}</span>${IC.chevron}</a>` : ''}
+				<div class="item"><span class="grow">Envíos sugeridos hoy${h.manual ? '<small>Fijado a mano</small>' : [h.warmup ? `Calentamiento: ×${h.warmup.factor}` : '', ...(h.brakes || [])].filter(Boolean).length ? `<small>${[h.warmup ? `Calentamiento: ×${h.warmup.factor}` : '', ...(h.brakes || [])].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</span><span><b>${h.suggestedDaily}</b></span></div>
 				<div class="item"><span class="grow">Envíos al día a mano<small>0 = automático. Cambia también los envíos en curso; siguen las pausas y el tope por hora.</small></span><input type="number" id="ac-daily-manual" min="0" max="200" value="${a.dailyManual || 0}" class="num"></div>
 				<button class="btn" data-act="daily-manual" data-val="${a.id}">Guardar envíos al día</button>
 				${h.warmup ? `<a class="item" href="#/warmup"><span class="grow">Calentamiento<small>Fase ${h.warmup.phase + 1} de 5 · ${['Recién vinculado', 'Primeros pasos', 'Socializando', 'Activo', 'Listo'][h.warmup.phase] || ''}${h.warmup.score != null ? ` · madurez ${h.warmup.score}/100` : ''}</small></span>${IC.chevron}</a>` : ''}
@@ -2462,11 +2463,12 @@ function renderAccount(id, full) {
 	const actionsEl = $('#ac-actions')
 	if (a.status === 'logged_out' || a.status === 'disconnected') actions.push('<button class="btn" data-act="ac-connect">Vincular este WhatsApp</button>')
 	if (['logged_out', 'disconnected', 'blocked'].includes(a.status)) actions.push('<button class="btn danger" data-act="ac-clear">Borrar los chats y archivos de este número</button>')
-	if (a.status === 'blocked') actions.push('<button class="btn" data-act="ac-connect">Reintentar conexión</button>')
+	if (a.status === 'blocked') actions.push(`<button class="btn" data-act="ac-connect">Revisar ahora (un intento)</button>${a.blocked ? `<p class="hint">Bloqueado desde ${new Date(a.blocked.since).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · revisado ${a.blocked.checks} ${a.blocked.checks === 1 ? 'vez' : 'veces'}${a.blocked.next ? ` · se revisa solo el ${new Date(a.blocked.next).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ' · ya no se revisa solo'}</p>` : ''}`)
 	if (a.status === 'connected') actions.push('<button class="btn danger" data-act="ac-logout">Cerrar sesión</button>')
 	actions.push('<button class="btn danger" data-act="ac-delete">Eliminar cuenta</button>')
-	if (actionsEl.dataset.sig !== a.status) {
-		actionsEl.dataset.sig = a.status
+	const sig = a.status + (a.blocked ? `:${a.blocked.next}:${a.blocked.checks}:${a.blocked.checking}` : '')
+	if (actionsEl.dataset.sig !== sig) {
+		actionsEl.dataset.sig = sig
 		actionsEl.innerHTML = actions.join('')
 	}
 }
@@ -2662,20 +2664,31 @@ function renderStorage(st) {
 }
 
 // ---------- Centro de calentamiento (página propia) ----------
+const WU_TABS = [['resumen', 'Resumen'], ['numeros', 'Números'], ['proteccion', 'Protección'], ['ajustes', 'Ajustes']]
 function renderWarmupPage() {
 	const view = $('#view')
+	let tab = S.wuTab
+	if (!tab) { try { tab = localStorage.getItem('wuTab') } catch {} }
+	if (!WU_TABS.some(([k]) => k === tab)) tab = 'resumen'
+	S.wuTab = tab
 	view.innerHTML = `${navBar('Calentamiento', '#/settings', 'Ajustes')}
-		<div id="wu-overview"><div class="empty">Cargando…</div></div>
-		<div class="section">Números, ajustes y biblioteca</div>
-		<div id="warmup-box" class="group"><div class="item"><span class="grow">Cargando…</span></div></div>
-		<p class="hint">Tus números platican entre sí como personas: cada uno tiene nombre, cumpleaños y relaciones (familia, amigos, trabajo, conocidos) que deciden cuándo y de qué hablan. Hay historias de varios días («¿comemos el jueves?» → el jueves «ya llegué»), encuestas en el grupo, estados que se contestan, reenvíos, mensajes destacados y chats fijados. Cada número avanza por fases: recién vinculado → primeros pasos → socializando → activo → listo para masivos. Tus números se guardan como contactos entre sí y, si un número va bien varios días seguidos, habla un poco más cada día. Nunca escribe a contactos ni clientes: solo entre tus números vinculados.</p>`
+		<div class="seg wu-tabs" role="tablist">${WU_TABS.map(([k, t]) => `<button class="seg-btn ${k === tab ? 'on' : ''}" role="tab" data-act="wu-tab" data-val="${k}">${t}</button>`).join('')}</div>
+		<div id="wu-page" class="wu-page" data-tab="${tab}">
+			<div id="warmup-box"><div class="group"><div class="item"><span class="grow">Cargando…</span></div></div></div>
+		</div>`
 	loadWarmup()
+}
+function setWarmupTab(tab) {
+	S.wuTab = tab
+	try { localStorage.setItem('wuTab', tab) } catch {}
+	const page = $('#wu-page'); if (page) page.dataset.tab = tab
+	for (const b of document.querySelectorAll('.wu-tabs .seg-btn')) b.classList.toggle('on', b.dataset.val === tab)
+	$('#view')?.scrollTo?.({ top: 0 })
 }
 const ARC_ICON = { comida: '🍽️', paquete: '📦', doctor: '🩺', viaje: '✈️', partido: '⚽', reporte: '📄' }
 const ARC_NAME = { comida: 'Comida', paquete: 'Paquete', doctor: 'Cita con el doctor', viaje: 'Viaje', partido: 'Partido', reporte: 'Reporte del trabajo' }
 const PHASE_COLOR = ['#8E8E93', '#FF3B30', '#FF9500', '#0A84FF', '#25D366']
-function renderWarmupOverview(st) {
-	const el = $('#wu-overview'); if (!el) return
+function warmupParts(st) {
 	const p = st.plan || {}
 	const nums = st.numbers || []
 	const nameOf = id => account(id)?.name || nums.find(n => n.id === id)?.name || `#${id}`
@@ -2714,30 +2727,69 @@ function renderWarmupOverview(st) {
 	const testHtml = `${tst ? `<div class="item"><span class="grow">${tst.running ? 'Probando…' : `Última prueba ${tst.trigger === 'auto' ? '(automática) ' : ''}${new Date(tst.finishedAt || tst.startedAt).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`}<small>${tst.results.filter(r => r.state === 'ok').length} de ${tst.results.length} llegaron</small></span></div>
 		${tst.results.map(r => `<div class="item"><span style="width:22px;text-align:center">${tIcon(r)}</span><span class="grow" style="font-size:15px">${esc(r.name)}<small>${tText(r)}</small></span></div>`).join('')}` : ''}
 		<button class="btn" data-act="warmup-test" ${tst?.running ? 'disabled' : ''}>🧪 ${tst?.running ? 'Probando entrega…' : 'Probar entrega ahora'}</button>`
-	if (tst?.running) { clearTimeout(S.wuTestTimer); S.wuTestTimer = setTimeout(() => { if ($('#wu-overview')) loadWarmup() }, 4000) }
+	if (tst?.running) { clearTimeout(S.wuTestTimer); S.wuTestTimer = setTimeout(() => { if ($('#warmup-box')) loadWarmup() }, 4000) }
 	const events = (st.events || []).slice(0, 12).map(e => `<div class="item" style="align-items:flex-start"><span style="width:22px;text-align:center">${e.icon}</span><span class="grow" style="font-size:15px">${esc(e.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(e.at)}</span></div>`).join('')
-	el.innerHTML = `
+	return {
+		banners: `
 		${st.holiday ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--accent) 14%, var(--card))">🎉 Hoy es <b>${esc(st.holiday)}</b>: tus números se felicitan, publican estados con tarjeta y platican un poco más.</div>` : ''}
-		${st.caution ? `<div class="wu-caution">🛡️ <b>Modo precaución</b> hasta ${new Date(st.caution.until).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}: ${esc(st.caution.reason)}. Nadie pasa del ritmo normal, sin historias nuevas, sin cambios de perfil ni contactos nuevos. <button class="chip" style="margin-top:6px" data-act="warmup-caution-end">Terminar precaución</button></div>` : ''}
+		${st.protection?.wave ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--danger) 12%, var(--card))">🌊 <b>Ola de bloqueos</b>: WhatsApp bloqueó a ${st.protection.wave.count} de tus números en 24 h. ${st.protection.wave.brake ? 'Los masivos van a la mitad.' : ''} <button class="chip" style="margin-top:6px" data-act="wu-tab" data-val="proteccion">Ver protección</button></div>` : ''}
+		${st.caution ? `<div class="wu-caution">🛡️ <b>Modo precaución</b> hasta ${new Date(st.caution.until).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}: ${esc(st.caution.reason)}. Nadie pasa de Turbo, sin historias nuevas, sin cambios de perfil ni contactos nuevos. <button class="chip" style="margin-top:6px" data-act="warmup-caution-end">Terminar precaución</button></div>` : ''}
 		${st.enabled && st.limits?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 10%, var(--card))"><b>Lo que está frenando la charla</b><br>${st.limits.map(x => esc(x)).join('<br>')}</div>` : ''}
-		${st.enabled && !p.activeConvos && st.why?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 12%, var(--card))">💤 <b>Ahora no hay charlas en curso</b> porque:<br>${st.why.map(x => `• ${esc(x)}`).join('<br>')}</div>` : ''}
-		<div class="wu-tiles">
+		${st.enabled && !p.activeConvos && st.why?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 12%, var(--card))">💤 <b>Ahora no hay charlas en curso</b> porque:<br>${st.why.map(x => `• ${esc(x)}`).join('<br>')}</div>` : ''}`,
+		tiles: `<div class="wu-tiles">
 			${tile(`${p.sentToday || 0}<small>/${p.totalPerDay || 0}</small>`, 'Mensajes hoy', p.activity ? `Actividad ${({ alta: 'alta', media: 'media', baja: 'baja', fuera: 'fuera de horario' })[p.activity]}` : '')}
 			${tile(p.activeConvos || 0, 'Charlas en curso', p.typingNow ? `${p.typingNow} escribiendo` : '')}
 			${tile(`${ready}<small>/${nums.length}</small>`, 'Listos para masivos')}
 			${tile(st.contactsSaved || 0, 'Contactos guardados', st.generatedMedia ? `${st.generatedMedia} tarjetas y stickers creados` : 'entre tus números')}
-		</div>
-		<div class="section">Hoy, por hora</div>
-		<div class="group"><div class="item" style="display:block">${hours}</div></div>
-		${bdays || arcs ? `<div class="section">Historias en curso</div><div class="group">${bdays}${arcs}</div>` : ''}
-		<div class="section">Prueba de entrega</div>
+		</div>`,
+		hours: `<div class="section">Hoy, por hora</div><div class="group"><div class="item" style="display:block">${hours}</div></div>`,
+		stories: bdays || arcs ? `<div class="section">Historias en curso</div><div class="group">${bdays}${arcs}</div>` : '',
+		test: `<div class="section">Prueba de entrega</div>
 		<div class="group">${testHtml}</div>
-		<p class="hint">Cada número le escribe a otro de tus números y se mide si llegó y en cuánto tiempo (la charla sigue normal). Se hace sola cada mañana; úsala antes de lanzar un masivo para no usar números que WhatsApp está frenando.</p>
-		${events ? `<div class="section">Bitácora</div><div class="group">${events}</div>` : ''}
-		<div class="section">Quién platica con quién (7 días)</div>
-		<div class="group"><div class="item" style="display:block">${svg}</div></div>
-		<div class="section">Programa por fases</div>
-		<div class="group">${phases}</div>`
+		<p class="hint">Cada número le escribe a otro de tus números y se mide si llegó y en cuánto tiempo (la charla sigue normal). Se hace sola cada mañana; úsala antes de lanzar un masivo para no usar números que WhatsApp está frenando.</p>`,
+		events: events ? `<div class="section">Bitácora</div><div class="group">${events}</div>` : '',
+		network: `<div class="section">Quién platica con quién (7 días)</div><div class="group"><div class="item" style="display:block">${svg}</div></div>`,
+		phases: `<div class="section">Programa por fases</div><div class="group">${phases}</div>`
+	}
+}
+
+// Pestaña «Protección»: riesgo de bloqueo, ola de bloqueos, bloqueados, lecciones, autopsias y frenos de masivos
+const RISK_COLOR = { bajo: 'var(--accent)', medio: 'var(--warn)', alto: '#FF6B00', muy_alto: 'var(--danger)' }
+function protectionPane(pr, nums) {
+	if (!pr) return '<div class="group"><div class="item"><span class="grow muted">No se pudo cargar la protección</span></div></div>'
+	const dt = t => new Date(t).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+	const wave = pr.wave ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--danger) 12%, var(--card))">🌊 <b>Ola de bloqueos</b>: WhatsApp bloqueó o quitó a ${pr.wave.count} de tus números en 24 h (${pr.wave.names.map(esc).join(', ')}). ${pr.wave.brake ? `Los masivos van a la mitad hasta ${dt(pr.wave.until)} y el calentamiento va con precaución.` : 'El freno de masivos está apagado.'}<br><button class="chip" style="margin-top:6px" data-act="prot-wave-end">Quitar freno</button></div>` : ''
+	const risks = nums.filter(n => n.risk).sort((a, b) => b.risk.score - a.risk.score)
+	const riskRows = risks.map(n => `<div class="item" style="align-items:flex-start"><span class="grow">${esc(n.name)} <b style="color:${RISK_COLOR[n.risk.level]}">${n.risk.score} · ${n.risk.label}</b>
+		<div class="wu-risk"><i style="width:${Math.max(2, n.risk.score)}%;background:${RISK_COLOR[n.risk.level]}"></i></div>
+		${n.risk.reasons.length ? n.risk.reasons.map(r => `<small>• ${esc(r)}</small>`).join('') : '<small>Sin señales de riesgo</small>'}
+		${n.risk.good?.length ? n.risk.good.map(g => `<small style="color:var(--accent)">✓ ${esc(g)}</small>`).join('') : ''}
+		<small>Masivos sugeridos hoy: <b>${n.suggestedDaily ?? '—'}</b>${n.manualDaily ? ' (fijado a mano)' : n.brakes?.length ? ` · ${n.brakes.map(esc).join(' · ')}` : ''}</small></span></div>`).join('')
+	const blocked = (pr.blocked || []).map(b => `<div class="item" style="align-items:flex-start"><span class="grow">⛔ ${esc(b.name)}<small>Bloqueado desde ${dt(b.since)} · revisado ${b.checks} ${b.checks === 1 ? 'vez' : 'veces'}${b.checking ? ' · revisando ahora…' : b.next ? ` · siguiente revisión: ${dt(b.next)}` : ' · ya no se revisa solo'}</small></span><button class="chip" data-act="prot-recheck" data-val="${b.id}" ${b.checking ? 'disabled' : ''}>Revisar ahora</button></div>`).join('')
+	const L = pr.lessons || { total: 0, lines: [], caps: [] }
+	const caps = (L.caps || []).filter(c => c.cap != null)
+	const set = pr.settings || {}
+	const lessons = L.total ? `${L.lines.map(x => `<div class="item"><span class="grow" style="font-size:15px">• ${esc(x)}</span></div>`).join('') || '<div class="item"><span class="grow muted" style="font-size:14px">Aún no hay un patrón claro.</span></div>'}
+		${caps.length ? `<div class="item sub-head"><span class="grow">Topes aprendidos · masivos al día por número<small>${set.learn ? 'Se aplican solos a los masivos con «subir poco a poco»' : 'Apagados: no se aplican'}</small></span></div>${caps.map(c => `<div class="item"><span class="grow">${esc(c.label)}</span><b>${c.cap}</b></div>`).join('')}` : ''}`
+		: '<div class="item"><span class="grow muted" style="font-size:14px">Aún no hay bloqueos registrados. Cuando WhatsApp bloquee, quite o restrinja un número se guarda qué estaba pasando y aquí verás lo aprendido.</span></div>'
+	const KIND = { blocked: ['⛔', 'Bloqueado'], removed: ['📵', 'WhatsApp lo quitó'], restricted: ['🚫', 'Restringido'] }
+	const reports = (pr.reports || []).map(r => `<details class="wu-autopsy"><summary><span class="grow">${KIND[r.kind]?.[0] || '•'} ${esc(r.name || '#' + r.accountId)} · ${KIND[r.kind]?.[1] || esc(r.kind)}<small>${dt(r.at)}</small></span></summary>${r.facts.map(f => `<small>• ${esc(f)}</small>`).join('')}</details>`).join('')
+	const sw = (key, on) => `<label class="switch"><input type="checkbox" data-act="prot-toggle" data-val="${key}" ${on ? 'checked' : ''}><i></i></label>`
+	return `${wave}
+		<div class="section">Riesgo de bloqueo</div>
+		<div class="group">${riskRows || '<div class="item"><span class="grow muted">Sin números conectados</span></div>'}</div>
+		<p class="hint">0–29 bajo · 30–54 medio · 55–74 alto · 75 o más muy alto. Cuenta antigüedad, madurez, masivos de 24 h y de la última hora, respuestas, rechazos, entregas, restricciones y bloqueos anteriores, la IP por la que sale y cómo son sus masivos (enlaces, mismo texto).</p>
+		${blocked ? `<div class="section">Números bloqueados</div><div class="group">${blocked}</div><p class="hint">Ya no se reconectan en cada reinicio (cada intento toca a WhatsApp desde la IP de tus otros números). Se revisan solos con un solo intento a las 6 h, 18 h, 42 h y a los 3, 5, 7, 10 y 14 días; si vuelve te aviso y descansa 3 días de masivos. Si tenía proxy, ese proxy queda en cuarentena 14 días.</p>` : ''}
+		<div class="section">Lo que aprendimos de tus bloqueos${L.total ? ` · ${L.total}` : ''}</div>
+		<div class="group">${lessons}</div>
+		${reports ? `<div class="section">Autopsias</div><div class="group">${reports}</div><p class="hint">Qué estaba pasando con cada número cuando WhatsApp lo bloqueó, lo quitó o lo restringió.</p>` : ''}
+		<div class="section">Frenos automáticos de masivos</div>
+		<div class="group">
+			<div class="item"><span class="grow">Aplicar lo aprendido<small>Ningún número manda más masivos al día que el tope aprendido para su antigüedad</small></span>${sw('learn', set.learn)}</div>
+			<div class="item"><span class="grow">Bajar a números con riesgo alto<small>Riesgo alto: 60% de sus masivos del día; muy alto: 35%</small></span>${sw('riskBrake', set.riskBrake)}</div>
+			<div class="item"><span class="grow">Frenar en olas de bloqueo<small>Si WhatsApp bloquea o quita 2 o más números en 24 h, los masivos van a la mitad 24 h</small></span>${sw('waveBrake', set.waveBrake)}</div>
+		</div>
+		<p class="hint">Los frenos solo cambian los masivos con «subir poco a poco». Si fijaste a mano los envíos al día de un número, se respeta lo que pusiste.</p>`
 }
 
 async function loadWarmup() {
@@ -2756,7 +2808,7 @@ async function loadWarmup() {
 function renderWarmupBox(st) {
 	const box = $('#warmup-box'); if (!box) return
 	S.warmup = st
-	renderWarmupOverview(st)
+	const parts = warmupParts(st)
 	const p = st.plan || {}
 	const sw = (act, on) => `<label class="switch"><input type="checkbox" data-act="${act}" ${on ? 'checked' : ''}><i></i></label>`
 	const state = st.eligible < 2 ? `<span class="pill warn">${st.eligible} conectado(s) · faltan números</span>`
@@ -2785,6 +2837,7 @@ function renderWarmupBox(st) {
 			<small style="margin-top:6px">Madurez <b style="color:${matColor(m.score)}">${m.score}/100 · ${m.label}</b>${n.weekDelta ? ` <b style="color:${n.weekDelta > 0 ? 'var(--accent)' : 'var(--danger)'}">${n.weekDelta > 0 ? '▲ +' : '▼ '}${n.weekDelta} esta semana</b>` : ''}${m.score < 70 && m.readyIn ? ` · lista en ~${m.readyIn} día(s)` : ''}</small>
 			${n.prepAt ? `<small style="margin-top:4px">📅 ${n.prepAt > Date.now() ? `Preparándose para masivo el ${new Date(n.prepAt).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}: sube su actividad poco a poco` : 'Recuperándose del masivo: charla extra 2 días'}</small>` : ''}
 			${bar(m.score, 100, matColor(m.score))}
+			${n.risk ? `<small style="margin-top:6px;cursor:pointer" data-act="wu-tab" data-val="proteccion">🛡️ Riesgo de bloqueo <b style="color:${RISK_COLOR[n.risk.level]}">${n.risk.score} · ${n.risk.label}</b>${n.risk.reasons[0] ? ` · ${esc(n.risk.reasons[0])}` : ''}${n.suggestedDaily != null ? ` · masivos hoy: ${n.suggestedDaily}` : ''}</small>` : ''}
 			${m.tips?.length ? `<small style="margin-top:4px">💡 ${m.tips.map(esc).join(' · ')}</small>` : ''}
 			${n.mentors?.length ? `<small style="margin-top:4px">🤝 Padrinos: ${n.mentors.map(id => esc(account(id)?.name || '#' + id) + (n.mentorsPaused?.includes(id) ? ' (en pausa)' : '')).join(', ')} · el nuevo solo habla con ellos${n.mentorsPaused?.length === n.mentors.length ? ' · ninguno está sano: mientras, habla con otros números sanos' : ''}</small>` : ''}
 			${n.autoMentors?.length ? `<small style="margin-top:4px">🤝 Padrinos automáticos: ${n.autoMentors.map(id => esc(account(id)?.name || '#' + id)).join(', ')} · platican más con él mientras es nuevo</small>` : ''}
@@ -2830,31 +2883,56 @@ function renderWarmupBox(st) {
 		<label class="btn">➕ Subir foto, GIF o audio<input type="file" id="wu-media" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,audio/*" multiple hidden></label>
 		<label class="btn">➕ Subir sticker<input type="file" id="wu-sticker" accept="image/webp,image/png,image/jpeg,image/gif" multiple hidden></label>`
 	box.innerHTML = `
-		<div class="item"><span class="grow">Calentamiento</span>${sw('warmup-toggle', st.enabled)}</div>
-		<div class="item"><span class="grow">Automático<small>Decide solo cuánto y cuándo según cada número</small></span>${sw('warmup-auto', st.auto)}</div>
-		<div class="item"><span class="grow">Las 24 horas<small>De noche casi no habla, como una persona</small></span>${sw('warmup-allday', st.allDay)}</div>
-		${manual}
-		${st.enabled ? boostHtml : ''}
-		<div class="item"><span class="grow">Fotos, audios, stickers, GIFs, ubicación y contactos<small>Mensajes variados, no solo texto</small></span>${sw('warmup-media-t', st.media)}</div>
-		<div class="item"><span class="grow">Cambios de perfil<small>Cada número cambia su info cada 10–22 días y su foto cada 35–65 días (usa fotos de la biblioteca; si no tiene foto, le pone una)</small></span>${sw('warmup-profiles', st.profiles)}</div>
-		<div class="item"><span class="grow">Estados<small>Cada número publica un estado cada 2–4 días. Solo lo ven tus números vinculados, nunca tus contactos ni clientes</small></span>${sw('warmup-stories', st.stories)}</div>
-		<div class="item"><span class="grow">Usar la madurez en los masivos<small>Los números listos pueden mandar 50% más masivos al día; los activos, lo normal; los que están socializando, 70%; y los recién vinculados o en primeros pasos, la mitad</small></span>${sw('warmup-camplink', st.campaignLink)}</div>
-		<div class="item"><span class="grow">Guardarse como contactos<small>Tus números se agregan entre sí a la agenda (con el nombre que les pusiste en la app) después de platicar. WhatsApp confía más en mensajes entre contactos.</small></span>${sw('warmup-contacts', st.contacts)}</div>
-		<div class="item"><span class="grow">Grupos entre tus números<small>${st.groupsList?.length ? st.groupsList.map(g => `${({ familia: '🏡', trabajo: '💼', amigos: '🍻' })[g.kind] || '👥'} «${esc(g.subject)}» · ${g.members}`).join('<br>') : 'Se crean solos (amigos, familia y trabajo) cuando hay 3 o más números con 2+ días'}</small></span>${sw('warmup-groups', st.groups)}</div>
-		<div class="item"><span class="grow">Estado</span>${state}</div>
-		${st.enabled && st.eligible >= 2 ? `
-		<div class="item"><span class="grow">Hoy<small>${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes · queda ${p.dayLeft ?? 0}% de la actividad del día</small>${bar(p.sentToday || 0, p.totalPerDay || 0)}</span></div>
-		<div class="item"><span class="grow">Actividad en este momento</span><span class="muted">${act[p.activity] || '—'}</span></div>
-		<div class="item"><span class="grow">Próxima charla</span><span class="muted">${p.nextConvoIn == null ? '—' : p.nextConvoIn < 1 ? 'en un momento' : p.nextConvoIn >= 90 ? `en ~${Math.round(p.nextConvoIn / 60)} h` : `en ~${p.nextConvoIn} min`}${p.activeConvos ? ` · ${p.activeConvos} en curso` : ''}${p.typingNow ? ` · ${p.typingNow} escribiendo` : ''}</span></div>
-		${chart}
-		<button class="btn" data-act="warmup-now">Iniciar una charla ahora</button>` : ''}
-		${nums ? `<div class="item sub-head"><span class="grow">Números</span></div>${nums}` : ''}
-		${histHtml}
-		${libHtml}
-		<div class="item sub-head"><span class="grow">Guiones propios${st.customCount ? ` · ${st.customCount}` : ''}</span></div>
-		<div class="item"><span class="grow muted" style="font-size:13px">Una línea por mensaje (se alternan los dos números); deja una línea en blanco entre charlas. Usa {opción1|opción2} para variar.</span></div>
-		<div class="item"><textarea id="wu-scripts" rows="6" placeholder="¿Ya llegó el pedido?\nSí, hace rato {👍|}\nPerfecto, gracias\n\n¿Vas a ir al gym hoy?\n{Sí|No creo}, ¿y tú?"></textarea></div>
-		<button class="btn" data-act="warmup-scripts-save">Guardar guiones</button>`
+		<div data-pane="resumen">
+			${parts.banners}
+			${parts.tiles}
+			<div class="group">
+				<div class="item"><span class="grow">Calentamiento</span>${sw('warmup-toggle', st.enabled)}</div>
+				<div class="item"><span class="grow">Estado</span>${state}</div>
+				${st.auto ? manual : ''}
+				${st.enabled ? boostHtml : ''}
+				${st.enabled && st.eligible >= 2 ? `
+				<div class="item"><span class="grow">Hoy<small>${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes · queda ${p.dayLeft ?? 0}% de la actividad del día</small>${bar(p.sentToday || 0, p.totalPerDay || 0)}</span></div>
+				<div class="item"><span class="grow">Actividad en este momento</span><span class="muted">${act[p.activity] || '—'}</span></div>
+				<div class="item"><span class="grow">Próxima charla</span><span class="muted">${p.nextConvoIn == null ? '—' : p.nextConvoIn < 1 ? 'en un momento' : p.nextConvoIn >= 90 ? `en ~${Math.round(p.nextConvoIn / 60)} h` : `en ~${p.nextConvoIn} min`}${p.activeConvos ? ` · ${p.activeConvos} en curso` : ''}${p.typingNow ? ` · ${p.typingNow} escribiendo` : ''}</span></div>
+				${chart}
+				<button class="btn" data-act="warmup-now">Iniciar una charla ahora</button>` : ''}
+			</div>
+			${parts.hours}
+			${parts.stories}
+			${parts.events}
+			${histHtml ? `<div class="group">${histHtml}</div>` : ''}
+		</div>
+		<div data-pane="numeros">
+			<div class="group">${nums || '<div class="item"><span class="grow muted">Aún no hay números conectados</span></div>'}</div>
+			${parts.network}
+			${parts.phases}
+		</div>
+		<div data-pane="proteccion">
+			${protectionPane(st.protection, st.numbers || [])}
+			${parts.test}
+		</div>
+		<div data-pane="ajustes">
+			<div class="group">
+				<div class="item"><span class="grow">Automático<small>Decide solo cuánto y cuándo según cada número</small></span>${sw('warmup-auto', st.auto)}</div>
+				<div class="item"><span class="grow">Las 24 horas<small>De noche casi no habla, como una persona</small></span>${sw('warmup-allday', st.allDay)}</div>
+				${st.auto ? '' : manual}
+				<div class="item"><span class="grow">Fotos, audios, stickers, GIFs, ubicación y contactos<small>Mensajes variados, no solo texto</small></span>${sw('warmup-media-t', st.media)}</div>
+				<div class="item"><span class="grow">Cambios de perfil<small>Cada número cambia su info cada 10–22 días y su foto cada 35–65 días (usa fotos de la biblioteca; si no tiene foto, le pone una)</small></span>${sw('warmup-profiles', st.profiles)}</div>
+				<div class="item"><span class="grow">Estados<small>Cada número publica un estado cada 2–4 días. Solo lo ven tus números vinculados, nunca tus contactos ni clientes</small></span>${sw('warmup-stories', st.stories)}</div>
+				<div class="item"><span class="grow">Usar la madurez en los masivos<small>Los números listos pueden mandar 50% más masivos al día; los activos, lo normal; los que están socializando, 70%; y los recién vinculados o en primeros pasos, la mitad</small></span>${sw('warmup-camplink', st.campaignLink)}</div>
+				<div class="item"><span class="grow">Guardarse como contactos<small>Tus números se agregan entre sí a la agenda (con el nombre que les pusiste en la app) después de platicar. WhatsApp confía más en mensajes entre contactos.</small></span>${sw('warmup-contacts', st.contacts)}</div>
+				<div class="item"><span class="grow">Grupos entre tus números<small>${st.groupsList?.length ? st.groupsList.map(g => `${({ familia: '🏡', trabajo: '💼', amigos: '🍻' })[g.kind] || '👥'} «${esc(g.subject)}» · ${g.members}`).join('<br>') : 'Se crean solos (amigos, familia y trabajo) cuando hay 3 o más números con 2+ días'}</small></span>${sw('warmup-groups', st.groups)}</div>
+			</div>
+			<div class="group">${libHtml}</div>
+			<div class="group">
+				<div class="item sub-head"><span class="grow">Guiones propios${st.customCount ? ` · ${st.customCount}` : ''}</span></div>
+				<div class="item"><span class="grow muted" style="font-size:13px">Una línea por mensaje (se alternan los dos números); deja una línea en blanco entre charlas. Usa {opción1|opción2} para variar.</span></div>
+				<div class="item"><textarea id="wu-scripts" rows="6" placeholder="¿Ya llegó el pedido?\nSí, hace rato {👍|}\nPerfecto, gracias\n\n¿Vas a ir al gym hoy?\n{Sí|No creo}, ¿y tú?"></textarea></div>
+				<button class="btn" data-act="warmup-scripts-save">Guardar guiones</button>
+			</div>
+			<p class="hint">Tus números platican entre sí como personas: cada uno tiene nombre, cumpleaños y relaciones (familia, amigos, trabajo, conocidos) que deciden cuándo y de qué hablan. Hay historias de varios días («¿comemos el jueves?» → el jueves «ya llegué»), encuestas en el grupo, estados que se contestan, reenvíos, mensajes destacados y chats fijados. Cada número avanza por fases: recién vinculado → primeros pasos → socializando → activo → listo para masivos. Tus números se guardan como contactos entre sí y, si un número va bien varios días seguidos, habla un poco más cada día. Nunca escribe a contactos ni clientes: solo entre tus números vinculados.</p>
+		</div>`
 	const ta = $('#wu-scripts')
 	if (ta && S.warmupScripts != null) ta.value = S.warmupScripts
 	else api('GET', '/warmup/scripts').then(r => { S.warmupScripts = r.text || ''; const t = $('#wu-scripts'); if (t && !t.value) t.value = S.warmupScripts }).catch(() => {})
@@ -3198,6 +3276,17 @@ document.addEventListener('click', async e => {
 		case 'contact-info': return openContactInfo()
 		case 'warmup-mentors': return openMentors(Number(val))
 		case 'warmup-detail': return openWarmupDetail(Number(val))
+		case 'wu-tab': return setWarmupTab(val)
+		case 'wu-open-prot': { e.preventDefault(); S.wuTab = 'proteccion'; try { localStorage.setItem('wuTab', 'proteccion') } catch {} location.hash = '#/warmup'; return }
+		case 'prot-wave-end': {
+			if (!confirm('¿Quitar el freno de masivos por la ola de bloqueos? Los masivos vuelven a su ritmo.')) return
+			try { await api('POST', '/protection/wave/end'); toast('Freno quitado'); loadWarmup() } catch (err) { toast(err.message) }
+			return
+		}
+		case 'prot-recheck': {
+			try { await api('POST', `/accounts/${val}/recheck`); toast('Revisando… (un solo intento)'); setTimeout(() => { if ($('#warmup-box')) loadWarmup() }, 15000) } catch (err) { toast(err.message) }
+			return
+		}
 		case 'warmup-caution-end': {
 			if (!confirm('¿Terminar el modo precaución? Tus números vuelven a la intensidad que elegiste.')) return
 			try { renderWarmupBox(await api('POST', '/warmup/caution/end')); toast('Modo precaución terminado') } catch (err) { toast(err.message) }
@@ -3545,6 +3634,11 @@ document.addEventListener('click', async e => {
 		case 'warmup-media-t': case 'warmup-stories': case 'warmup-groups': case 'warmup-profiles': case 'warmup-contacts': case 'warmup-camplink': {
 			const key = { 'warmup-media-t': 'media', 'warmup-stories': 'stories', 'warmup-groups': 'groups', 'warmup-profiles': 'profiles', 'warmup-contacts': 'contacts', 'warmup-camplink': 'campaignLink' }[act]
 			try { renderWarmupBox(await api('POST', '/warmup', { enabled: S.warmup?.enabled, [key]: !(S.warmup?.[key]) })) }
+			catch (err) { toast(err.message) }
+			return
+		}
+		case 'prot-toggle': {
+			try { await api('PUT', '/protection', { [val]: el.checked }); toast(el.checked ? 'Activado' : 'Desactivado'); loadWarmup() }
 			catch (err) { toast(err.message) }
 			return
 		}

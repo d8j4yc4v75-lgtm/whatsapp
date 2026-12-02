@@ -1,4 +1,5 @@
 import { db } from './db.js'
+import { banRisk, banWave, learnedCap, protection } from './bans.js'
 
 // «Salud» de cada número de WhatsApp normal: rechazos recientes y antigüedad de la vinculación.
 // Sirve para el semáforo y para subir poco a poco el límite diario de los envíos en modo seguro.
@@ -201,9 +202,26 @@ export function accountHealth(accountId, status) {
 		if (suggestedDaily > 0 && level !== 'red') suggestedDaily = Math.max(Math.min(suggestedDaily, 3), Math.round(suggestedDaily * factor))
 		warmup = { phase: a.warmup_phase, score: a.warmup_score ?? null, factor }
 	}
-	// Tope a mano: manda sobre el automático (antigüedad, calentamiento y tope del envío). No aplica si está
+	// Riesgo de bloqueo (0–100) con sus motivos
+	let risk = null
+	if (st === 'connected') {
+		try { risk = banRisk(a, { ageDays, r24, r72, rs, dv, restricted, ramp: rampLimit(ageDays), warmup: warmupLinked() }) } catch {}
+	}
+	// Frenos automáticos de masivos: lo aprendido de tus bloqueos, riesgo alto y ola de bloqueos
+	const brakes = []
+	if (!(a.daily_manual > 0) && suggestedDaily > 0 && level !== 'red') {
+		try {
+			const p = protection()
+			const cap = learnedCap(ageDays)
+			if (cap != null && cap < suggestedDaily) { suggestedDaily = cap; brakes.push(`Tope aprendido de tus bloqueos: ${cap}`) }
+			if (p.riskBrake && risk?.score >= 75) { suggestedDaily = Math.max(2, Math.round(suggestedDaily * 0.35)); brakes.push('Riesgo muy alto: ×0.35') }
+			else if (p.riskBrake && risk?.score >= 55) { suggestedDaily = Math.max(3, Math.round(suggestedDaily * 0.6)); brakes.push('Riesgo alto: ×0.6') }
+			if (banWave()?.brake) { suggestedDaily = Math.max(2, Math.round(suggestedDaily * 0.5)); brakes.push('Ola de bloqueos: ×0.5') }
+		} catch {}
+	}
+	// Tope a mano: manda sobre el automático (antigüedad, calentamiento, frenos y tope del envío). No aplica si está
 	// desconectado, restringido, descansando o con rechazos: ahí manda la salud.
 	const manual = a.daily_manual > 0 && level !== 'red' ? a.daily_manual : 0
 	if (manual) suggestedDaily = manual
-	return { level, reason, rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, manual, warmup, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
+	return { level, reason, rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, manual, warmup, risk, brakes, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
 }

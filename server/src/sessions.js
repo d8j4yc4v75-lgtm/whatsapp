@@ -30,7 +30,8 @@ import { CloudSession, normalizePhone } from './cloud.js'
 import { clearAuth, hasAuth, useSqliteAuthState } from './auth-store.js'
 import { onLidMerged, repairLids, saveLidMapping } from './lidfix.js'
 import { accountHealth, markLinked, markUnlinked, maybeRest, setRest } from './health.js'
-import { ensureAssigned, onProxyFailure, onProxyOk } from './proxies.js'
+import { ensureAssigned, onProxyFailure, onProxyOk, quarantineProxyOf, rebalance } from './proxies.js'
+import { banSummary, nextBlockedCheck, priorBlock, recordBan } from './bans.js'
 
 // Los avisos de Baileys también se guardan en el diagnóstico
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' }, {
@@ -103,7 +104,7 @@ export function note(accountId, event, detail) {
 		try { histInsert().run(accountId, Date.now(), event, clean ?? null) } catch {}
 	}
 }
-const HISTORY_EVENTS = new Set(['open', 'close', 'alert', 'status', 'optout', 'reserve-in', 'safe-disabled', 'rest', 'validate', 'removed', 'campaign-paused', 'restricted', 'unrestricted'])
+const HISTORY_EVENTS = new Set(['open', 'close', 'alert', 'status', 'optout', 'reserve-in', 'safe-disabled', 'rest', 'validate', 'removed', 'campaign-paused', 'restricted', 'unrestricted', 'recheck', 'unblocked'])
 
 /** Texto del rechazo según el código que manda WhatsApp */
 function rejectionText(params) {
@@ -324,6 +325,7 @@ export class Session {
 			stmt.setRestriction.run(until, r.enforcementType || null, this.accountId)
 			const when = new Date(until).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' })
 			note(this.accountId, 'restricted', when)
+			if (!was) try { recordBan(this.accountId, 'restricted', { device: deviceLabel(prev?.device), until }) } catch {}
 			if (!was) this.alert(`🚫 WhatsApp restringió «${prev?.name || 'un número'}» hasta ${when}`, 'No puede iniciar chats nuevos. Los masivos siguen con tus otros números y lo vuelven a usar cuando termine.')
 		} else {
 			if (!prev?.restricted_until) return
@@ -479,6 +481,9 @@ export class Session {
 			note(this.accountId, 'open')
 			markLinked(this.accountId)
 			this.setStatus('connected', phone)
+			this.probing = false
+			this.probeFails = 0
+			this.onUnblocked()
 			// ¿Está restringida? (se pregunta unos segundos después de conectar)
 			clearTimeout(this.restrictionTimer)
 			this.restrictionTimer = setTimeout(() => this.checkRestriction(), 10000 + Math.random() * 20000)
@@ -502,6 +507,15 @@ export class Session {
 				}
 			}
 			if (code === DisconnectReason.loggedOut) {
+				// Estaba bloqueado y ahora WhatsApp cierra la sesión (pasa cuando lo desbloquean o se vuelve a registrar el número)
+				const wasBlocked = stmt.getAccount.get(this.accountId)?.blocked_at
+				if (wasBlocked) {
+					this.probing = false
+					db.prepare('UPDATE accounts SET blocked_at = NULL, blocked_next = NULL, blocked_checks = 0 WHERE id = ?').run(this.accountId)
+					note(this.accountId, 'unblocked', 'WhatsApp cerró la sesión vinculada')
+					const nm = stmt.getAccount.get(this.accountId)?.name || 'Un número'
+					this.unlinkAlert = [`🔓 ${nm}: WhatsApp ya no rechaza su conexión`, 'Cerró la sesión vinculada (pasa cuando lo desbloquean o se vuelve a registrar el número). Vincúlalo otra vez en Cuentas; el calentamiento lo vuelve a madurar desde cero.']
+				}
 				// A veces WhatsApp responde 401 de forma pasajera: se reintenta una vez antes de dar la sesión por cerrada
 				// (si WhatsApp dijo explícitamente que quitó el dispositivo, no se insiste)
 				const registered = hasAuth(this.accountId, this.authDir)
@@ -533,19 +547,74 @@ export class Session {
 			}
 			// WhatsApp rechaza la conexión (403): la cuenta está bloqueada o restringida. Tras varios intentos
 			// seguidos se deja de insistir, para no seguir tocando a WhatsApp desde el mismo servidor.
+			// En una revisión de un número bloqueado basta un intento (no se insiste)
 			if (code === 403) {
 				this.forbidden = (this.forbidden || 0) + 1
-				if (this.forbidden >= 5) {
-					this.setStatus('blocked')
-					const name = stmt.getAccount.get(this.accountId)?.name || 'Un número'
-					this.alert(`⛔ ${name}: WhatsApp rechaza la conexión`, 'La cuenta parece bloqueada o restringida. Revisa WhatsApp en ese teléfono; ya no se seguirá intentando sola.')
+				if (this.forbidden >= (this.probing ? 1 : 5)) {
+					this.forbidden = 0
+					this.onBlocked()
 					return
 				}
 			} else this.forbidden = 0
+			// Revisión de un bloqueado que no llegó a WhatsApp (red, proxy): se deja para la siguiente revisión
+			if (this.probing && code !== DisconnectReason.restartRequired) {
+				this.probeFails = (this.probeFails || 0) + 1
+				if (this.probeFails >= 3) {
+					this.probing = false
+					this.probeFails = 0
+					const since = stmt.getAccount.get(this.accountId)?.blocked_at
+					if (since) db.prepare('UPDATE accounts SET blocked_next = ? WHERE id = ?').run(nextBlockedCheck(since) ? Date.now() + 2 * 3600000 : null, this.accountId)
+					this.setStatus('blocked')
+					note(this.accountId, 'recheck', 'No se pudo revisar (no llegó a WhatsApp); se intenta otra vez en 2 h')
+					return
+				}
+			}
 			this.setStatus('reconnecting')
 			const delay = code === DisconnectReason.restartRequired ? 0 : Math.min(30000, 2000 * 2 ** this.retries++)
 			setTimeout(() => !this.stopped && this.start().catch(e => note(this.accountId, 'start-error', e.message)), delay)
 		}
+	}
+
+	/**
+	 * WhatsApp rechaza la conexión (403): la cuenta está bloqueada. No se vuelve a intentar en cada reinicio
+	 * (cada intento toca a WhatsApp desde la IP de tus otros números): se revisa sola de vez en cuando, con un intento.
+	 */
+	onBlocked() {
+		const a = stmt.getAccount.get(this.accountId) || {}
+		const name = a.name || 'Un número'
+		const now = Date.now()
+		const probe = this.probing
+		this.probing = false
+		this.probeFails = 0
+		// ¿Ya estaba bloqueado antes de este arranque? (aviso de bloqueo sin conexión después)
+		const prior = a.blocked_at || priorBlock(this.accountId)
+		const since = prior || now
+		const checks = (a.blocked_checks || 0) + (probe ? 1 : 0)
+		const next = nextBlockedCheck(since, now)
+		db.prepare('UPDATE accounts SET blocked_at = ?, blocked_next = ?, blocked_checks = ? WHERE id = ?').run(since, next, checks, this.accountId)
+		this.setStatus('blocked')
+		if (prior) {
+			note(this.accountId, 'recheck', next ? `Sigue bloqueado; se revisa otra vez ${new Date(next).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Mexico_City' })}` : 'Sigue bloqueado; ya no se revisa solo')
+			return
+		}
+		let d = null
+		try { d = recordBan(this.accountId, 'blocked', { device: deviceLabel(a.device) }) } catch {}
+		// Su proxy queda en cuarentena: no se le da a otro número (esa IP ya está ligada a una cuenta bloqueada)
+		try { if (quarantineProxyOf(this.accountId)) rebalance(this.manager) } catch {}
+		this.alert(`⛔ ${name}: WhatsApp rechaza la conexión`, `La cuenta parece bloqueada. ${banSummary(d)} No se reintenta en cada reinicio: se revisa sola de vez en cuando (un intento) durante 2 semanas y te aviso si vuelve.`.replace(/\s+/g, ' '))
+		this.manager.emit('account-blocked', { accountId: this.accountId })
+	}
+
+	/** Se conectó: si estaba bloqueado, volvió (descansa de masivos unos días y se avisa) */
+	onUnblocked() {
+		const a = stmt.getAccount.get(this.accountId)
+		if (!a?.blocked_at) return
+		db.prepare('UPDATE accounts SET blocked_at = NULL, blocked_next = NULL, blocked_checks = 0 WHERE id = ?').run(this.accountId)
+		const days = Math.max(1, Math.round((Date.now() - a.blocked_at) / 864e5))
+		note(this.accountId, 'unblocked', `Volvió después de ${days} día(s)`)
+		try { setRest(this.accountId, 3) } catch {}
+		this.alert(`🔓 ${a.name || 'Un número'} volvió`, 'WhatsApp ya lo deja conectarse. Descansa 3 días de masivos y el calentamiento lo vuelve a madurar poco a poco.')
+		this.manager.emit('account-unblocked', { accountId: this.accountId })
 	}
 
 	/** WhatsApp quitó el dispositivo: se explica por qué parece haber pasado, descansa y se avisa al envío */
@@ -567,6 +636,11 @@ export class Session {
 			body = 'WhatsApp quitó este dispositivo vinculado. Si no lo quitaste tú desde el teléfono, espera un rato antes de volver a vincularlo.'
 		}
 		note(this.accountId, 'removed', detail)
+		try {
+			const d = recordBan(this.accountId, 'removed', { device: deviceLabel(stmt.getAccount.get(this.accountId)?.device), secondsAfterSend: info.secondsAfterSend, minutesAfterLink: info.minutesAfterLink })
+			const sum = banSummary(d)
+			if (sum) body = `${body} ${sum}`
+		} catch {}
 		this.unlinkAlert = [`⚠️ WhatsApp quitó «${name}»`, body]
 		this.lastCampaignSend = null
 		this.manager.emit('device-removed', { accountId: this.accountId, ...info })
@@ -1145,11 +1219,47 @@ export class SessionManager extends EventEmitter {
 				if (a?.restricted_until) s.checkRestriction()
 			}
 		}, 20 * 60000).unref?.()
+		// Números bloqueados por WhatsApp: se revisan solos de vez en cuando (uno a la vez, con un solo intento)
+		setInterval(() => { try { this.recheckBlocked() } catch (e) { note(null, 'recheck-error', e.message) } }, 5 * 60000).unref?.()
 		// Cuando un chat con LID se junta con el del número real, la lista se vuelve a cargar
 		onLidMerged(accs => { for (const accountId of accs) this.emit('event', { type: 'conversations.changed', data: { accountId } }) })
 		setTimeout(() => {
 			try { const r = repairLids(); if (r.learned || r.merged) note(null, 'lid-repair', `${r.learned} equivalencias, ${r.merged} chats juntados`) } catch (e) { note(null, 'lid-repair-error', e.message) }
 		}, 15000).unref?.()
+	}
+
+	/** Revisa el siguiente número bloqueado al que ya le toca (uno por vuelta) */
+	recheckBlocked() {
+		const now = Date.now()
+		const due = db.prepare("SELECT id FROM accounts WHERE blocked_at IS NOT NULL AND blocked_next IS NOT NULL AND blocked_next <= ? AND (kind IS NULL OR kind != 'cloud') ORDER BY blocked_next LIMIT 1").get(now)
+		if (!due) return
+		const s = this.sessions.get(due.id)
+		if (s?.sock || s?.probing) return
+		if (!hasAuth(due.id, path.join(AUTH_DIR, String(due.id)))) {
+			// Ya no tiene la sesión guardada: no hay nada que revisar (hay que vincularlo de nuevo)
+			db.prepare('UPDATE accounts SET blocked_next = NULL WHERE id = ?').run(due.id)
+			return
+		}
+		// Mientras se revisa no se vuelve a elegir (si la revisión no termina, se reintenta en 30 min)
+		db.prepare('UPDATE accounts SET blocked_next = ? WHERE id = ?').run(now + 30 * 60000, due.id)
+		this.probe(due.id).catch(e => note(due.id, 'start-error', e.message))
+	}
+
+	/** Un solo intento de conexión de un número bloqueado: si WhatsApp lo rechaza otra vez, se queda bloqueado */
+	async probe(accountId) {
+		let s = this.sessions.get(accountId)
+		if (!s) {
+			s = new Session(this, accountId)
+			this.sessions.set(accountId, s)
+		}
+		if (s.sock) return s
+		s.probing = true
+		s.probeFails = 0
+		s.forbidden = 0
+		note(accountId, 'recheck', 'Revisando si WhatsApp ya lo deja conectarse')
+		s.setStatus('reconnecting')
+		await s.start()
+		return s
 	}
 
 	async startAll() {
@@ -1161,6 +1271,12 @@ export class SessionManager extends EventEmitter {
 				continue
 			}
 			const linked = hasAuth(id, path.join(AUTH_DIR, String(id)))
+			// Bloqueado por WhatsApp: no se reconecta en cada arranque; se revisa solo de vez en cuando
+			if (linked && stmt.getAccount.get(id)?.blocked_at) {
+				note(id, 'boot', 'blocked')
+				stmt.setAccount.run('blocked', null, id)
+				continue
+			}
 			note(id, 'boot', linked ? 'linked' : 'not-linked')
 			if (linked) {
 				// Los números se conectan uno por uno, con 8–20 s entre cada uno (no todos en el mismo segundo)
@@ -1226,6 +1342,7 @@ export class SessionManager extends EventEmitter {
 			info.reserve = Boolean(a.reserve)
 			info.restAllow = a.rest_allow || 0
 			info.dailyManual = a.daily_manual || 0
+			if (a.blocked_at) info.blocked = { since: a.blocked_at, next: a.blocked_next || null, checks: a.blocked_checks || 0, checking: Boolean(s?.probing) }
 		}
 		if (a.kind === 'cloud') {
 			const cfg = JSON.parse(a.cloud || '{}')

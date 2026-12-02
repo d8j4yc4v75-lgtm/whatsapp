@@ -924,3 +924,19 @@ select option { background: var(--card); color: var(--text); }
 
 .tag-out { opacity: .45; text-decoration: line-through; text-decoration-thickness: 2px; }
 .tag-out .tag { text-decoration: line-through; }
+/* Calentamiento: pestañas y protección */
+.wu-tabs { grid-template-columns: repeat(4, 1fr); margin: 10px 16px 6px; }
+.wu-tabs .seg-btn { font-size: 13.5px; padding: 8px 2px; white-space: nowrap; }
+.wu-page [data-pane] { display: none; }
+.wu-page[data-tab="resumen"] [data-pane="resumen"], .wu-page[data-tab="numeros"] [data-pane="numeros"], .wu-page[data-tab="proteccion"] [data-pane="proteccion"], .wu-page[data-tab="ajustes"] [data-pane="ajustes"] { display: block; }
+.wu-risk { height: 5px; border-radius: 3px; background: var(--fill); margin: 6px 0 2px; overflow: hidden; }
+.wu-risk i { display: block; height: 100%; border-radius: 3px; }
+.wu-autopsy { display: block; padding: 11px 16px; border-bottom: 0.5px solid var(--line); }
+.wu-autopsy:last-child { border-bottom: 0; }
+.wu-autopsy summary { display: flex; align-items: center; cursor: pointer; list-style: none; font-size: 15.5px; }
+.wu-autopsy summary::-webkit-details-marker { display: none; }
+.wu-autopsy summary::after { content: '›'; color: var(--muted); font-size: 20px; margin-left: 8px; transition: transform .15s; }
+.wu-autopsy[open] summary::after { transform: rotate(90deg); }
+.wu-autopsy summary small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.wu-autopsy > small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 5px; line-height: 1.35; }
+.risk-chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 10px; color: #fff; vertical-align: 1px; }
