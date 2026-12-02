@@ -424,6 +424,30 @@ export class WarmupManager {
 		setJSON('warmup_events', this.events)
 	}
 	cautionActive() { return Boolean(this.caution && this.caution.until > Date.now()) }
+	endCaution() {
+		if (!this.cautionActive()) return
+		this.caution = null
+		this.snap = null
+		this.dirty = true
+		this.logEvent('🛡️', 'Terminaste el modo precaución')
+		this.persist(true)
+	}
+	// Qué está frenando la charla ahora (se muestra siempre que algo limite a tus números)
+	limits(snap) {
+		const L = snap.list, out = []
+		const n = (f, t) => { const c = L.filter(f).length; if (c) out.push(t(c)) }
+		// (el modo precaución tiene su propio aviso arriba)
+		n(a => a.grace, c => `🆕 ${c} número(s) llevan menos de 24 h vinculados: solo reciben mensajes`)
+		n(a => !a.grace && (a.phase ?? 4) <= 1, c => `🐣 ${c} número(s) tienen menos de 3 días: hablan poco (tope ${capFor(0)}–${capFor(2)} al día) para no quemarlos`)
+		n(a => a.resting, c => `😴 ${c} número(s) en descanso de masivos: platican a ritmo bajo`)
+		n(a => a.restricted, c => `⛔ ${c} número(s) restringidos por WhatsApp: solo contestan`)
+		n(a => a.level === 'red' && !a.resting && !a.restricted, c => `🔴 ${c} número(s) en rojo (rechazos o mensajes que no se entregan): casi no envían`)
+		n(a => a.level === 'yellow', c => `🟡 ${c} número(s) en amarillo: no se aceleran`)
+		n(a => a.slow, c => `🐢 ${c} número(s) lentos: hablan a la mitad`)
+		n(a => this.flagged(a.id), c => `⚠️ ${c} número(s) en pausa porque sus mensajes no llegan`)
+		n(a => a.target > 0 && this.sentToday(a.id) >= a.target, c => `✅ ${c} número(s) ya cumplieron su cupo de hoy`)
+		return out
+	}
 	customText() { return getJSON('warmup_custom', '') }
 	saveCustom(text) {
 		const t = String(text || '').slice(0, 30000)
@@ -545,9 +569,10 @@ export class WarmupManager {
 	// MODO AUTOMÁTICO: según estado, rechazos, antigüedad, masivos de hoy e intensidad
 	autoBase(a, h, camp) {
 		if (!h || a.grace) return 0
-		if (h.restrictedUntil) return 4 // restringido: no puede iniciar chats nuevos, solo contesta un poco
-		if (h.restUntil) return h.rejections24h >= 2 ? 0 : 4 // descanso de masivos: charla ligera para recuperarse
-		if (h.level === 'red') return 0
+		if (h.restrictedUntil) return 6 // restringido: no puede iniciar chats nuevos, solo contesta
+		// Descanso de masivos: el descanso es de masivos, no de platicar; charlar con tus números le ayuda a recuperarse
+		if (h.restUntil) return h.rejections24h >= 2 ? 3 : 10
+		if (h.level === 'red') return h.rejections24h >= 2 ? 3 : 0 // con rechazos, muy poco; si sus mensajes no se entregan, nada
 		const age = h.ageDays
 		let base
 		if (age < 3) base = 6 + 3 * age
@@ -570,7 +595,7 @@ export class WarmupManager {
 		const m = INTENSITY[this.s.intensity || 'normal'] * (this.boostActive() ? BOOST : 1)
 		const healthy = a.level === 'green' && !a.restricted && !a.slow && !a.recovering && !a.resting
 		const out = healthy ? m : Math.min(1, m)
-		return this.cautionActive() ? Math.min(out, 0.6) : out // modo precaución: todos más tranquilos
+		return this.cautionActive() ? Math.min(out, 1) : out // modo precaución: nadie pasa de lo normal (sin Turbo/Máximo)
 	}
 	// Racha sana: +4% por cada día seguido sin problemas (hasta +50%)
 	streakBonus(a) {
@@ -905,6 +930,7 @@ export class WarmupManager {
 			test: this.test ? { ...this.test, results: this.test.results.map(r => ({ id: r.id, name: r.name, toName: r.toName, state: r.state, ms: r.ms, error: r.error })) } : null,
 			pendingFollows: this.follows.length,
 			why: this.diagnose(snap, h),
+			limits: this.limits(snap),
 			boostUntil: this.boostActive() ? this.s.boostUntil : 0,
 			hot: this.hot(),
 			history: this.history.slice(0, 15),

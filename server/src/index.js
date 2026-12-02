@@ -524,6 +524,7 @@ app.put('/api/proxies', route(req => {
 }))
 app.post('/api/proxies/check', route(() => { checkAll(manager).catch(() => {}); return { ...proxyState(), checking: true } }))
 
+app.post('/api/warmup/caution/end', route(() => { warmup.endCaution(); return warmup.status() }))
 app.post('/api/warmup/test', route(async () => { await warmup.runTest('manual'); return warmup.status() }))
 app.get('/api/warmup/number/:id', route(req => warmup.numberDetail(Number(req.params.id))))
 app.post('/api/warmup/unflag/:id', route(req => { warmup.unflag(Number(req.params.id)); return warmup.status() }))

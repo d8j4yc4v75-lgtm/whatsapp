@@ -2718,7 +2718,8 @@ function renderWarmupOverview(st) {
 	const events = (st.events || []).slice(0, 12).map(e => `<div class="item" style="align-items:flex-start"><span style="width:22px;text-align:center">${e.icon}</span><span class="grow" style="font-size:15px">${esc(e.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(e.at)}</span></div>`).join('')
 	el.innerHTML = `
 		${st.holiday ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--accent) 14%, var(--card))">🎉 Hoy es <b>${esc(st.holiday)}</b>: tus números se felicitan, publican estados con tarjeta y platican un poco más.</div>` : ''}
-		${st.caution ? `<div class="wu-caution">🛡️ <b>Modo precaución</b> hasta ${new Date(st.caution.until).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}: ${esc(st.caution.reason)}. Todos tus números hablan menos, sin historias nuevas, sin cambios de perfil ni contactos nuevos.</div>` : ''}
+		${st.caution ? `<div class="wu-caution">🛡️ <b>Modo precaución</b> hasta ${new Date(st.caution.until).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}: ${esc(st.caution.reason)}. Nadie pasa del ritmo normal, sin historias nuevas, sin cambios de perfil ni contactos nuevos. <button class="chip" style="margin-top:6px" data-act="warmup-caution-end">Terminar precaución</button></div>` : ''}
+		${st.enabled && st.limits?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 10%, var(--card))"><b>Lo que está frenando la charla</b><br>${st.limits.map(x => esc(x)).join('<br>')}</div>` : ''}
 		${st.enabled && !p.activeConvos && st.why?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 12%, var(--card))">💤 <b>Ahora no hay charlas en curso</b> porque:<br>${st.why.map(x => `• ${esc(x)}`).join('<br>')}</div>` : ''}
 		<div class="wu-tiles">
 			${tile(`${p.sentToday || 0}<small>/${p.totalPerDay || 0}</small>`, 'Mensajes hoy', p.activity ? `Actividad ${({ alta: 'alta', media: 'media', baja: 'baja', fuera: 'fuera de horario' })[p.activity]}` : '')}
@@ -3197,6 +3198,11 @@ document.addEventListener('click', async e => {
 		case 'contact-info': return openContactInfo()
 		case 'warmup-mentors': return openMentors(Number(val))
 		case 'warmup-detail': return openWarmupDetail(Number(val))
+		case 'warmup-caution-end': {
+			if (!confirm('¿Terminar el modo precaución? Tus números vuelven a la intensidad que elegiste.')) return
+			try { renderWarmupBox(await api('POST', '/warmup/caution/end')); toast('Modo precaución terminado') } catch (err) { toast(err.message) }
+			return
+		}
 		case 'warmup-test': {
 			try { renderWarmupBox(await api('POST', '/warmup/test')); toast('🧪 Probando entrega…') } catch (err) { toast(err.message) }
 			return
