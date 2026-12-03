@@ -1820,7 +1820,9 @@ function renderCampaignList() {
 			<div class="bar-progress"><i style="width:${pct}%"></i></div>
 			<small>✅ ${n.sent} enviados · 👀 ${n.read} leídos · 💬 ${n.replied} respondieron · ⚠︎ ${n.failed} fallidos · ⏳ ${n.pending} pendientes${n.withChat ? ` · 💬 ${n.withChat} brincados (todos tus números ya tenían chat)` : ''}${n.skipped - (n.withChat || 0) > 0 ? ` · 🚫 ${n.skipped - (n.withChat || 0)} con BAJA` : ''}</small>
 			${why ? `<small style="color:${waiting ? 'var(--muted)' : 'var(--danger)'}">${esc(why)}</small>` : ''}
-			${c.next && c.status === 'running' ? `<div class="next-send" data-at="${c.next.at}"${c.next.sending ? ' data-sending="1"' : ''}>⏱️ <span>Siguiente mensaje <b class="cd">${esc(nextWhen(c.next.at, c.next.sending))}</b> desde</span> ${accountTag(c.next.accountId)}</div>` : ''}
+			${c.next && c.status === 'running' ? (c.next.sending
+				? `<div class="next-send" data-at="${c.next.at}" data-sending="1">✍️ <span>Escribiendo un mensaje en</span> ${accountTag(c.next.accountId)}${c.next.typing > 1 ? ` <span>y ${c.next.typing - 1} ${c.next.typing > 2 ? 'números' : 'número'} más</span>` : ''}</div>`
+				: `<div class="next-send" data-at="${c.next.at}">⏱️ <span>Siguiente mensaje <b class="cd">${esc(nextWhen(c.next.at))}</b> desde</span> ${accountTag(c.next.accountId)}</div>`) : ''}
 			<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
 				${c.status === 'running' ? `<button class="chip" data-act="camp" data-val="${c.id}:pause">Pausar</button>` : ''}
 				${c.status === 'paused' ? `<button class="chip" data-act="camp" data-val="${c.id}:resume">Reanudar</button>` : ''}

@@ -926,8 +926,11 @@ export class WarmupManager {
 	// Cuántos mensajes le quedan antes del tope (para no pasarse con burbujas, correcciones o un mensaje equivocado)
 	roomLeft(a) { return Math.max(1, (a.cap ?? Infinity) - this.sentToday(a.id)) }
 	// ¿Está ocupado en algo real? (un chat con un cliente o un envío masivo en los últimos minutos)
-	// (los masivos ya no cuentan: un número que hace masivos también platica con tus números, como una persona)
+	// (los masivos ya no cuentan: un número que hace masivos también platica con tus números, como una persona;
+	// solo espera mientras está escribiendo uno, porque nadie escribe en dos chats a la vez)
 	busyReal(id) {
+		// Está escribiendo un mensaje de un envío masivo
+		if ((this.manager.sessions.get(id)?.campaignTypingUntil || 0) > Date.now()) return true
 		// Se revisa muchas veces por minuto: se guarda la respuesta 20 s
 		const hit = this.busyCache.get(id)
 		if (hit && Date.now() - hit.at < 20000) return hit.v
@@ -1796,6 +1799,7 @@ export class WarmupManager {
 	// renueva el «escribiendo…» cada ~10 s como hace WhatsApp
 	async typeFor(session, toJid, text, p) {
 		let ms = Math.min(32000, irnd(600, 1400) + [...String(text || '')].length * (p?.speed || 180) * rnd(0.85, 1.15))
+		session.warmTypingUntil = Date.now() + ms + 3000 // mientras, ese número no escribe un mensaje masivo
 		while (ms > 0) {
 			const step = Math.min(ms, irnd(8000, 11000))
 			await sleep(step)

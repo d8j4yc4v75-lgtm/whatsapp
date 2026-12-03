@@ -4,6 +4,7 @@ import { CloudSession, normalizePhone } from './cloud.js'
 import { accountHealth, replyStats } from './health.js'
 import { vary } from './text.js'
 import { goodLocalTime } from './smart.js'
+import { persona } from './warmup-scripts.js'
 
 // Envíos masivos: con plantillas de la API oficial, o en «modo seguro» con cuentas de WhatsApp normal.
 // Se mandan escalonados, en horario y respetando límites diarios.
@@ -98,6 +99,60 @@ const CHAT_SKIP = 'Ya tiene chat con todos los números del envío'
 const fill = (text, params) => String(text || '').replace(/\{\{(\d+)\}\}/g, (m, n) => params[Number(n) - 1] ?? '')
 const clamp = (v, min, max, def) => Math.min(max, Math.max(min, Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : def))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+const rnd = (a, b) => a + Math.random() * (b - a)
+
+/**
+ * Cómo escribiría una persona este mensaje en el celular, palabra por palabra: tramos escribiendo y pausas
+ * (cambia de renglón, piensa, busca un emoji o los números). Cada número tiene su velocidad, la misma del calentamiento.
+ * Devuelve los pasos y el tiempo total (un mensaje muy largo no pasa de 4 min).
+ */
+export function typingPlan(text, acc) {
+	const perChar = (150 + (persona(Number(acc) || 0).speed - 120) * 0.8) * rnd(0.9, 1.1) // de 3.5 a 7 letras por segundo
+	const steps = []
+	let run = 0, since = 0
+	const pause = ms => { if (run) steps.push({ type: 'type', ms: run }); run = 0; steps.push({ type: 'pause', ms }) }
+	for (const part of String(text || '').split(/(\n+)/)) {
+		if (!part) continue
+		if (part[0] === '\n') { pause(rnd(900, 2400) * Math.min(2, part.length)); since = 0; continue }
+		for (const word of part.split(/(?<=\s)/)) {
+			// Un link, un correo o un número largo (CLABE, tarjeta) se pega, no se teclea
+			if (/^(https?:\/\/|www\.)\S+|^\S+@\S+\.\S+|\d{12,}/i.test(word.trim()) && (!/^\d/.test(word.trim()) || Math.random() < 0.6)) { run += rnd(1500, 3500); continue }
+			run += [...word].length * perChar
+			run += (word.match(/\d/g) || []).length * 90 // números y signos: cambia de teclado
+			run += (word.match(/\p{Extended_Pictographic}/gu) || []).length * rnd(1200, 2500) // busca el emoji
+			since += word.length
+			if (/[.?!:;]\s*$/.test(word) && Math.random() < 0.3) { pause(rnd(1500, 4000)); since = 0 }
+			else if (since > rnd(70, 160) && Math.random() < 0.35) { pause(rnd(2500, 8000)); since = 0 }
+		}
+	}
+	if (run) steps.push({ type: 'type', ms: run })
+	const raw = steps.reduce((a, x) => a + x.ms, 0)
+	const k = raw > 240000 ? 240000 / raw : 1
+	for (const x of steps) x.ms = Math.round(x.ms * k)
+	return { steps, total: Math.round(raw * k) }
+}
+
+// Sigue el plan: «escribiendo…» renovado cada ~10 s (como el teléfono) y «en pausa» cuando se detiene un rato.
+// Avisa si hay que dejarlo (el envío se pausó o se canceló mientras escribía).
+async function typeOut(session, jid, plan, stop) {
+	for (const x of plan.steps) {
+		if (stop()) return false
+		if (x.type === 'pause') {
+			if (x.ms >= 3500) await session.setPresence(jid, 'paused').catch(() => {})
+			await sleep(x.ms)
+			continue
+		}
+		let left = x.ms
+		while (left > 0) {
+			await session.setPresence(jid, 'composing').catch(() => {})
+			const step = Math.min(left, rnd(8000, 11000))
+			await sleep(step)
+			left -= step
+			if (left > 0 && stop()) return false
+		}
+	}
+	return !stop()
+}
 
 // Variantes {a|b|c}: solo se procesan si el mensaje las usa (así no se toca un texto normal)
 const variar = t => /\{[^{}]*\|/.test(t) ? vary(t) : t
@@ -112,6 +167,10 @@ export class CampaignRunner {
 		this.nextAt = new Map()
 		// Respiro global: no deja que dos números envíen al mismo instante (se ve menos a "robot")
 		this.globalNextAt = 0
+		// Números que están escribiendo un mensaje del envío (cada uno escribe uno a la vez, pero varios a la par)
+		this.typing = new Set()
+		// Dos números nunca mandan en el mismo segundo aunque hayan escrito a la par
+		this.sendGate = 0
 		this.cursors = new Map()
 		this.lastBatch = new Map()
 		this.why = new Map()
@@ -418,9 +477,10 @@ export class CampaignRunner {
 	nextSend(c) {
 		if (c.kind !== 'safe' || c.status !== 'running') return null
 		const now = Date.now()
-		const sending = db.prepare("SELECT sent_by FROM campaign_items WHERE campaign_id = ? AND status = 'sending' LIMIT 1").get(c.id)
+		// Números escribiendo ahora un mensaje de este envío
+		const sending = db.prepare("SELECT sent_by FROM campaign_items WHERE campaign_id = ? AND status = 'sending' ORDER BY sent_at").all(c.id)
 		const name = id => db.prepare('SELECT name FROM accounts WHERE id = ?').get(id)?.name || ''
-		if (sending) return { at: now, accountId: sending.sent_by, name: name(sending.sent_by), sending: true }
+		if (sending.length) return { at: now, accountId: sending[0].sent_by, name: name(sending[0].sent_by), sending: true, typing: sending.length }
 		if (!db.prepare("SELECT 1 FROM campaign_items WHERE campaign_id = ? AND status = 'pending' LIMIT 1").get(c.id)) return null
 		const start = Math.max(now, c.start_at || 0, this.globalNextAt || 0)
 		const disabled = new Set(JSON.parse(c.disabled || '[]'))
@@ -502,7 +562,11 @@ export class CampaignRunner {
 		if (!inWindow) return
 
 		const pending = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'pending'").get(c.id).n
-		if (!pending) return this.setStatus(c.id, 'done')
+		if (!pending) {
+			// Termina cuando ya no queda nadie pendiente ni algún mensaje a medio escribir (si falla, vuelve a la cola)
+			if (!db.prepare("SELECT 1 FROM campaign_items WHERE campaign_id = ? AND status = 'sending' LIMIT 1").get(c.id)) this.setStatus(c.id, 'done')
+			return
+		}
 
 		// Qué números pueden enviar ahora (conectados, sin descanso y debajo de sus topes)
 		const ready = new Map()
@@ -542,47 +606,22 @@ export class CampaignRunner {
 			const now = Date.now()
 			if (!this.nextAt.has(acc)) this.nextAt.set(acc, now + Math.random() * 30000)
 			if (now < this.nextAt.get(acc)) continue
-			// Respiro global: si otro número envió hace un momento, este espera su turno (no todos a la vez)
+			// Todavía escribe el anterior, o está escribiendo en otro chat del calentamiento (nadie escribe dos chats a la vez)
+			if (this.typing.has(acc) || (session.warmTypingUntil || 0) > now) continue
+			// Respiro global: si otro número empezó hace un momento, este espera su turno (no todos a la vez)
 			if (now < this.globalNextAt) break
 			const item = this.pickItem(c, acc, ready)
 			if (!item) { noItem++; continue }
 			if (/^Esperando: \d/.test(c.note || '')) this.setNote(c, null)
-			// Se reserva el contacto antes de enviar para no repetirlo
+			// Se reserva el contacto antes de escribir para no repetirlo
 			db.prepare("UPDATE campaign_items SET status = 'sending', sent_by = ?, sent_at = ? WHERE id = ?").run(acc, now, item.id)
-			const delay = (c.min_delay + Math.random() * (c.max_delay - c.min_delay)) * 1000
-			this.nextAt.set(acc, now + delay)
-			try {
-				const text = variar(fill(c.message, JSON.parse(item.params)))
-				const jid = await this.manager.resolvePhone(acc, item.phone)
-				// En línea → "escribiendo…" (proporcional al largo) → enviar → desconectado, como una persona
-				await session.online?.((30 + Math.random() * 60) * 1000)
-				await session.setPresence(jid, 'composing').catch(() => {})
-				await sleep(Math.min(6000, 900 + text.length * 30))
-				const sent = await session.send(jid, { text })
-				session.lastCampaignSend = { at: Date.now(), campaignId: c.id }
-				await session.setPresence(jid, 'paused').catch(() => {})
-				db.prepare("UPDATE campaign_items SET status = 'sent', message_id = ?, sent_at = ?, jid = ? WHERE id = ?").run(sent.id, Date.now(), jid, item.id)
-				// Micro-descanso: de vez en cuando el número "se despega" un rato, como alguien real
-				if (Math.random() < 0.08) this.nextAt.set(acc, Date.now() + (10 + Math.random() * 20) * 60000)
-			} catch (e) {
-				const noWa = /no tiene WhatsApp|inválido/i.test(e.message)
-				// Fallas temporales (conexión caída, tiempo agotado, número reconectando): no es «No enviado»,
-				// el contacto vuelve a la cola y se intenta más tarde (hasta 3 veces)
-				const transient = e.transient || /timed? ?out|time-?out|connection (closed|lost|failure)|not connected|no está conectad|socket|econn|stream errored|428|408|503|429|rate-overlimit/i.test(String(e.message || e))
-				if (!noWa && transient && (item.attempts || 0) < 2) {
-					db.prepare("UPDATE campaign_items SET status = 'pending', sent_by = NULL, sent_at = NULL, error = NULL, attempts = attempts + 1 WHERE id = ?").run(item.id)
-					this.nextAt.set(acc, Date.now() + (2 + Math.random() * 3) * 60000)
-					this.emit(c.id)
-					this.globalNextAt = Date.now() + 8000 + Math.random() * 17000
-					break
-				}
-				db.prepare("UPDATE campaign_items SET status = 'failed', error = ?, sent_at = ?, sent_by = ? WHERE id = ?")
-					.run(noWa ? 'Ese número no tiene WhatsApp' : e.message, Date.now(), noWa ? null : acc, item.id)
-				// Un número sin WhatsApp no gasta el turno de envío
-				if (noWa) this.nextAt.set(acc, Date.now() + 5000)
-			}
+			this.nextAt.set(acc, now + (c.min_delay + Math.random() * (c.max_delay - c.min_delay)) * 1000)
+			// Escribe en segundo plano: mientras tanto los demás números siguen con lo suyo
+			this.typing.add(acc)
+			this.deliver(c, acc, session, item)
+				.catch(e => note(acc, 'campaign-error', e.message))
+				.finally(() => { this.typing.delete(acc); this.emit(c.id) })
 			this.emit(c.id)
-			// Deja pasar unos segundos antes de que CUALQUIER otro número envíe, y corta aquí la vuelta
 			this.globalNextAt = Date.now() + 8000 + Math.random() * 17000
 			break
 		}
@@ -605,6 +644,59 @@ export class CampaignRunner {
 					: 'limit-safe')
 		} else if (c.note === 'limit-safe' || /^Esperando (a que|: los números conectados|: ningún número)/.test(c.note || '')) {
 			this.setNote(c, null)
+		}
+	}
+
+	/**
+	 * Escribe y manda un mensaje del envío como lo haría una persona: abre WhatsApp y el chat, lo escribe palabra por
+	 * palabra a su velocidad (con pausas), lo manda y se queda un momento en línea.
+	 */
+	async deliver(c, acc, session, item) {
+		const stopped = () => db.prepare('SELECT status FROM campaigns WHERE id = ?').get(c.id)?.status !== 'running'
+		const requeue = () => db.prepare("UPDATE campaign_items SET status = 'pending', sent_by = NULL, sent_at = NULL WHERE id = ? AND status = 'sending'").run(item.id)
+		try {
+			const text = variar(fill(c.message, JSON.parse(item.params)))
+			const jid = await this.manager.resolvePhone(acc, item.phone)
+			const plan = typingPlan(text, acc)
+			// «En línea» todo lo que tarda en escribir y un poco más
+			await session.online?.(plan.total + rnd(35, 75) * 1000)
+			session.campaignTypingUntil = Date.now() + plan.total + 60000
+			// Abre el chat (como el teléfono, empieza a ver si el otro está en línea) y se pone a escribir
+			await session.watchPresence?.(jid)
+			await sleep(rnd(2000, 6000))
+			if (!await typeOut(session, jid, plan, stopped)) {
+				await session.setPresence(jid, 'paused').catch(() => {})
+				return requeue()
+			}
+			// Turno para mandar: si otro número acaba de mandar, sigue «escribiendo» unos segundos más
+			const at = Math.max(Date.now(), this.sendGate)
+			this.sendGate = at + rnd(3000, 9000)
+			if (at > Date.now()) { await session.setPresence(jid, 'composing').catch(() => {}); await sleep(at - Date.now()) }
+			if (stopped()) { await session.setPresence(jid, 'paused').catch(() => {}); return requeue() }
+			const sent = await session.send(jid, { text })
+			session.lastCampaignSend = { at: Date.now(), campaignId: c.id }
+			await session.setPresence(jid, 'paused').catch(() => {})
+			db.prepare("UPDATE campaign_items SET status = 'sent', message_id = ?, sent_at = ?, jid = ? WHERE id = ?").run(sent.id, Date.now(), jid, item.id)
+			// Si escribir tardó más que la pausa elegida, el siguiente empieza después de un respiro
+			this.nextAt.set(acc, Math.max(this.nextAt.get(acc) || 0, Date.now() + rnd(20, 60) * 1000))
+			// Micro-descanso: de vez en cuando el número "se despega" un rato, como alguien real
+			if (Math.random() < 0.08) this.nextAt.set(acc, Date.now() + (10 + Math.random() * 20) * 60000)
+		} catch (e) {
+			const noWa = /no tiene WhatsApp|inválido/i.test(e.message)
+			// Fallas temporales (conexión caída, tiempo agotado, número reconectando): no es «No enviado»,
+			// el contacto vuelve a la cola y se intenta más tarde (hasta 3 veces)
+			const transient = e.transient || /timed? ?out|time-?out|connection (closed|lost|failure)|not connected|no está conectad|socket|econn|stream errored|428|408|503|429|rate-overlimit/i.test(String(e.message || e))
+			if (!noWa && transient && (item.attempts || 0) < 2) {
+				db.prepare("UPDATE campaign_items SET status = 'pending', sent_by = NULL, sent_at = NULL, error = NULL, attempts = attempts + 1 WHERE id = ?").run(item.id)
+				this.nextAt.set(acc, Date.now() + (2 + Math.random() * 3) * 60000)
+				return
+			}
+			db.prepare("UPDATE campaign_items SET status = 'failed', error = ?, sent_at = ?, sent_by = ? WHERE id = ?")
+				.run(noWa ? 'Ese número no tiene WhatsApp' : e.message, Date.now(), noWa ? null : acc, item.id)
+			// Un número sin WhatsApp no gasta el turno de envío
+			if (noWa) this.nextAt.set(acc, Date.now() + 5000)
+		} finally {
+			session.campaignTypingUntil = 0
 		}
 	}
 

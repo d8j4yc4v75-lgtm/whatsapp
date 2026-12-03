@@ -1099,12 +1099,22 @@ export class Session {
 	// Si ya estaba en línea, solo alarga el tiempo.
 	async online(ms = 45000) {
 		if (!this.sock || this.status !== 'connected') return
+		const until = Date.now() + ms
+		// Ya estaba en línea por más tiempo (por ejemplo, escribiendo un mensaje largo): no lo acorta
+		if (this.offlineTimer && until <= (this.onlineUntil || 0)) return
 		if (!this.offlineTimer) { try { await this.sock.sendPresenceUpdate('available') } catch {} }
 		clearTimeout(this.offlineTimer)
+		this.onlineUntil = until
 		this.offlineTimer = setTimeout(() => {
 			this.offlineTimer = null
 			if (this.sock && this.status === 'connected') this.sock.sendPresenceUpdate('unavailable').catch(() => {})
 		}, ms)
+	}
+
+	// Al abrir un chat el teléfono empieza a ver si el otro está «en línea» o «escribiendo»
+	async watchPresence(jid) {
+		if (!this.sock || this.status !== 'connected') return
+		try { await this.sock.presenceSubscribe(jid) } catch {}
 	}
 
 	// ---- Para el calentamiento: estados y grupo entre tus números ----
