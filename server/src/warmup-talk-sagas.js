@@ -49,7 +49,7 @@ export const SAGAS = [
 			},
 			{
 				tell: c => [`{Fui a una entrevista de trabajo|Ya fui a la entrevista en ${c.d.donde}}, {creo que me fue bien|no sé cómo me fue} {😬|🙏|}`,
-					['{¿Y qué te dijeron?|¿Cuándo te avisan?|¡Qué bien!}', [`{Que me avisan ${c.when(c.saga.next)}|Que me hablan esta semana} {🙏|}`, ['{Seguro te quedas|Crucemos los dedos} {🤞|🍀|}', null]]]],
+					['{¿Y qué te dijeron?|¡Qué bien! ¿Y qué te dijeron?}', [`{Que me avisan ${c.when(c.saga.next)}|Que me hablan esta semana} {🙏|}`, ['{Seguro te quedas|Crucemos los dedos} {🤞|🍀|}', null]]]],
 				upd: c => ['{Ya fui a la entrevista|Ya pasé la entrevista} {😮‍💨|}',
 					['{¿Y qué tal?|¿Cómo te fue?|¿Y?} {👀|}', [`{Bien, creo|Me hicieron muchas preguntas, pero bien} {😅|}. Me avisan ${c.when(c.saga.next)}`, ['{Seguro te quedas|Crucemos los dedos} {🤞|}', null]]]],
 				ask: c => ['{¿Cómo te fue en la entrevista?|¿Ya te dijeron algo de la entrevista?|¿Qué tal la entrevista?}',
@@ -128,13 +128,13 @@ export const SAGAS = [
 				tell: c => ['{Me enfermé|Amanecí con calentura|Me siento fatal} {🤒|😷|😩}',
 					['{¿Qué tienes?|Ay no, ¿ya fuiste al doctor?|Cuídate mucho} {🙏|}', ['{Calentura y dolor de cuerpo|Me duele todo|Creo que es infección} {😩|}. {Ahorita voy al doctor|Mañana voy al doctor}', ['{Que te mejores|Descansa mucho|Tómate algo para la calentura} {🙏|❤️|}', ['Gracias {🙏|}', null]]]]],
 				ask: c => ['{¿Cómo sigues?|¿Ya te sientes mejor?|¿Cómo amaneciste?}',
-					['{Igual, con calentura|Un poco mejor|Mal todavía} {🤒|😩|}', ['{Cuídate|Descansa|¿Ya fuiste al doctor?} {🙏|}', null]]]
+					['{Igual, con calentura|Un poco mejor|Mal todavía} {🤒|😩|}', ['{Cuídate|Descansa|Que te mejores} {🙏|}', null]]]
 			},
 			{
 				tell: c => [`{Fui al doctor|Me enfermé y fui al doctor}, es ${c.d.que} {🤒|}`,
-					['{¿Y qué te dio?|¿Ya te dio medicina?|Cuídate mucho}', ['{Antibiótico por 5 días|Medicina y reposo|Puro reposo y mucho líquido} {😩|💊|}', ['{Que te mejores pronto|Haz caso y descansa} {🙏|❤️|}', null]]]],
+					['{¿Y qué te dio?|¿Y qué te mandó?|¿Ya te dio medicina?}', ['{Antibiótico por 5 días|Medicina y reposo|Puro reposo y mucho líquido} {😩|💊|}', ['{Que te mejores pronto|Haz caso y descansa} {🙏|❤️|}', null]]]],
 				upd: c => [`{Ya fui al doctor, es ${c.d.que}|Me dijo el doctor que es ${c.d.que}} {🤒|}`,
-					['{¿Y qué te dio?|Bueno, al menos ya sabes qué es} {🙏|}', ['{Antibiótico|Medicina y reposo} {💊|}', ['{Cuídate mucho|Que te mejores} {🙏|}', null]]]],
+					['{¿Y qué te dio?|Bueno, al menos ya sabes qué es. ¿Qué te dio?} {🙏|}', ['{Antibiótico|Medicina y reposo} {💊|}', ['{Cuídate mucho|Que te mejores} {🙏|}', null]]]],
 				ask: c => ['{¿Cómo sigues?|¿Qué te dijo el doctor?|¿Ya te sientes mejor?}',
 					[`{Es ${c.d.que}, ya estoy con medicina|Un poco mejor, ya con antibiótico} {💊|🙏|}`, ['{Qué bueno|Cuídate} {🙏|}', null]]]
 			},
@@ -180,12 +180,12 @@ export const SAGAS = [
 			{
 				tell: c => [`{Tengo examen ${c.d.que} ${c.when(c.saga.next)}|${T(c.when(c.saga.next))} tengo examen ${c.d.que}} {😩|📚|😬}`,
 					['{Suerte|¿Ya estudiaste?|Te va a ir bien} {🍀|📚|}', ['{Ahí voy|No he estudiado nada|Estoy en eso} {😩|😅|}', ['{Échale ganas|Tú puedes} {💪|📚|}', ['Gracias {🙏|}', null]]]]],
-				ask: c => ['{¿Ya estudiaste para tu examen?|¿Cuándo es tu examen?}',
-					[`{Es ${c.when(c.saga.next)}, ahí voy|Más o menos, ya mero} {📚|😩|}`, ['{Suerte|Tú puedes} {🍀|💪|}', null]]]
+				ask: c => c.pick([['¿Ya estudiaste para tu examen?', ['{Más o menos, ya mero|Ahí voy, me falta un buen} {📚|😩|}', ['{Suerte|Tú puedes} {🍀|💪|}', null]]],
+					['¿Cuándo es tu examen?', [`{Es ${c.when(c.saga.next)}, ahí voy|${T(c.when(c.saga.next))} y no he estudiado nada} {📚|😩|}`, ['{Suerte|Tú puedes} {🍀|💪|}', null]]]])
 			},
 			{
 				tell: c => [`{Ya presenté el examen ${c.d.que}|Ya hice el examen ${c.d.que}} {😮‍💨|}`,
-					['{¿Y cómo te fue?|¿Qué tal estuvo?|¿Fácil?}', ['{Difícil, pero creo que bien|Más o menos|Bien, creo} {😅|😬|}', [`{Seguro pasaste|¿Cuándo te dan resultados?}`, [`{${T(c.when(c.saga.next))}|Esta semana} {🙏|}`, ['{Crucemos los dedos|Seguro bien} {🤞|}']]]]]],
+					['{¿Y cómo te fue?|¿Qué tal estuvo?|¿Fácil?}', ['{Difícil, pero creo que bien|Más o menos|Bien, creo} {😅|😬|}', [`{Seguro pasaste, ¿cuándo te dan resultados?|¿Cuándo te dan resultados?}`, [`{${T(c.when(c.saga.next))}|Esta semana} {🙏|}`, ['{Crucemos los dedos|Seguro bien} {🤞|}']]]]]],
 				upd: c => ['{Ya presenté el examen|Ya pasó el examen} {😮‍💨|}',
 					['{¿Y qué tal?|¿Cómo te fue?}', ['{Bien, creo|Estuvo difícil} {😅|}', ['{Seguro pasaste|Crucemos los dedos} {🤞|}', null]]]],
 				ask: c => ['{¿Cómo te fue en el examen?|¿Qué tal el examen?}',
@@ -238,7 +238,7 @@ export const SAGAS = [
 		states: [
 			{
 				tell: c => [`{Estamos ${c.d.que}|Empezamos a ${c.d.que.replace(/ando/, 'ar').replace(/iendo/, 'er')}} {🏠|🔨|😩}`,
-					['{¡Qué bien!|Uy, polvo por todos lados|¿Y quién lo hace?} {🔨|😅|}', ['{Un señor que nos recomendaron|Nosotros mismos|Mi cuñado, que sabe} {😅|}', ['{Va a quedar bien|Paciencia} {👌|💪|}', null]]]],
+					['{¡Qué bien! ¿Y quién lo hace?|Uy, polvo por todos lados, ¿quién lo hace?|¿Y quién lo hace?} {🔨|😅|}', ['{Un señor que nos recomendaron|Nosotros mismos|Mi cuñado, que sabe} {😅|}', ['{Va a quedar bien|Paciencia} {👌|💪|}', null]]]],
 				ask: c => ['{¿Cómo va la obra?|¿Ya terminaron en la casa?}', ['{Ahí va, lento|Ya casi|Todavía falta} {🔨|😩|}', ['{Paciencia|Va a quedar bien} {💪|}', null]]]
 			},
 			{
@@ -284,8 +284,9 @@ export const SAGAS = [
 		states: [
 			{
 				tell: c => [`{Estoy vendiendo ${c.d.cosa}|Voy a vender ${c.d.cosa}}, ¿no sabes de alguien que quiera? {👀|}`,
-					[`{¿En cuánto?|¿Cuánto pides?|¿Por qué ${c.d.lo} vendes?}`, [`{En ${c.d.precio}|${c.d.precio}, está en buen estado|Ya no ${c.d.lo} usamos, ${c.d.lo} doy en ${c.d.precio}}`, ['{Va, le pregunto a mi cuñado|Ponla en Marketplace|Si sé de alguien te aviso} {👍|}', ['{Gracias|Va} {🙏|}', null]]]]],
-				ask: c => [`¿Ya vendiste ${c.d.cosa}?`, ['{Todavía no|Ya me preguntaron, pero nada} {😕|}', ['{Ponla en Marketplace|Ya saldrá} {👍|}', null]]]
+					['{¿En cuánto?|¿Cuánto pides?}', [`{En ${c.d.precio}|${c.d.precio}, está en buen estado}`, [`{Va, le pregunto a mi cuñado|Pon${c.d.lo} en Marketplace|Si sé de alguien te aviso} {👍|}`, ['{Gracias|Va} {🙏|}', null]]]],
+					[`¿Por qué ${c.d.lo} vendes?`, [`Ya no ${c.d.lo} usamos, ${c.d.lo} doy en ${c.d.precio}`, ['{Va, le pregunto a mi cuñado|Si sé de alguien te aviso} {👍|}', ['{Gracias|Va} {🙏|}', null]]]]],
+				ask: c => [`¿Ya vendiste ${c.d.cosa}?`, ['{Todavía no|Ya me preguntaron, pero nada} {😕|}', [`{Pon${c.d.lo} en Marketplace|Ya saldrá} {👍|}`, null]]]
 			},
 			{
 				tell: c => [`{Estoy vendiendo ${c.d.cosa} y ya vino alguien a ver${c.d.lo}|Ya hay un interesado en ${c.d.cosa} que estoy vendiendo}, a ver si {se ${c.d.lo} lleva|se anima} {🤞|}`,
@@ -293,7 +294,7 @@ export const SAGAS = [
 				ask: c => [`¿Ya vendiste ${c.d.cosa}?`, [`{Todavía no, pero ya vino alguien a ver${c.d.lo}|Hay uno interesado} {🤞|}`, ['{Ojalá se venda|Suerte} {🤞|}', null]]]
 			},
 			{
-				tell: c => [`{Ya vendí ${c.d.cosa}|Por fin vendí ${c.d.cosa}} {🙌|💸|}`, ['{¡Qué bien!|¿En cuánto al final?} {🙌|}', [`{En ${c.d.precio}|Me regatearon un poco, pero bien} {😅|💸|}`, ['{Bien|Qué bueno} {👍|}', null]]]],
+				tell: c => [`{Ya vendí ${c.d.cosa}|Por fin vendí ${c.d.cosa}} {🙌|💸|}`, ['{¡Qué bien! ¿En cuánto al final?|¿En cuánto al final?} {🙌|}', [`{En ${c.d.precio}|Me regatearon un poco, pero bien} {😅|💸|}`, ['{Bien|Qué bueno} {👍|}', null]]]],
 				ask: c => [`¿Al final vendiste ${c.d.cosa}?`, [`{Sí, en ${c.d.precio}|Sí, ya se la llevaron} {🙌|}`, ['{Qué bien|Bien} {👍|}', null]]]
 			}
 		]
@@ -304,7 +305,7 @@ export const SAGAS = [
 		states: [
 			{
 				tell: c => [`{Le pidieron disfraz de ${c.d.traje} a ${c.d.kid} para ${c.d.ev}|${c.d.kid} va a salir de ${c.d.traje} en ${c.d.ev}} {😩|😂|}`,
-					['{Jaja qué lindo|¿Y ya lo tienes?|Uy, a buscar disfraz} {😂|😍|}', ['{Todavía no, no sé de dónde lo voy a sacar|Lo voy a hacer yo|Lo voy a comprar en el mercado} {😩|😅|}', ['{Jaja suerte|Va a quedar bonito|En el mercado hay de todo} {😂|👍|}', null]]]],
+					['{Jaja qué lindo, ¿y ya tienes el disfraz?|¿Y ya lo tienes?|Uy, a buscar disfraz, ¿ya lo tienes?} {😂|😍|}', ['{Todavía no, no sé de dónde lo voy a sacar|Lo voy a hacer yo|Lo voy a comprar en el mercado} {😩|😅|}', ['{Jaja suerte|Va a quedar bonito|En el mercado hay de todo} {😂|👍|}', null]]]],
 				ask: c => [`¿Ya tienes el disfraz de ${c.d.kid}?`, ['{Todavía no|Ya casi, me falta un detalle} {😩|}', ['{Ánimo|Jaja suerte} {😂|💪|}', null]]]
 			},
 			{
@@ -327,11 +328,11 @@ export const SAGAS = [
 			{
 				tell: c => [`{Mi mamá se sintió mal|A mi mamá le dieron ${c.d.que}}, la vamos a llevar al doctor {😟|🙏|}`,
 					['{Ay, ¿qué tiene?|¿Está bien?|Que se mejore} {🙏|😟|}', [`{Es por ${c.d.que}|Creo que es ${c.d.que}}, {ya la van a revisar|nada más por si acaso} {🙏|}`, ['{Ojalá no sea nada|Mándale un abrazo} {🙏|❤️|}', ['{Gracias|Yo le digo} {🙏|}', null]]]]],
-				ask: c => ['{¿Cómo sigue tu mamá?|¿Ya llevaron a tu mamá al doctor?}', ['{Hoy la llevamos|Un poco mejor} {🙏|}', ['{Salúdamela|Que se mejore} {🙏|❤️|}', null]]]
+				ask: c => ['{¿Cómo sigue tu mamá?|¿Ya llevaron a tu mamá al doctor?}', ['{Hoy la llevamos, ahorita te cuento|Hoy la llevamos, ya está un poco mejor} {🙏|}', ['{Salúdamela|Que se mejore} {🙏|❤️|}', null]]]
 			},
 			{
 				tell: c => [`{A mi mamá le hicieron estudios|Llevamos a mi mamá al doctor}, nos dan resultados ${c.when(c.saga.next)} {🙏|}`,
-					['{Ojalá salga todo bien|¿Qué tenía?|Mucha fuerza} {🙏|❤️|}', [`{Por ${c.d.que}|Nada más para descartar} {🙏|}`, ['{Todo va a salir bien|Salúdamela} {🙏|❤️|}', null]]]],
+					['{Ojalá salga todo bien, ¿por qué la están revisando?|¿Qué tenía?|Mucha fuerza, ¿qué le están revisando?} {🙏|❤️|}', [`{Por ${c.d.que}|Lo de ${c.d.que}, nada más para descartar} {🙏|}`, ['{Todo va a salir bien|Salúdamela} {🙏|❤️|}', null]]]],
 				upd: c => [`{Ya le hicieron estudios a mi mamá|Ya la revisaron}, nos dan resultados ${c.when(c.saga.next)} {🙏|}`, ['{Ojalá salga todo bien|Todo va a salir bien} {🙏|}', null]],
 				ask: c => ['{¿Qué le dijeron a tu mamá?|¿Ya tienen los resultados de tu mamá?}', [`{${T(c.when(c.saga.next))} nos los dan|Todavía no} {🙏|}`, ['{Todo va a salir bien|Ojalá} {🙏|}', null]]]
 			},
@@ -434,7 +435,7 @@ export const SAGAS = [
 			{
 				tell: c => [`{Tenemos la final del torneo ${c.when(c.saga.next)}|${T(c.when(c.saga.next))} jugamos la final} {⚽|🔥|}`,
 					['{¡Eso!|Suerte|Ganen} {⚽|🍀|🔥}', ['{Gracias, vamos con todo|Vamos a ver} {💪|⚽|}', null]]],
-				ask: c => ['{¿Cuándo es la final?|¿Listos para la final?}', [`{${T(c.when(c.saga.next))}|Es ${c.when(c.saga.next)}} {⚽|}`, ['{Suerte|Ganen} {🍀|}', null]]]
+				ask: c => ['{¿Cuándo es la final?|¿Listos para la final?}', [`{${T(c.when(c.saga.next))}, ya estamos listos|Es ${c.when(c.saga.next)}, vamos con todo} {⚽|💪|}`, ['{Suerte|Ganen} {🍀|}', null]]]
 			},
 			{
 				tell: c => (c.d.win ? ['{¡Ganamos la final!|¡Campeones!} {🏆|⚽|🔥}', ['{¡Felicidades!|¡Eso!} {🏆|👏|}', ['{Gracias|A festejar} {🍻|🙌|}', null]]] : ['{Perdimos la final|Nos ganaron la final} {😩|⚽|}', ['{Ni modo|Para la próxima|Lo bueno es que llegaron} {💪|}', null]]),
@@ -469,11 +470,11 @@ export const SAGAS = [
 		states: [
 			{
 				tell: c => [`{Ya nos dijeron cuándo dan el aguinaldo|Por fin dan el aguinaldo}: ${c.when(c.saga.next)} {🤑|🙌|}`,
-					['{¡Eso!|Ya era hora|¿Y en qué te lo vas a gastar?} {🙌|😂|}', [`{En ${c.d.en}|Ya lo tengo gastado jaja} {😂|💸|}`, ['{Jaja típico|Al menos sirve} {😂|}', null]]]],
+					['{¡Eso! ¿Y en qué te lo vas a gastar?|Ya era hora, ¿en qué te lo vas a gastar?|¿Y en qué te lo vas a gastar?} {🙌|😂|}', [`{En ${c.d.en}|Ya lo tengo gastado jaja} {😂|💸|}`, ['{Jaja típico|Al menos sirve} {😂|}', null]]]],
 				ask: c => ['{¿Cuándo te dan el aguinaldo?|¿Ya te dijeron del aguinaldo?}', [`{${T(c.when(c.saga.next))}|Dicen que ${c.when(c.saga.next)}} {🤑|}`, ['{Ya merito|Eso} {🙌|}', null]]]
 			},
 			{
-				tell: c => ['{Ya me cayó el aguinaldo|Ya me depositaron el aguinaldo} {🤑|💸|🙌}', ['{¡Eso!|Invita algo|¿Y en qué lo vas a gastar?} {🙌|😂|}', [`{En ${c.d.en}|Primero a pagar deudas} {😂|💸|}`, ['{Jaja así es|Bien pensado} {😂|👍|}', null]]]],
+				tell: c => ['{Ya me cayó el aguinaldo|Ya me depositaron el aguinaldo} {🤑|💸|🙌}', ['{¡Eso! ¿Y en qué lo vas a gastar?|Invita algo jaja, ¿en qué lo vas a gastar?|¿Y en qué lo vas a gastar?} {🙌|😂|}', [`{En ${c.d.en}|Primero a pagar deudas} {😂|💸|}`, ['{Jaja así es|Bien pensado} {😂|👍|}', null]]]],
 				ask: c => ['{¿Ya te cayó el aguinaldo?|¿Ya te dieron el aguinaldo?}', ['{Sí, ya|Sí, ayer} {🤑|}', ['{Invita algo|Eso} {😂|🙌|}', null]]]
 			},
 			{
@@ -488,7 +489,7 @@ export const SAGAS = [
 		states: [
 			{
 				tell: c => [`{Me tocó organizar ${c.d.de}|Este año ${c.d.de} es en mi casa} {😩|🎉|}`,
-					['{Uy, suerte|¿Y qué vas a dar?|Cuenta conmigo} {😂|🎉|}', ['{Tamales, ponche y piñata|Todavía no sé, ayuda|Cada quien va a llevar algo} {🪅|😅|}', ['{Yo llevo algo|Va a quedar bonita} {🙌|}', ['{Gracias|Va} {🙏|}', null]]]]],
+					['{Uy, suerte, ¿y qué vas a dar?|¿Y qué vas a dar?|Cuenta conmigo, ¿qué vas a dar?} {😂|🎉|}', ['{Tamales, ponche y piñata|Todavía no sé, ayuda|Cada quien va a llevar algo} {🪅|😅|}', ['{Yo llevo algo|Va a quedar bonita} {🙌|}', ['{Gracias|Va} {🙏|}', null]]]]],
 				ask: c => [`¿Cómo vas con ${c.d.de}?`, ['{Ahí voy, ya tengo la piñata|Me falta todo jaja} {🪅|😩|}', ['{Ánimo|Si necesitas algo me dices} {💪|}', null]]]
 			},
 			{

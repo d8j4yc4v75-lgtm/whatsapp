@@ -70,9 +70,9 @@ export const GROUP_TALK = [
 		[0, '{Faltan dos|Ya casi completamos|Va, a las 10 en la cancha} {⚽|}'], ...more(g, 3, [[3, '{Yo le digo a mi primo|Yo llevo el balón} {👍|}']])] },
 	{ key: 'ami:meme', kind: ['amigos'], lines: g => [
 		[0, { m: 'image', cap: '{Jajaja|😂😂|Jajaja somos nosotros}', fb: '{Jajaja vi un meme que es igualito a nosotros|Vi un meme y me acordé de ustedes} {😂|}' }],
-		[1, '{Jajaja|No manches|Jajaja tal cual} {😂|🤣|}'], [2, `{Es ${g.P[1].first}|Jajaja ${g.P[1].first} tal cual} {😂|}`], [1, '{Jaja cállate|No es cierto} {😂|🤣|}']] },
+		[1, '{Jajaja|No manches|Jajaja tal cual} {😂|🤣|}'], [2, `{Igualito a ${g.P[1].first}|Jajaja ${g.P[1].first} tal cual|Jajaja es ${g.P[1].first} cuando se enoja} {😂|}`], [1, '{Jaja cállate|No es cierto} {😂|🤣|}']] },
 	{ key: 'ami:salida', kind: ['amigos'], not: ['morning'], lines: g => [
-		[0, '{¿Salimos el viernes?|¿Unas chelas el viernes?|¿Qué hacemos el fin?} {🍻|🙌|}'],
+		[0, '{¿Salimos el viernes?|¿Unas chelas el viernes?|¿Salimos este fin?} {🍻|🙌|}'],
 		[1, '{¿A dónde?|Va, ¿qué hacemos?|Yo sí}'], [0, '{A unos tacos y luego unas chelas|Al bar de siempre|A cenar algo} {🌮|🍻|}'],
 		[2, '{Va, yo sí|Yo llego tarde|Yo no puedo, ando sin dinero} {🙌|😅|😩}'], [1, '{Sale, ¿a qué hora?|Va} {👍|}'], [0, '{A las 8|Como a las 9} {👍|}']] },
 	{ key: 'ami:recuerdo', kind: ['amigos'], lines: g => { const p = g.pick(['Acapulco', 'Veracruz', 'la playa', 'Cuernavaca']); return [
@@ -93,7 +93,7 @@ export const GROUP_TALK = [
 		[0, '{Ya es quincena|Ya cayó la quincena} {🤑|💸|}'], [1, '{Para pagar deudas|Y ya se fue|A mí todavía no} {😂|😩|}'],
 		[2, '{Jaja igual|Bienvenidos al club} {😂|🤝|}']] },
 	{ key: 'ami:tacos', kind: ['amigos'], when: ['afternoon', 'night'], lines: g => [
-		[0, '{Tengo antojo de unos tacos|¿Quién se avienta unos tacos?} {🌮|🤤|}'], [1, '{Yo|Va|Ya mero salgo} {🙋|🌮|}'],
+		[0, '{Tengo antojo de unos tacos, ¿quién se avienta?|¿Quién se avienta unos tacos?} {🌮|🤤|}'], [1, '{Yo|Va|Ya mero salgo} {🙋|🌮|}'],
 		[2, '{Yo ya cené|Yo voy|Pásenme la ubicación} {😩|🌮|📍}'], [0, '{En los de siempre en 20 minutos|Va, en la esquina de siempre} {🌮|}']] },
 
 	// ---------- Trabajo ----------
@@ -103,7 +103,7 @@ export const GROUP_TALK = [
 		[1, '{Enterado|Gracias|Va} {👍|}'], [2, q], [0, a], ...more(g, 3, [[3, '{👍|Enterado}']])] } },
 	{ key: 'tra:comida', kind: ['trabajo'], when: ['work', 'lunch'], w: 1.1, lines: g => [
 		[0, '{¿Qué pedimos de comer?|¿Pedimos comida?|¿Quién quiere comida?}'],
-		[1, '{¿Tacos?|¿Pizza?|¿Pollo?}'], [2, '{Ayer comimos eso, mejor sushi|Va|Yo traje comida}'], [0, '{Va, ¿cuántos?|Sale, ¿quién se apunta?}'],
+		[1, '{¿Tacos?|¿Pizza?|¿Pollo?}'], [2, '{Ayer comimos eso, mejor sushi|Va, yo me apunto|Va}'], [0, '{Va, ¿cuántos?|Sale, ¿quién más se apunta?}'],
 		[1, '{Yo|Yo también} {🙋|}'], ...more(g, 3, [[3, '{Yo también|Apúntenme} {🙋|}']])] },
 	{ key: 'tra:viernes', kind: ['trabajo'], when: ['weekend'], lines: g => [
 		[0, g.wd === 5 ? '{Ya es viernes|Por fin viernes} {🙌|🎉|}' : '{Por fin fin de semana|Qué bueno que ya es fin de semana} {🙌|😴|}'], [1, '{Por fin|Ya era hora} {😩|🙌|}'],
@@ -142,8 +142,8 @@ export const GROUP_TALK = [
 		[0, `{¿Ya supieron que ${n} renunció?|¿Supieron que ${n} se va?|Dicen que ${n} se cambia de área}`], [1, '{¡¿Neta?!|No sabía|¿Y eso?} {😳|👀|}'],
 		[2, '{Sí, desde la semana pasada|Le ofrecieron algo mejor|Yo ya sabía} {👀|😅|}'], [0, '{Lo vamos a extrañar|Pues que le vaya bien|A ver a quién ponen} {😕|🙌|}']] } },
 	{ key: 'tra:manana', kind: ['trabajo'], not: ['work'], lines: g => [
-		[0, '{¿Mañana entramos a la hora de siempre?|¿Alguien sabe si mañana hay junta temprano?|¿Mañana se trabaja normal?}'],
-		[1, '{Sí, normal|Creo que sí|A las 9, como siempre} {👍|}'], [2, '{Yo entendí lo mismo|Sí, normal} {👍|}'], [0, '{Va, gracias|Ok, buenas noches} {🙏|🌙|}']] },
+		[0, '{¿Mañana entramos a la hora de siempre?|¿Mañana es horario normal?|¿Mañana se trabaja normal?}'],
+		[1, '{Sí, normal|Creo que sí|A las 9, como siempre} {👍|}'], [2, '{Yo entendí lo mismo|Sí, normal} {👍|}'], [0, g.h >= 20 || g.h < 4 ? '{Va, gracias|Ok, buenas noches} {🙏|🌙|}' : '{Va, gracias|Ok, gracias} {🙏|👍|}']] },
 
 	// ---------- Cualquiera ----------
 	{ key: 'gen:frio', season: ['frio'], lines: g => [
@@ -171,30 +171,53 @@ export const ONE_SHOT = [
 ]
 
 // Primer mensaje entre dos números que nunca habían hablado
+const greetH = c => (c.h >= 5 && c.h < 12 ? 'Buen día' : c.h >= 12 && c.h < 19 ? 'Buenas tardes' : 'Buenas noches')
+// «Me robaron el celular / se me cayó al agua»: número nuevo con su historia
+const phoneStory = c => { const [what, ok] = c.pick([['me robaron el celular', '{Sí, nomás el susto|Sí, todo bien, nada más el susto}'], ['se me cayó el celular al agua', '{Sí, nada más perdí mis fotos|Sí, todo bien, ya ni modo}'], ['se me descompuso el celular', '{Sí, pero ya no prendió|Sí, ya lo di por perdido}']]); return [
+	`${c.addrB ? `${T(c.addrB)}, s` : 'Hola, s'}oy ${c.A.first}, ${what} {😩|🤦|}, este es mi número nuevo`,
+	['{¡No manches! ¿Estás bien?|¿Pero estás bien?|¡Qué mala onda! ¿Todo bien?} {😳|😮|}', [`${ok} {😅|😩|}`, ['{Qué bueno|Lo bueno es que estás bien} {🙏|❤️|}, ya te guardé', ['{Gracias|Gracias, pásale mi número a los demás} {🙏|😊|}', null]]]],
+	['{Uy, qué coraje|Ay, qué mala suerte} {😩|😮|}, ya te guardé', ['{Gracias|Sí, ni modo} {🙏|😅|}', null]]] }
 export const FIRST_CONTACT = {
 	familia: [
 		c => [`{Hola|Holaa} ${c.addrB}, {este es mi número nuevo|cambié de número, este es el nuevo|te escribo de mi número nuevo} {🙌|😊|}, {guárdalo|agrégalo}`,
 			['{Va, ya lo guardé|Ok, ya te agregué|Sale} {👍|🙌|}', ['{Gracias|Va} {😊|❤️|}', null], ['¿Y el otro?', ['{Lo perdí|Se me descompuso el celular|Ya no lo voy a usar}', ['{Ah, ok|Va, ya te guardé} {👍|}']]]],
 			[`{¡Hola ${c.addrA}!|Hola} {¿Cómo estás?|¿Qué pasó con el otro?}`, ['{Bien, gracias, nada más cambié de número|Se me descompuso el otro cel} {😅|}', ['{Va, ya te guardé|Ok, ya lo agregué} {👍|}']]]],
 		c => [`${c.addrB ? `${c.addrB.replace(/^./, m => m.toUpperCase())}, ` : ''}{soy ${c.A.first}|habla ${c.A.first}}, {me pasó tu número mi mamá|me dio tu número mi tía}, {para tenerte en el WhatsApp|para que me tengas}`,
-			[`{¡Hola ${c.A.first}!|¡Qué gusto!} {Ya te guardé|Ahorita te agrego} {😊|❤️|}`, ['{Saludos a todos por allá|Un abrazo} {❤️|🙏|}', ['{Igualmente|Igual, salúdame a los tuyos} {❤️|}', null]]]]
+			[`{¡Hola ${c.A.first}!|¡Qué gusto!} {Ya te guardé|Ahorita te agrego} {😊|❤️|}`, ['{Saludos a todos por allá|Un abrazo} {❤️|🙏|}', ['{Igualmente|Igual, salúdame a los tuyos} {❤️|}', null]]]],
+		c => [`{Hola|Holaa} ${c.addrB}, soy ${c.A.first} {😊|👋|}, {me cambié de compañía y ahora tengo este número|ya tengo WhatsApp en este número}, {¿me guardas?|guárdame porfa}`,
+			[`{¡Hola ${c.addrA}!|¡Hola!} {Claro, ya te guardé|Va, ya te agregué} {❤️|😊|}`, ['{Gracias|Va, gracias} {😊|🙏|}', null], ['{¿Cómo están por allá?|¿Cómo está la familia?}', ['{Todos bien, gracias a Dios|Bien, aquí con mucho trabajo} {🙏|😊|}', ['{Qué bueno|Me da gusto} {❤️|}', null]]]]],
+		phoneStory
 	],
 	amigos: [
 		c => [`{Qué onda|Hola|Qué tal}, soy ${c.A.first}, {este es mi número nuevo|cambié de número}`,
 			[`{¡Qué onda ${c.A.first}!|¡Hola ${c.A.first}!} {Ya te guardé|Va, ya lo agregué} {👍|🙌|}`, ['{Va|Sale} {👍|}, {¿cómo has estado?|¿qué cuentas?}', ['{Bien, aquí trabajando|Todo bien, con mucho trabajo} {😊|}', ['{Qué bueno|Igual, aquí andamos} {🙌|}', null]]], null]],
 		c => { const via = c.pick(['Toño', 'Memo', 'mi prima', 'Lupita', 'tu primo']); return [`{Hola, ¿eres ${c.B.first}?|Hola, ¿${c.B.first}?} {Me pasó tu número ${via}|${T(via)} me pasó tu número}`,
-			['{Sí, ¿quién habla?|Sí, soy yo, ¿quién es?|Hola, sí, ¿quién eres?}', [`{Soy ${c.A.first}, nos conocimos en la fiesta de ${via}|Soy ${c.A.first}, ${c.A.g === 'a' ? 'la amiga' : 'el amigo'} de ${via}} {😅|👋|}`, ['{¡Ah, claro! Ya te guardé|Ahh, ya, ya me acordé|Ya me acordé, qué onda} {😂|🙌|}', ['{Jaja va|Va, ya quedamos agregados} {😊|👍|}', null]]]]] }
+			['{Sí, ¿quién habla?|Sí, soy yo, ¿quién es?|Hola, sí, ¿quién eres?}', [`{Soy ${c.A.first}, nos conocimos en la fiesta de ${via}|Soy ${c.A.first}, ${c.A.g === 'a' ? 'la amiga' : 'el amigo'} de ${via}} {😅|👋|}`, ['{¡Ah, claro! Ya te guardé|Ahh, ya, ya me acordé|Ya me acordé, qué onda} {😂|🙌|}', ['{Jaja va|Va, ya quedamos agregados} {😊|👍|}', null]]]]] },
+		c => { const [ctx, fol, ans] = c.pick([
+			['del gym', '{A ver si coincidimos en el gym|Nos vemos en el gym}', '{Va, ahí nos vemos|Sale, yo voy en las mañanas} {💪|👍|}'],
+			['de la boda de Toño', '{Estuvo buena la fiesta, ¿no?|Qué buena estuvo la boda}', '{Sí, buenísima|Sí, todavía ando cansad@} {😂|🎉|}'],
+			['del fut', '{¿Vas a ir a jugar el domingo?|¿El domingo hay partido?}', '{Sí, ahí nos vemos|Creo que sí, a las 10} {⚽|👍|}'],
+			['de la escuela de los niños', '{Para avisarnos de las juntas|Así nos pasamos las tareas}', '{Sí, perfecto|Va, para lo que se ofrezca} {👍|😊|}']]); return [
+			`{Qué onda|Hola|Holaa}, soy ${c.A.first} ${ctx} {👋|😄|}, {quedamos de agregarnos|me pasaste tu número el otro día}`,
+			[`{¡Qué onda ${c.A.first}!|¡Ah, hola!|¡Hola! Sí, claro} {Ya te guardé|Va, ya te agregué} {👍|😄|}`, [fol, [ans, null]], null]] },
+		phoneStory
 	],
 	trabajo: [
 		c => [`${c.h >= 5 && c.h < 12 ? '{Buen día|Hola, buen día}' : c.h >= 12 && c.h < 19 ? '{Buenas tardes|Hola, buenas tardes}' : '{Buenas noches|Hola, buenas noches}'}, soy ${c.A.first} {de la oficina|del trabajo}, {me pasaron tu número|me dieron tu número en recursos humanos} {👋|}`,
 			[`{Hola ${c.A.first}|Mucho gusto}, {ya te guardé|aquí estoy para lo que se ofrezca} {👍|🙌|}`, ['{Gracias|Igualmente} {🙏|👍|}', null]]],
 		c => [`{Hola ${c.B.first}|Buenas, ${c.B.first}}, soy ${c.A.first}, {me agregaron al grupo del trabajo y vi tu número|te escribo para tenerte agregad#}`,
-			['{¡Hola! Ya te guardé|Hola, mucho gusto} {👍|😊|}', ['{Igualmente|Gracias} {🙌|}', null]]]
+			['{¡Hola! Ya te guardé|Hola, mucho gusto} {👍|😊|}', ['{Igualmente|Gracias} {🙌|}', null]]],
+		c => { const [area, why] = c.pick([['de contabilidad', 'para lo de las facturas'], ['de sistemas', 'por si algo falla con tu compu'], ['de recursos humanos', 'para lo de tus papeles'], ['de ventas', 'para lo de los pedidos'], ['de almacén', 'para lo de las entregas']]); return [
+			`${greetH(c)}, soy ${c.A.first} ${area} {👋|}, te escribo para que tengas mi número, ${why}`,
+			[`{Hola ${c.A.first}, mucho gusto|Gracias, ya te guardé|Perfecto, ya te agregué} {👍|🙌|}`, ['{Igualmente|A tus órdenes} {🙌|👍|}', null], null]] }
 	],
 	conocidos: [
 		c => [`${c.h >= 5 && c.h < 12 ? 'Hola, buen día' : c.h >= 12 && c.h < 19 ? 'Hola, buenas tardes' : 'Hola, buenas noches'}, soy ${c.A.first}, ${c.A.g === 'a' ? '{la vecina de enfrente|la vecina del 4|la de la tienda}' : '{el vecino de enfrente|el vecino del 4|el de la tienda}'} {👋|}`,
 			[`{Hola ${c.A.first}, mucho gusto|Ah, hola, ya te guardé|Hola, qué tal} {😊|👍|}`, ['{Igualmente|Gracias, para lo que se ofrezca} {🙌|😊|}', null]]],
 		c => [`${c.h >= 5 && c.h < 12 ? '{Hola, buen día|Buen día}' : c.h >= 12 && c.h < 19 ? '{Hola, buenas|Buenas tardes}' : '{Hola, buenas|Buenas noches}'}, ¿${c.B.first}? Me pasaron su número {en el grupo de la colonia|en la junta de vecinos}`,
-			['{Sí, soy yo|Sí, dígame} {😊|}', [`{Soy ${c.A.first}, para tenerl# agregad#|Mucho gusto, soy ${c.A.first}}`, ['{Mucho gusto|Igualmente} {🙌|}', null]]]]
+			['{Sí, soy yo|Sí, dígame} {😊|}', [`{Soy ${c.A.first}, para tenerl# agregad#|Mucho gusto, soy ${c.A.first}}`, ['{Mucho gusto|Igualmente} {🙌|}', null]]]],
+		c => { const kid = c.pick(['Sofi', 'Santi', 'Mateo', 'Valeria', 'Diego', 'Regina']); return [
+			`${greetH(c)}, soy ${c.A.first}, ${c.A.g === 'a' ? 'la mamá' : 'el papá'} de ${kid}, {del salón de los niños|de la escuela} {👋|😊|}, {para tenerl# agregad#|me pasaron su número en la junta}`,
+			['{Ah, hola, mucho gusto|Hola, sí, ya l# guardé} {😊|👍|}', ['{Igualmente, para lo de las tareas|Mucho gusto, cualquier cosa de la escuela nos avisamos} {🙌|😊|}', ['{Claro|Sí, perfecto} {👍|}', null]]]] }
 	]
 }

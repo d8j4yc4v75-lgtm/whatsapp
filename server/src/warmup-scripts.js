@@ -26,23 +26,23 @@ export const SCRIPTS = [
 	{ when: 'morning', greets: true, lines: ['{Buenos días|Buen día} {☀️|}', '{Buenos días|Buen día}! ¿{Cómo amaneciste|Qué tal}?', '{Bien|Con sueño} {jaja|😴|}', '{Igual|Ánimo} {☕|}'] },
 	{ when: 'morning', greets: true, lines: ['{Buenos días|Buen día}, ¿{ya desayunaste|ya vas para allá}?', '{Apenas|Ya, gracias|Todavía no} {☕|}', '{Va|Ok}, {buen día|que te vaya bien}'] },
 	{ when: 'night', greets: true, lines: ['{Buenas noches|Ya me voy a dormir} {😴|🌙|}', '{Descansa|Buenas noches|Que descanses}', '{Igualmente|Gracias}'] },
-	{ when: 'night', lines: ['¿{Sigues despierto|Ya te dormiste}?', '{Ya casi|Todavía no} {jaja|😴|}', '{Igual|Yo también ya me voy}, {buenas noches|descansa}'] },
-	{ follow: ['¿{Ya la viste|Al final viste} {la serie|la película}?', '{Sí, ya voy a la mitad|Todavía no, este fin|Ya, me encantó} {😄|}', '{Te dije|Luego me cuentas|Va} {jaja|}'], lines: ['¿Ya {viste|empezaste} {la serie|la película} que te dije?', '{Todavía no|Ya, está buenísima|Apenas voy empezando}', '{Tienes que verla|¿Verdad que sí?|Te va a gustar} {😄|}'] },
+	{ when: 'night', lines: ['¿{Todavía no te duermes|Ya te dormiste}?', '{Ya casi|Todavía no} {jaja|😴|}', '{Igual|Yo también ya me voy}, {buenas noches|descansa}'] },
+	{ follow: ['¿{Ya la viste|Al final viste} {la serie|la película}?', '{Sí, ya voy a la mitad|Todavía no, este fin|Ya, me encantó} {😄|}', '{Te dije|Luego me cuentas|Va} {jaja|}'], lines: ['¿Ya {viste|empezaste} {la serie|la película} que te dije?', '{Todavía no|Apenas voy empezando|Todavía no, este fin}', '{Tienes que verla|Te va a gustar|Luego me cuentas} {😄|}'] },
 	{ lines: ['{Gracias por|Gracias, ya me llegó} {lo de ayer|el paquete|la info}', '{De nada|Con gusto|Para eso estamos} {🙌|}'] },
 	{ follow: ['¿{Qué tal estuvo|Cómo estuvo} {la reunión|la comida}?', '{Bien, tranquila|Estuvo buena|Larga jaja}', '{Qué bueno|Ah, va} {😄|}'], lines: ['¿{Vas a ir|Irás} {a la reunión|a la comida} {del sábado|de mañana}?', '{Sí|Creo que sí|No creo}, ¿{tú|y tú}?', '{Yo sí|Todavía no sé}', '{Va, ahí nos vemos|Ok, me avisas}'] },
 	{ lines: ['{Ando|Estoy} {en el súper|haciendo mandados|en la calle}, ¿{necesitas algo|se te ofrece algo}?', '{No, gracias|Si ves {pan|leche|tortillas}, tráeme porfa}', '{Va|Sale|Ok} {👍|}'] },
-	{ lines: ['¿{Estás ocupado|Tienes un minuto}?', '{Sí, dime|Un poco, ¿qué pasó?|Ahorita sí}', '{Nada grave|Luego te marco|Era para ver lo de mañana}, {al rato hablamos|no te preocupes}', '{Va|Ok, al rato} {👍|}'] },
+	{ lines: ['¿{Tienes un minuto|Puedes hablar}?', '{Sí, dime|Ahorita sí, ¿qué pasó?|Dame 5 minutos, ¿qué pasó?}', '{Nada grave|Luego te marco|Era para ver lo de mañana}, {al rato hablamos|no te preocupes}', '{Va|Ok, al rato} {👍|}'] },
 	{ lines: ['{Ya llegué|Ya estoy en casa} {🙌|}', '{Qué bueno|Perfecto}, {descansa|me avisas cualquier cosa}'] },
 	{ when: 'monday', lines: ['{Ya es lunes|Otra vez lunes} {😩|😴|}', '{Ni me digas|No me recuerdes|Ánimo} {jaja|😂|}', '{A darle|Ni modo, a trabajar} {💪|}'] },
-	{ lines: ['¿{Tienes|Traes} {cargador|cable} {de iPhone|tipo C}?', '{Sí, ¿lo necesitas?|No, se me olvidó|Creo que sí}', '{Sí porfa|No, ya conseguí|Luego te digo}', '{Va|Ok} {👍|}'] },
-	{ follow: ['¿{Cómo te fue|Qué tal te fue} {con el trámite|en el banco|con lo que tenías que hacer}?', '{Bien, ya quedó|Un rollo, pero ya quedó|Mal, hay que regresar} {😅|}', '{Qué bueno|Uff|Ni modo} {jaja|}'], lines: ['{Mañana|El lunes} {tengo que|hay que} {ir al banco|pasar al centro|hacer un trámite}, ¿{me acompañas|vas a ir}?', '{Sí, ¿a qué hora?|No puedo, perdón|Depende de la hora}', '{Temprano|Como a las 10|En la tarde}', '{Va|Ok, me avisas} {👍|}'] },
+	{ lines: ['¿{Tienes|Traes} {cargador|cable} {de iPhone|tipo C}?', '{Sí, ¿lo necesitas?|Creo que sí, ¿lo necesitas?}', '{Sí porfa|No, ya conseguí, gracias|Al rato, ahorita no}', '{Va|Ok} {👍|}'] },
+	{ follow: ['¿{Cómo te fue|Qué tal te fue} {con el trámite|en el banco|con lo que tenías que hacer}?', '{Bien, ya quedó|Un rollo, pero ya quedó|Mal, hay que regresar} {😅|}', '{Qué bueno|Uff|Ni modo} {jaja|}'], lines: ['{Mañana|El lunes} {tengo que|hay que} {ir al banco|pasar al centro|hacer un trámite}, ¿{me acompañas|vas a ir}?', '{Sí, ¿a qué hora?|Depende de la hora, ¿a qué hora?}', '{Temprano|Como a las 10|En la tarde}', '{Va|Ok, me avisas} {👍|}'] },
 	{ lines: ['{Se me olvidó|Ya no me acordé de} {decirte|comentarte} lo {de mañana|del sábado} {😅|}', '¿{Qué pasó|Qué cosa}?', '{Que siempre sí|Que se movió para otro día|Que al final no}', '{Ah, ok|Va, gracias por avisar|Entendido}'] },
 	{ greets: true, lines: ['{Buenas|Hola}, ¿{todo bien|cómo va el día}?', '{Todo bien|Pesado pero bien|Tranquilo}, ¿{y tú|tú}?', '{Igual|Bien, gracias} {🙌|}'] },
 	{ lines: ['¿{Ya viste|Viste} el precio de {la gasolina|el gas|las tortillas|el aguacate}?', '{Sí, carísimo|No manches, ¿subió otra vez?|Ni me digas}', '{Todo sube|Así está todo} {😩|}'] },
 	{ when: 'afternoon', lines: ['¿Qué {vas a hacer|haces} {hoy en la noche|al rato}?', '{Nada|Descansar|Ver una peli}, ¿{por?|qué pasó?}', '{Para ver si salíamos|Nada, era pregunta} {jaja|}', '{Va, luego vemos|Otro día} {👍|}'] },
 	{ when: 'afternoon', lines: ['¿{Sigues en el trabajo|Ya saliste}?', '{Todavía no|Ya mero|Ya, voy en camino}', '{Va|Ok}, {con cuidado|avísame cuando llegues}'] },
 	{ lines: ['¿Ya {llegaste|estás en tu casa}?', '{Ya|Todavía no, ya casi|Sí, hace rato}', '{Va|Ok}, {avísame|cuídate}'] },
-	{ lines: ['{Ando|Estoy} {bien cansado|muerto} {hoy|jaja}', '{Igual yo|¿Mucho trabajo?|Descansa}', '{Sí, bastante|Un montón} {😩|}', '{Ánimo|Ya mero es fin de semana} {💪|}'] },
+	{ lines: ['{Ando sin pila|Estoy que no puedo} {hoy|jaja}', '{¿Mucho trabajo?|¿Mucha chamba?|¿Y eso? ¿Mucho trabajo?}', '{Sí, bastante|Un montón} {😩|}', '{Ánimo|Ya mero es fin de semana} {💪|}'] },
 	{ lines: ['¿{Sabes|Supiste} si {mañana|el lunes} {abren|trabajan} {los bancos|las oficinas}?', '{Creo que sí|No sé, déjame ver|Sí, normal}', '{Gracias|Va, gracias}'] },
 	{ lines: ['{Mira|Oye}, {me acordé de ti|me pasó algo chistoso} {jaja|😂}', '{Jajaja|Jaja} ¿{qué pasó|por?} {😂|}', '{Luego te cuento bien|Al rato te platico} {jaja|}'] },
 	{ lines: ['¿{Me puedes|Puedes} marcar {cuando puedas|al rato}?', '{Sí, en 10 min|Ahorita no puedo, en un rato|Va}', '{Ok|Gracias}'] },
@@ -88,10 +88,10 @@ export const ABOUTS = ['Disponible', 'Ocupado', 'En el trabajo', 'Solo urgencias
 // Mensajes "equivocados" que se borran para todos
 export const WRONG = ['¿Ya llegaste?', 'Te veo en 10', 'Mándame la lista porfa', 'Ya salí', '¿Compraste lo que te dije?', 'Voy para allá', 'Ok mañana te paso', '¿A qué hora era?']
 export const WRONG_SORRY = ['{Perdón|Sorry}, era para otra persona {😅|}', 'Me equivoqué de chat {jaja|😅}', '{Ups|Perdón}, no era para ti {jaja|}']
-export const LATE_SORRY = '{Perdón|Una disculpa|Sorry}, {apenas vi|no había visto|hasta ahorita vi} tu mensaje {😅|}||'
+export const LATE_SORRY = '{{Perdón|Una disculpa|Sorry|Ay, perdón}, {apenas vi tu mensaje|no había visto tu mensaje|hasta ahorita vi tu mensaje|se me pasó contestarte|no había agarrado el cel}|{Perdón|Sorry}, andaba {en la calle|manejando|en una junta|sin pila}|Uy, apenas lo veo} {😅|🙏|}||'
 // Charlas sobre llamadas perdidas (WhatsApp no deja hacer llamadas desde aquí)
 export const CALL_SCRIPTS = [
-	{ lines: ['{Te marqué|Te llamé} hace rato, ¿{todo bien|estás ocupado}?', '{Perdón|Sorry}, {no lo escuché|estaba manejando|traía el cel en silencio} {😅|}. ¿{Qué pasó|Qué ocupabas}?', '{Nada grave|Era para lo de mañana|Ya lo resolví}, {luego te cuento|al rato hablamos}', '{Va|Ok} {👍|}'] },
+	{ lines: ['{Te marqué|Te llamé} hace rato, ¿{todo bien|andas en algo}?', '{Perdón|Sorry}, {no lo escuché|estaba manejando|traía el cel en silencio} {😅|}. ¿{Qué pasó|Qué ocupabas}?', '{Nada grave|Era para lo de mañana|Ya lo resolví}, {luego te cuento|al rato hablamos}', '{Va|Ok} {👍|}'] },
 	{ lines: ['{Tengo una llamada perdida tuya|Vi que me marcaste}, ¿{qué pasó|todo bien}?', '{Sí, ya no es nada, gracias|Ah sí, ya quedó, gracias|Era para preguntarte algo, pero ya lo resolví}', '{Ok|Va|Ah, ok}, {cualquier cosa me dices|aquí ando} {👍|}'] },
 	{ lines: ['¿{Puedo marcarte|Te puedo llamar} {en un rato|al rato|más tarde}?', '{Sí, márcame como en 20|Ahorita no puedo, mejor en la tarde|Claro}', '{Va|Ok}, {te marco|luego te marco} {👍|}'] }
 ]
@@ -121,10 +121,10 @@ export function persona(id) {
 		noInvQ: r(14) < 0.45, // no usa ¿ ni ¡
 		emoji: Math.min(1, 0.35 + r(15) * 0.9), // qué tanto usa emojis
 		abbrev: r(16) < 0.3, // q, xq, tmb, porfa
-		speed: 28 + r(17) * 45, // ms por letra al escribir
+		speed: 120 + r(17) * 150, // ms por letra al escribir (de 4 a 8 letras por segundo, como en el celular)
 		dropPeriod: r(18) < 0.6,
 		pace: 0.6 + r(19) * 0.9, // qué tan rápido contesta (menos = más rápido)
-		typos: 0.02 + r(20) * 0.08 // qué tan seguido se equivoca al escribir
+		typos: 0.015 + r(20) * 0.05 // qué tan seguido se equivoca al escribir
 	}
 }
 const EMOJI = /\p{Extended_Pictographic}️?/gu

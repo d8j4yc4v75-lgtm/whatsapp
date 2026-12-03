@@ -835,15 +835,15 @@ async function openWarmupDetail(id) {
 			<div class="ci-push" style="margin-top:6px">Madurez <b>${m.score}/100</b> · ${d.etaDays ? `lista para masivos en ~${d.etaDays} día(s)` : '✅ lista para masivos'}</div>
 		</div>
 		<div class="group">
-			<div class="item"><span class="grow">Hoy</span><span class="muted">${d.sentToday} de ${d.target} mensajes</span></div>
-			${d.peersToday != null ? `<div class="item"><span class="grow">Hoy ha platicado con</span><span class="muted">${d.peersToday} de tus números</span></div>` : ''}
-			<div class="item"><span class="grow">Días desde que se vinculó (o descansó)</span><span class="muted">${sea.on && d.linkedDays != null ? `${d.linkedDays} · cuenta como ${d.ageDays}+ por su historia` : d.ageDays}</span></div>
+			<div class="item kv"><span class="grow">Hoy</span><span class="muted">${d.sentToday} de ${d.target} mensajes</span></div>
+			${d.peersToday != null ? `<div class="item kv"><span class="grow">Hoy ha platicado con</span><span class="muted">${d.peersToday} de tus números</span></div>` : ''}
+			<div class="item kv"><span class="grow">Días vinculado</span><span class="muted">${sea.on && d.linkedDays != null ? `${d.linkedDays} · cuenta como ${d.ageDays}+ por su historia` : d.ageDays}</span></div>
 			<label class="item"><span class="grow">Número con historia<small>${sea.on ? 'Ya se usaba antes de vincularlo: se trata como maduro desde el principio' : 'Número nuevo: madura poco a poco'}</small></span>
 				<select id="wd-seasoned"><option value=""${seaVal === '' ? ' selected' : ''}>Automático (${sea.detected ? 'sí' : 'no'})</option><option value="1"${seaVal === '1' ? ' selected' : ''}>Sí</option><option value="0"${seaVal === '0' ? ' selected' : ''}>No</option></select>
 			</label>
-			${d.streak ? `<div class="item"><span class="grow">Racha sana</span><span class="muted">🔥 ${d.streak} día(s)</span></div>` : ''}
-			${d.zoneShift ? `<div class="item"><span class="grow">Horario por su lada</span><span class="muted">${d.zoneShift > 0 ? '+' : ''}${d.zoneShift} h que la Ciudad de México</span></div>` : ''}
-			${d.phaseNext ? `<div class="item"><span class="grow">Siguiente fase</span><span class="muted">${esc(d.phaseNext)}</span></div>` : ''}
+			${d.streak ? `<div class="item kv"><span class="grow">Racha sana</span><span class="muted">🔥 ${d.streak} día(s)</span></div>` : ''}
+			${d.zoneShift ? `<div class="item kv"><span class="grow">Horario por su lada</span><span class="muted">${d.zoneShift > 0 ? '+' : ''}${d.zoneShift} h que la Ciudad de México</span></div>` : ''}
+			${d.phaseNext ? `<div class="item kv"><span class="grow">Siguiente fase</span><span class="muted">${esc(d.phaseNext)}</span></div>` : ''}
 		</div>
 		${d.life ? `<div class="section">Su vida (de eso platica)</div><div class="group"><div class="item"><span class="grow" style="font-size:15px">${esc(d.life)}</span></div>${sagas}</div>` : ''}
 		<div class="section">Últimos 14 días</div>
@@ -996,8 +996,8 @@ async function openContactInfo() {
 
 		<div class="section">Actividad</div>
 		<div class="group">
-			<div class="item"><span class="grow">Primer mensaje</span><span class="muted">${date(info.stats.first)}</span></div>
-			<div class="item"><span class="grow">Última respuesta del cliente</span><span class="muted">${ago(info.stats.lastIn)}</span></div>
+			<div class="item kv"><span class="grow">Primer mensaje</span><span class="muted">${date(info.stats.first)}</span></div>
+			<div class="item kv"><span class="grow">Última respuesta del cliente</span><span class="muted">${ago(info.stats.lastIn)}</span></div>
 			<div class="item"><span class="grow">Mensajes</span><span class="muted">${info.stats.sent} enviados · ${info.stats.received} recibidos</span></div>
 			<div class="item"><span class="grow">Atendido desde</span><span>${accountTag(info.accountId)}</span></div>
 			${others ? `<div class="item"><span class="grow">También escribe a</span><span>${others}</span></div>` : ''}
@@ -2910,8 +2910,8 @@ function renderWarmupBox(st) {
 				${st.enabled ? boostHtml : ''}
 				${st.enabled && st.eligible >= 2 ? `
 				<div class="item"><span class="grow">Hoy<small>${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes · queda ${p.dayLeft ?? 0}% de la actividad del día</small>${bar(p.sentToday || 0, p.totalPerDay || 0)}</span></div>
-				<div class="item"><span class="grow">Actividad en este momento</span><span class="muted">${act[p.activity] || '—'}</span></div>
-				<div class="item"><span class="grow">Próxima charla</span><span class="muted">${p.nextConvoIn == null ? '—' : p.nextConvoIn < 1 ? 'en un momento' : p.nextConvoIn >= 90 ? `en ~${Math.round(p.nextConvoIn / 60)} h` : `en ~${p.nextConvoIn} min`}${p.activeConvos ? ` · ${p.activeConvos} en curso` : ''}${p.typingNow ? ` · ${p.typingNow} escribiendo` : ''}</span></div>
+				<div class="item kv"><span class="grow">Actividad en este momento</span><span class="muted">${act[p.activity] || '—'}</span></div>
+				<div class="item kv"><span class="grow">Próxima charla</span><span class="muted">${p.nextConvoIn == null ? '—' : p.nextConvoIn < 1 ? 'en un momento' : p.nextConvoIn >= 90 ? `en ~${Math.round(p.nextConvoIn / 60)} h` : `en ~${p.nextConvoIn} min`}${p.activeConvos ? ` · ${p.activeConvos} en curso` : ''}${p.typingNow ? ` · ${p.typingNow} escribiendo` : ''}</span></div>
 				${chart}
 				<button class="btn" data-act="warmup-now">Iniciar una charla ahora</button>` : ''}
 			</div>

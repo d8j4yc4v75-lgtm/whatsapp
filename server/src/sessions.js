@@ -1059,10 +1059,15 @@ export class Session {
 	async markRead(jid) {
 		stmt.setChatUnread.run(0, this.accountId, jid)
 		if (!this.sock || this.status !== 'connected') return
+		// Solo los que aún no se habían marcado (WhatsApp no vuelve a mandar «leído» de mensajes ya leídos)
+		this.readIds ||= new Set()
 		const rows = db.prepare(`
 			SELECT id, remote_jid, participant FROM messages
-			WHERE account_id = ? AND jid = ? AND from_me = 0 ORDER BY ts DESC LIMIT 20`).all(this.accountId, jid)
+			WHERE account_id = ? AND jid = ? AND from_me = 0 AND ts > ? ORDER BY ts DESC LIMIT 20`).all(this.accountId, jid, Date.now() - 30 * 864e5)
+			.filter(r => !this.readIds.has(r.id))
 		if (!rows.length) return
+		for (const r of rows) this.readIds.add(r.id)
+		if (this.readIds.size > 3000) this.readIds = new Set([...this.readIds].slice(-1500))
 		await this.sock.readMessages(rows.map(r => ({
 			remoteJid: r.remote_jid, id: r.id, participant: r.participant || undefined, fromMe: false
 		}))).catch(() => {})

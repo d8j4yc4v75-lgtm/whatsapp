@@ -22,7 +22,7 @@ const JOB = {
 const jobOf = l => JOB[l.job.cat] || JOB.oficina
 const atWork = l => ({ uni: 'en la uni, en clase', chofer: 'en la calle, haciendo viajes', compu: 'aquí en la casa, trabajando', negocio: 'aquí en la tiendita' }[l.job.cat] || `aquí en ${l.job.at}`)
 const FOOD = ['tacos de pastor', 'pozole', 'enchiladas', 'una torta', 'comida corrida', 'pollo con arroz', 'milanesa', 'sopa de fideo', 'chilaquiles', 'tostadas', 'quesadillas', 'tortas de papa', 'chiles rellenos', 'flautas', 'carne en su jugo', 'mole con arroz']
-const DESAYUNO = ['chilaquiles', 'unos huevitos a la mexicana', 'pan con café', 'un tamal y atole', 'molletes', 'fruta con yogurt', 'unos sincronizadas', 'nomás un café']
+const DESAYUNO = ['chilaquiles', 'unos huevitos a la mexicana', 'pan con café', 'un tamal y atole', 'molletes', 'fruta con yogurt', 'unas sincronizadas', 'nomás un café']
 const CENA = ['pan con café', 'quesadillas', 'unos tacos', 'cereal', 'unas tostadas', 'sobras de la comida', 'un elote', 'unos tamales']
 const ANTOJO = ['unos tacos', 'unos elotes', 'unos esquites', 'unos churros', 'una pizza', 'unas hamburguesas', 'unos tamales', 'una nieve', 'unas papas', 'un pozole']
 const SERIES = ['una de narcos', 'una coreana', 'una de policías', 'una de misterio', 'La casa de papel otra vez', 'una de zombies', 'una novela turca', 'Stranger Things', 'una de abogados']
@@ -135,7 +135,7 @@ export const TOPICS = [
 		['{¿Vas a ir a la posada de la oficina?|¿Sí vas a ir a la posada?} {🎄|🎉|}',
 			['{Sí, obvio|Creo que sí|Todavía no sé} {🎄|🎉|}, ¿{tú|y tú}?', ['{Yo sí|Yo también|Yo no puedo ese día} {😅|}', ['{Va|Ahí nos vemos} {🎉|}', null]]]],
 		['{¿Quién te tocó en el intercambio?|¿Ya sabes quién te tocó en el intercambio?} {🎁|}',
-			[`{Me tocó ${c.pick(['el de sistemas', 'la de recepción', 'el contador', 'la nueva'])}|Todavía no hacen el sorteo} {🎁|}`, ['{Jaja|¿Y qué le vas a dar?}', [`{${c.pick(['Una taza', 'Una botella', 'Unos chocolates', 'Una bufanda'])}, creo|Ni idea, ¿qué me recomiendas?} {😅|}`, ['{Jaja va|Unos chocolates nunca fallan} {🍫|}']]]]]]) },
+			[`{Me tocó ${c.pick(['el de sistemas', 'la de recepción', 'el contador', 'la nueva'])}|Todavía no hacen el sorteo} {🎁|}`, ['{Jaja ¿y qué le vas a dar?|¿Y qué le vas a dar?}', [`${c.pick(['Una taza', 'Una botella', 'Unos chocolates', 'Una bufanda'])}, creo {😅|}`, ['{Jaja va|Buena idea} {👍|}']], ['Ni idea, ¿qué me recomiendas? {😅|}', ['{Unos chocolates nunca fallan|Una taza y listo} {🍫|☕|}']]]]]]) },
 	{ key: 'oficina:cumple', rel: ['trabajo'], when: ['work'], tree: c => { const n = c.pick(['Lupita', 'Toño', 'el de contabilidad', 'la de recepción', 'Memo', 'Rosy']); return [`Hoy es el cumple de ${n}, ¿cooperamos para el pastel?`,
 		['{Va, ¿cuánto?|Claro|Sale} {🎂|}', [`{Como ${c.pick(['50', '80', '100'])} cada quien|Lo que puedas}`, ['{Va, ahorita te paso|Ok, al rato te doy} {👍|}']]],
 		['{Ya coopere|Ya le di a Lupita} {jaja|}', ['{Ah, va|Perfecto} {👍|}']]] } },
@@ -151,7 +151,7 @@ export const TOPICS = [
 	{ key: 'familia:hijos-escuela', need: ({ B }) => B.kid && B.kid.age >= 4, rel: ['familia', 'amigos', 'conocidos'], not: ['night'], tree: c => { const k = c.B.kid; return [`¿Cómo le va a ${k.first} en ${k.school}?`,
 		[`{Bien|Muy bien}, {le gusta mucho|ya hasta tiene novi${k.g === 'o' ? 'a' : 'o'} jaja|sacó 10 en matemáticas} {😂|🙌|😊}`, ['{Qué bueno|Jaja qué bárbar' + k.g + '|Ya está grande} {😂|😊|}', ['{Sí, ya está enorme|Jaja sí, ni me digas} {😅|}', null]]],
 		['{Ahí va|Más o menos}, {le cuestan las matemáticas|no quiere hacer la tarea|lo regañaron por platicar} {😩|😂}', ['{Jaja todos pasamos por eso|Ya se le pasará|Hay que echarle ganas} {😂|💪|}', ['{Jaja sí|Eso espero} {😅|🙏}']]],
-		...(c.s.navidad ? [['{Bien|Muy bien}, ya está ensayando para el festival navideño {🎄|😂}', ['{¡Qué bonito!|Jaja ¿de qué va a salir?}', [`{De ${c.pick(['pastor', 'borreguito', 'estrella', 'Santa Claus', 'ángel'])}|De arbolito} {😂|🎄}`, ['{Jaja qué lindo|Mándame foto|Ya quiero ver} {😍|😂|}']]]]] : [])] } },
+		...(c.s.navidad ? [['{Bien|Muy bien}, ya está ensayando para el festival navideño {🎄|😂}', ['{¡Qué bonito! ¿De qué va a salir?|Jaja ¿de qué va a salir?}', [`{De ${c.pick(['pastor', 'borreguito', 'estrella', 'Santa Claus', 'ángel'])}|De arbolito} {😂|🎄}`, ['{Jaja qué lindo|Mándame foto|Ya quiero ver} {😍|😂|}']]]]] : [])] } },
 	{ key: 'familia:hijo-cuenta', need: ({ A }) => A.kid && A.kid.age >= 3, rel: ['familia', 'amigos'], tree: c => { const k = c.A.kid; return c.chance(0.7)
 		? [`${k.first} ${c.pick(['pintó la pared con plumón', 'se comió todo el pastel', 'dice que quiere ser youtuber', 'me pidió un celular', 'se cayó en la escuela pero está bien'])} {😩|😂|🤦}`,
 			['{Jajaja|No manches|Ay, ' + k.first + '} {😂|🤣|}', ['{Ya no sé qué hacer con ' + (k.g === 'o' ? 'él' : 'ella') + '|Me tiene loc@|Así son} {😂|😩|}', ['{Jaja así son los niños|Tenle paciencia|Está en la edad} {😂|🙏|}', null]]]]
@@ -161,11 +161,11 @@ export const TOPICS = [
 		['{Bien, gracias|Bien, trabajando mucho|Ahí anda} {😊|}, {te manda saludos|ayer preguntó por ti}', ['{Salúdal' + c.B.pareja.g + '|Mándale saludos} {😊|🙌|}', ['{Yo le digo|Claro} {😊|}', null]]],
 		['{Ahí anda, con mucho trabajo|Un poco enferm' + c.B.pareja.g + '|De viaje por el trabajo} {😅|}', ['{Ay, que se cuide|Uff, salúdal' + c.B.pareja.g + '} {🙏|}', ['{Gracias|Yo le digo} {😊|}']]]] },
 	{ key: 'familia:comida-domingo', rel: ['familia'], not: ['night'], tree: c => [`¿{Vienen a comer el domingo|Van a venir el domingo|Hacemos comida el domingo}?`,
-		[`{Sí|Creo que sí|Sí, ahí estaremos}, ¿qué {vas a hacer|hay de comer}?`, [`{${c.pick(['Mole', 'Pozole', 'Carne asada', 'Enchiladas', 'Barbacoa', 'Chiles rellenos'])}|Todavía no sé, ¿qué se te antoja?}`, ['{Uy, ahí estaré|Yo llevo el postre|Yo llevo refrescos} {😋|🙌|}', ['{Va|Perfecto, los espero} {❤️|😊|}', null]]]],
+		[`{Sí|Creo que sí|Sí, ahí estaremos}, ¿qué {vas a hacer|hay de comer}?`, [`${c.pick(['Mole', 'Pozole', 'Carne asada', 'Enchiladas', 'Barbacoa', 'Chiles rellenos'])} {😋|}`, ['{Uy, ahí estaré|Yo llevo el postre|Yo llevo refrescos} {😋|🙌|}', ['{Va|Perfecto, los espero} {❤️|😊|}', null]]], ['Todavía no sé, ¿qué se te antoja?', [`{${c.pick(['Un pozolito', 'Unas enchiladas', 'Carne asada', 'Lo que hagas está bien'])}|Lo que hagas está bien} {😋|😊|}`, ['{Va, entonces eso|Sale, los espero} {❤️|😊|}', null]]]],
 		['{No creo, tenemos compromiso|Este domingo no podemos}, ¿el otro?', ['{Va, el otro|Ni modo, el próximo} {😕|👍|}']]] },
 	{ key: 'familia:abuela', rel: ['familia'], fam: ['primos', 'hermanos'], not: ['night'], tree: c => ['{¿Ya fuiste a ver a la abuela?|¿Has visto a la abuela?|¿Fuiste a ver a la abuela?}',
 		['{Sí, el domingo|Sí, ayer} {🙏|}, {está bien, regañando a todos|ya camina mejor|anda con la presión}', ['{Jaja típico|Qué bueno|Hay que ir a verla} {😂|🙏|}', ['{Sí, vamos el fin|Ve, le da mucho gusto} {❤️|}']]],
-		['{No he podido|Todavía no} {😕|}, {¿tú sí?|¿cómo la viste?}', ['{Bien, pregunta mucho por ti|Ahí va, ya está mejor} {🙏|}', ['{Ay, voy a ir el sábado|Le voy a marcar} {❤️|}']]]] },
+		['{No he podido|Todavía no} {😕|}, {¿tú sí fuiste?|¿tú ya la viste?}', ['{Sí, está bien, pregunta mucho por ti|Sí, ahí va, ya está mejor} {🙏|}', ['{Ay, voy a ir el sábado|Le voy a marcar} {❤️|}']]]] },
 	{ key: 'familia:tia', rel: ['familia'], fam: ['primos'], need: ({ B }) => B.mom, tree: c => ['{¿Cómo sigue mi tía?|¿Qué tal mi tía?|¿Cómo está mi tía?}',
 		['{Bien, gracias|Ya está mejor|Bien, ahí anda} {🙏|}, {te manda saludos|pregunta cuándo vienes}', ['{Ay, salúdamela|Un día de estos voy} {❤️|😊|}', null]]] },
 	{ key: 'familia:sobrinos', rel: ['familia'], fam: ['hermanos', 'tios', 'cuñados'], need: ({ B }) => B.kids.length, tree: c => ['{¿Cómo están los niños?|¿Y mis sobrinos?|¿Cómo están los chamacos?}',

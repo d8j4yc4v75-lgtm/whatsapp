@@ -322,6 +322,10 @@ a { color: var(--accent); }
 .item { display: flex; align-items: center; gap: 10px; padding: 11px 16px; min-height: 44px; text-decoration: none; color: inherit; font-size: 17px; }
 a.item:active, label.item:active { background: var(--fill); }
 .item .grow { flex: 1; min-width: 0; }
+/* Renglón «dato: valor» con valor largo: la etiqueta no se parte palabra por palabra y el valor se acomoda a la derecha */
+.item.kv { align-items: baseline; }
+.item.kv > .grow { flex: 1 1 auto; min-width: 8em; }
+.item.kv > .muted { flex: 0 1 auto; min-width: 0; text-align: right; }
 .item small { color: var(--muted); display: block; font-size: 13.5px; margin-top: 1px; }
 .item b { font-weight: 600; }
 .item input[type=text], .item input[type=tel], .item input[type=password], .item input[type=email], .item input[type=search], .item select, .item textarea {

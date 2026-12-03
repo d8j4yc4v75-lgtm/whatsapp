@@ -76,9 +76,47 @@ export const REL_SCRIPTS = {
 	]
 }
 
-// Reenviar algo que le mandaron en otro chat («Mira lo que me mandaron»)
+// Chistes de los que se reenvían por WhatsApp (salen con la marca «Reenviado»)
+export const FORWARD_JOKES = [
+	'—¿Qué le dijo un techo a otro techo?\n—Techo de menos 😂',
+	'—¿Qué hace una abeja en el gimnasio?\n—¡Zum-ba! 🐝',
+	'—¿Por qué el libro de matemáticas está triste?\n—Porque tiene muchos problemas 📚',
+	'—¿Cuál es el café más peligroso del mundo?\n—El ex-preso ☕😂',
+	'—¿Qué le dice una iguana a su hermana gemela?\n—Somos iguanitas 🦎',
+	'—¿Qué le dijo el 0 al 8?\n—Bonito cinturón 😂',
+	'—¿Cómo se despiden los químicos?\n—Ácido un placer 🧪',
+	'—¿Qué le dijo una impresora a otra?\n—¿Esa hoja es tuya o es impresión mía? 🖨️',
+	'—Mesero, hay una mosca en mi sopa.\n—No se preocupe, no se va a comer mucho 😂',
+	'—¿Qué le dijo una uva verde a una morada?\n—¡Respira, respira! 🍇',
+	'—¿Cuál es el colmo de un electricista?\n—Que su esposa se llame Luz y sus hijos le sigan la corriente ⚡',
+	'—¿Cuál es el colmo de un jardinero?\n—Que su novia lo deje plantado 🌱',
+	'—¿Qué hace un perro con un taladro?\n—Taladrando 🐶',
+	'—Papá, ¿qué se siente tener un hijo tan guapo?\n—No sé, hijo, pregúntale a tu abuelo 😂',
+	'—¿Por qué las focas miran siempre hacia arriba?\n—¡Porque ahí están los focos! 🦭',
+	'—¿Qué le dice un semáforo a otro?\n—No me veas, me estoy cambiando 🚦',
+	'—¿Cuál es tu plato favorito?\n—El hondo, porque cabe más comida 😂',
+	'Yo no ronco, sueño que soy una moto 🏍️😂',
+	'Hoy empecé la dieta… pero ya se me pasó 😂🍕',
+	'Mi cama y yo nos amamos, pero el despertador no quiere que estemos juntos 😴😂',
+	'—¿Cómo se dice pañuelo en japonés?\n—Saka-moko 😂',
+	'—¿Cómo se llama el campeón japonés de buceo?\n—Tokofondo.\n—¿Y el subcampeón?\n—Kasitoko 😂',
+	'—¿Qué le dijo un pez a otro pez?\n—Nada 🐟',
+	'—¿Qué es un terapeuta?\n—1024 gigapeutas 😂',
+	'—¿Qué hace una vaca pensando?\n—Leche concentrada 🐄',
+	'—¿Qué le dice un gusano a otro?\n—Voy a dar una vuelta a la manzana 🍎',
+	'—¿Cuál fue el último animal en subir al arca de Noé?\n—El del-fin 🐬',
+	'—¿Por qué el mar no se seca?\n—Porque no tiene toalla 🌊😂',
+	'—¿Qué le dijo un cable a otro?\n—Somos los intocables ⚡',
+	'—¿Qué le dice el uno al diez?\n—Para ser como yo tienes que ser sincero 😂',
+	'Lunes: el día en que hasta el café necesita un café ☕😩',
+	'Lo bueno de no tener dinero es que no tengo que decidir en qué gastarlo 😂',
+	'—Mamá, en la escuela me dicen distraído.\n—Niño, tú vives en la casa de enfrente 😂',
+	'—¿Sabes cuál es el animal más antiguo?\n—La cebra, porque está en blanco y negro 🦓'
+]
+// Reenvía un chiste y lo comenta («Mira lo que me mandaron»)
 export const FORWARD_SCRIPTS = [
-	{ forward: true, lines: [{ media: 'forward', fallback: '{Mira esto|Checa esto} {jaja|}' }, '{Mira lo que me mandaron|Me llegó esto} {😂|jaja|}', '{Jajaja|No manches|Qué buena} {😂|}'] }
+	{ forward: true, lines: [{ media: 'forward', post: '{Me lo mandaron en otro grupo|Me llegó esto|Mira lo que me mandaron} {😂|jaja|}' }, '{Jajaja|No manches|Jajaja qué malo|Jajaja ya me lo habían mandado} {😂|🤣|}'] },
+	{ forward: true, lines: [{ media: 'forward', pre: '{Te va a dar risa|Mira este|Jajaja mira} {😂|}' }, '{Jajaja|Jajaja qué malo|Ay no, qué malo} {😂|🤣|}', '{Jajaja a mí sí me dio risa|Jaja ya sé, está malísimo|Jaja ya sé} {😂|}'] }
 ]
 
 // Encuestas en el grupo
@@ -142,24 +180,27 @@ export const ARCS = [
 	},
 	{
 		key: 'doctor', rels: ['familia', 'amigos'], days: [1, 2], hour: [9, 12],
+		vars: { CITA: [['cita con el doctor', 'con el doctor', 'Me mandaron medicina, pero bien'], ['que ir al dentista', 'en el dentista', 'Bien, nada más era una limpieza'], ['que hacerme unos estudios', 'en tus estudios', 'Bien, salieron bien']] },
 		steps: [
-			{ at: 'now', lines: ['{DIA} tengo {cita con el doctor|que ir al dentista|que hacerme unos estudios}', '{Suerte|Que te vaya bien}, ¿{es algo grave|todo bien}?', '{No, nada grave|Es revisión de rutina|Ya te contaré}', '{Va, me cuentas|Ok, me avisas} {🙏|}'] },
-			{ at: 'event+4h', starter: 'b', lines: ['¿Cómo te fue {con el doctor|en el dentista|en tus estudios}?', '{Bien, nada grave|Bien, todo salió bien|Me mandaron medicina, pero bien}', '{Qué bueno|Me da gusto} {🙏|🙌|}'] }
+			{ at: 'now', lines: ['{DIA} tengo {CITA0}', '{Suerte|Que te vaya bien}, ¿{es algo grave|todo bien}?', '{No, nada grave|Es revisión de rutina|Ya te contaré}', '{Va, me cuentas|Ok, me avisas} {🙏|}'] },
+			{ at: 'event+4h', starter: 'b', lines: ['¿Cómo te fue {CITA1}?', '{Bien, nada grave|Bien, todo salió bien|{CITA2}}', '{Qué bueno|Me da gusto} {🙏|🙌|}'] }
 		]
 	},
 	{
 		key: 'viaje', rels: ['familia', 'amigos'], days: [2, 4], hour: [9, 11],
+		vars: { VAN: [['nos vamos', '{Que les vaya bien|Diviértanse|Manden fotos}', '{Aquí andamos|Ya llegamos}'], ['me voy', '{Que te vaya bien|Diviértete|Manda fotos}', '{Aquí ando|Ya llegué}']] },
 		steps: [
-			{ at: 'now', lines: ['{DIA} {nos vamos|me voy} a {LUGAR} {🎉|😎|}', '{Qué padre|Qué envidia|Llévame} {jaja|😂|}, ¿cuántos días?', '{Nomás el fin|Tres días|Unos días}', '{Diviértete|Que les vaya bien|Manda fotos} {🙌|}'] },
-			{ at: 'event+6h', starter: 'a', lines: [{ media: 'image', caption: '{Mira qué bonito|Aquí andamos} {😎|}', fallback: '{Aquí andamos|Ya llegamos} {😎|}' }, '{Qué bonito|Qué padre|Disfruta} {😍|🙌|}'] },
-			{ at: 'event+3d', starter: 'b', lines: ['¿Qué tal {el viaje|te fue en {LUGAR}}?', '{Muy bien|Increíble|Cansado pero bien} {jaja|}', '{Qué bueno|Me alegra} {🙌|}'] }
+			{ at: 'now', lines: ['{DIA} {VAN0} a {LUGAR} {🎉|😎|}', '{Qué padre|Qué envidia|Llévame} {jaja|😂|}, ¿cuántos días?', '{Nomás el fin|Tres días|Unos días}', '{VAN1} {🙌|}'] },
+			{ at: 'event+6h', starter: 'a', lines: [{ media: 'image', caption: '{Mira qué bonito|Aquí andamos} {😎|}', fallback: '{VAN2} {😎|}' }, '{Qué bonito|Qué padre|Disfruta} {😍|🙌|}'] },
+			{ at: 'event+3d', starter: 'b', lines: ['¿Qué tal {el viaje|te fue en {LUGAR}}?', '{Muy bien|Increíble|Bien, pero agotador} {jaja|}', '{Qué bueno|Me alegra} {🙌|}'] }
 		]
 	},
 	{
 		key: 'partido', rels: ['amigos'], days: [1, 3], hour: [17, 20], weekendEvent: true,
+		vars: { PAR: [['{Qué partidazo|Qué buen partido} {⚽|🔥|}', '{Sí, estuvo increíble|Sí, buenísimo|No manches, qué golazo} {jaja|🙌|}'], ['{Qué mal partido|Qué aburrido estuvo} {😴|🙄|}', '{Ni me digas|Sí, horrible|Me dormí en el segundo tiempo} {jaja|😂|}'], ['{Qué robo|Qué mal el árbitro} {😡|🤬|}', '{Ni me digas, qué coraje|Sí, el árbitro estaba comprado|Todo el estadio gritándole} {😡|😂|}']] },
 		steps: [
 			{ at: 'now', lines: ['¿{Vas a ver|Verás} el partido {DIA}?', '{Claro|Obvio|Si me da tiempo}', '{Va, luego comentamos|Ya veremos quién gana} {⚽|}'] },
-			{ at: 'event+2h', starter: 'a', lines: ['{Qué partidazo|Qué mal partido|Qué robo} {⚽|😂|😡}', '{Sí, verdad|Ni me digas|Estuvo increíble} {jaja|}'] }
+			{ at: 'event+2h', starter: 'a', lines: ['{PAR0}', '{PAR1}'] }
 		]
 	},
 	{
@@ -187,8 +228,11 @@ export function buildArc(arc, sodTs, wdToday, now = Date.now()) {
 	const dia = offset === 1 ? 'mañana' : offset === 2 && Math.random() < 0.4 ? 'pasado mañana' : DAYS[wdOf(offset)]
 	const h12 = hour > 12 ? hour - 12 : hour
 	const slots = { DIA: dia, HORA: `${h12}${half ? ':30' : ''}`, LUGAR: PLACES[Math.floor(Math.random() * PLACES.length)] }
+	// Variantes ligadas ({CITA0}, {CITA1}…): se elige una opción para toda la historia y cada paso usa su parte
+	const vars = Object.fromEntries(Object.entries(arc.vars || {}).map(([k, opts]) => [k, opts[Math.floor(Math.random() * opts.length)]]))
 	const fill = l => {
-		const f = t => t.replace(/\{(DIA|HORA|LUGAR)\}/g, (m, k) => slots[k]).replace(/^([a-záéíóú])/, c => (t.startsWith('{DIA}') ? c.toUpperCase() : c))
+		const f = t => t.replace(/\{(DIA|HORA|LUGAR)\}/g, (m, k) => slots[k]).replace(/\{([A-Z]+)(\d)\}/g, (m, k, i) => vars[k]?.[i] ?? m)
+			.replace(/^([a-záéíóú])/, c => (/^\{(DIA|[A-Z]+\d)\}/.test(t) ? c.toUpperCase() : c))
 		return typeof l === 'string' ? f(l) : { ...l, caption: l.caption ? f(l.caption) : l.caption, fallback: l.fallback ? f(l.fallback) : l.fallback }
 	}
 	const when = at => {
@@ -212,9 +256,9 @@ const QA = [
 	{ q: ['¿Cómo va tu día?', '¿Qué tal tu día?', '¿Cómo te ha ido hoy?'], a: ['{Pesado|Tranquilo|Bien, gracias|Largo} {jaja|😅|}', 'Ahí va, {con mucho trabajo|tranquilo|sin novedades}'], r: ['{Ánimo|Ya mero acaba} {💪|}', '{Qué bueno|Bien} {🙌|}'] },
 	{ q: ['¿Cómo has estado?', '¿Qué tal todo?', '¿Cómo te va?'], a: ['{Bien, gracias|Muy bien|Ahí la llevo} {🙌|}', '{Todo bien|Tranquilo}, {con trabajo|sin novedades}'], r: ['{Qué bueno|Me da gusto} {🙌|}'] },
 	{ q: ['¿Qué cuentas?', '¿Qué hay de nuevo?', '¿Novedades?'], a: ['Pues nada nuevo, {lo mismo de siempre|todo tranquilo}', '{Nada|Poca cosa} {jaja|}, aquí trabajando'], r: ['{Igual aquí|Jaja igual} {😅|}', '{Ok|Va} {jaja|}'], back: false },
-	{ when: 'morning', q: ['¿Cómo amaneciste?', '¿Qué tal dormiste?'], a: ['{Bien|Con sueño|Cansado} {jaja|😴|}', '{Muy bien|Bien, gracias} {☀️|}'], r: ['{Ánimo|A darle} {☕|💪|}', '{Qué bueno|Igual yo} {jaja|}'] },
+	{ when: 'morning', q: ['¿Cómo amaneciste?', '¿Qué tal dormiste?'], a: ['{Bien|Con sueño|Con flojera} {jaja|😴|}', '{Muy bien|Bien, gracias} {☀️|}'], r: ['{Ánimo|A darle} {☕|💪|}', '{Qué bueno|Igual yo} {jaja|}'] },
 	{ when: 'morning', q: ['¿Ya desayunaste?', '¿Qué desayunaste?'], a: ['{Sí, unos chilaquiles|Nomás un café|Todavía no|Un pan con café} {☕|}'], r: ['{Qué rico|Provecho} {😋|}', '{Desayuna bien|Igual yo} {jaja|}'] },
-	{ when: 'lunch', q: ['¿Ya comiste?', '¿Qué comiste?', '¿Qué hay de comer?'], a: ['{Tacos|Pozole|Una torta|Comida corrida|Pollo|Enchiladas|Sopa de fideo|Milanesa} {😋|}', 'Todavía no, {ahorita voy|en un rato|ando ocupado}'], r: ['{Qué rico|Provecho|Se me antojó} {🤤|😋|}'] },
+	{ when: 'lunch', q: ['¿Ya comiste?', '¿Qué comiste?', '¿Qué hay de comer?'], a: ['{Tacos|Pozole|Una torta|Comida corrida|Pollo|Enchiladas|Sopa de fideo|Milanesa} {😋|}', 'Todavía no, {ahorita voy|en un rato|no me ha dado tiempo}'], r: ['{Qué rico|Provecho|Se me antojó} {🤤|😋|}'] },
 	{ when: 'night', q: ['¿Qué cenaste?', '¿Ya cenaste?'], a: ['{Unos tacos|Pan con café|Quesadillas|Nada todavía|Cereal} {jaja|}'], r: ['{Qué rico|Provecho} {😋|}', '{Jaja|Igual yo}'] },
 	{ q: ['¿Cómo está el clima por allá?', '¿Hace calor por allá?', '¿Está lloviendo por allá?'], a: ['{Hace mucho calor|Está nublado|Está lloviendo|Hace frío|Está bonito} {☀️|🌧️|🥶|}'], r: ['{Aquí igual|Aquí está soleado|Uff} {jaja|}'] },
 	{ when: 'afternoon', q: ['¿Ya llegaste a tu casa?', '¿Ya saliste?'], a: ['{Ya|Apenas voy|Todavía no, hay mucho tráfico} {🚗|}'], r: ['{Va, con cuidado|Ok, avísame|Qué bueno} {🙏|}'], back: false },
@@ -231,7 +275,7 @@ const QA = [
 	{ rel: ['familia'], q: ['¿Cómo les fue a los niños en la escuela?', '¿Ya salieron los niños de la escuela?'], a: ['{Bien|Les dejaron mucha tarea|Ya salieron}'], r: ['{Qué bueno|Uff, la tarea} {jaja|}'], back: false },
 	{ rel: ['amigos'], q: ['¿Viste el partido?', '¿Viste el gol de anoche?'], a: ['{Sí, qué partidazo|No, me lo perdí|Sí, estuvo malísimo} {⚽|}'], r: ['{Jaja|Ni me digas|Estuvo bueno} {😂|}'] },
 	{ rel: ['amigos', 'familia'], q: ['¿Qué estás viendo ahorita?', '¿Qué serie estás viendo?'], a: ['{Una serie coreana|Nada, puro YouTube|Una de policías|Las noticias}'], r: ['{Ah, la voy a buscar|Pásame el nombre|Jaja}'] },
-	{ when: 'night', q: ['¿Ya te vas a dormir?', '¿Sigues despierto?'], a: ['{Ya casi|Todavía no|Sí, ya estoy cansado} {😴|}'], r: ['{Descansa|Buenas noches} {🌙|}'], back: false },
+	{ when: 'night', q: ['¿Ya te vas a dormir?', '¿Todavía no te duermes?'], a: ['{Ya casi|Todavía no|Sí, ya me ganó el sueño} {😴|}'], r: ['{Descansa|Buenas noches} {🌙|}'], back: false },
 	{ when: 'monday', q: ['¿Qué tal el lunes?', '¿Cómo va el lunes?'], a: ['{Pesado|Ni me digas|Tranquilo para ser lunes} {😩|}'], r: ['{Ánimo|Ya pasará} {💪|}'] }
 ]
 const BACK = ['¿Y tú?', '¿Tú qué tal?', '¿Y tú qué?', '¿Y tú cómo vas?']
@@ -248,7 +292,7 @@ export function generateConvo({ rel = null, mo = {}, name = null } = {}) {
 	let greets = false
 	let open = ''
 	if (Math.random() < 0.5) {
-		open = mo.morning && Math.random() < 0.3 ? '{Buenos días|Buen día}' : rel === 'trabajo' ? '{Hola|Buen día}' : '{Hola|Qué onda|Buenas|Hey}'
+		open = mo.morning && Math.random() < 0.3 ? '{Buenos días|Buen día}' : rel === 'trabajo' ? (mo.morning ? '{Hola|Buen día}' : mo.lunch || mo.afternoon ? '{Hola|Buenas tardes}' : mo.night ? '{Hola|Buenas noches}' : 'Hola') : '{Hola|Qué onda|Buenas|Hey}'
 		if (name && Math.random() < 0.4) open += ` ${name}`
 		open += '||'
 		greets = true
@@ -288,7 +332,7 @@ export const GROUP_KIND_SCRIPTS = {
 		{ lines: ['¿Cómo sigue {la abuela|mi tío|mi mamá}?', '{Mejor, gracias a Dios|Ya está mejor|Ahí va}', '{Qué bueno|Gracias a Dios} {🙏|}'] }
 	],
 	amigos: [
-		{ lines: ['¿Qué onda con el sábado?', '{Yo puedo|Yo sí voy|Yo hasta la noche}', '{Va, ¿dónde?|¿A qué hora?}', '{En mi casa|Donde siempre} {🍻|}'] },
+		{ lines: ['¿Qué onda con el sábado?', '{Yo puedo|Yo sí voy|Yo hasta la noche}', '{Va, ¿dónde?|¿Dónde nos vemos?}', '{En mi casa|Donde siempre} {🍻|}'] },
 		{ lines: ['{Jajaja|Jsjs} {miren esto|ya vieron esto} {😂|}', '{Jajaja|No manches} {😂|🤣}', '{Estoy llorando|Qué buena} {😂|}'] }
 	]
 }
