@@ -824,6 +824,9 @@ async function openWarmupDetail(id) {
 	const plan = d.plan.length ? `<div class="wu-days plan">${d.plan.map(x => `<div title="${x.target} mensajes"><div class="bars"><i class="s" style="height:${Math.round(x.target / pMax * 50)}px;opacity:.65"></i></div><b>${x.target}</b><span>${dayL(x.day)}</span></div>`).join('')}</div>` : '<p class="hint">El plan aparece con el modo automático.</p>'
 	const q = d.quality.slice(-10).map(x => ({ ok: '✅', slow: '🐢', fail: '❌' })[x] || '•').join(' ')
 	const nm = id2 => esc(account(id2)?.name || '#' + id2)
+	const sea = d.seasoned || {}
+	const seaVal = sea.value === 1 ? '1' : sea.value === 0 ? '0' : ''
+	const sagas = (d.sagas || []).map(x => `<div class="item"><span class="grow" style="font-size:15px">${esc(x.label)}<small>Desde ${new Date(x.since).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' })}${x.knownBy ? ` · ya lo sabe${x.knownBy > 1 ? 'n' : ''} ${x.knownBy} de tus números` : ' · aún no se lo cuenta a nadie'}</small></span></div>`).join('')
 	body.innerHTML = `
 		<div class="ci-head" style="padding-bottom:8px">
 			<span class="wu-ph" style="width:56px;height:56px;font-size:24px;background:${PHASE_COLOR[d.phase]}">${d.phase + 1}</span>
@@ -833,11 +836,16 @@ async function openWarmupDetail(id) {
 		</div>
 		<div class="group">
 			<div class="item"><span class="grow">Hoy</span><span class="muted">${d.sentToday} de ${d.target} mensajes</span></div>
-			<div class="item"><span class="grow">Días desde que se vinculó (o descansó)</span><span class="muted">${d.ageDays}</span></div>
+			${d.peersToday != null ? `<div class="item"><span class="grow">Hoy ha platicado con</span><span class="muted">${d.peersToday} de tus números</span></div>` : ''}
+			<div class="item"><span class="grow">Días desde que se vinculó (o descansó)</span><span class="muted">${sea.on && d.linkedDays != null ? `${d.linkedDays} · cuenta como ${d.ageDays}+ por su historia` : d.ageDays}</span></div>
+			<label class="item"><span class="grow">Número con historia<small>${sea.on ? 'Ya se usaba antes de vincularlo: se trata como maduro desde el principio' : 'Número nuevo: madura poco a poco'}</small></span>
+				<select id="wd-seasoned"><option value=""${seaVal === '' ? ' selected' : ''}>Automático (${sea.detected ? 'sí' : 'no'})</option><option value="1"${seaVal === '1' ? ' selected' : ''}>Sí</option><option value="0"${seaVal === '0' ? ' selected' : ''}>No</option></select>
+			</label>
 			${d.streak ? `<div class="item"><span class="grow">Racha sana</span><span class="muted">🔥 ${d.streak} día(s)</span></div>` : ''}
 			${d.zoneShift ? `<div class="item"><span class="grow">Horario por su lada</span><span class="muted">${d.zoneShift > 0 ? '+' : ''}${d.zoneShift} h que la Ciudad de México</span></div>` : ''}
 			${d.phaseNext ? `<div class="item"><span class="grow">Siguiente fase</span><span class="muted">${esc(d.phaseNext)}</span></div>` : ''}
 		</div>
+		${d.life ? `<div class="section">Su vida (de eso platica)</div><div class="group"><div class="item"><span class="grow" style="font-size:15px">${esc(d.life)}</span></div>${sagas}</div>` : ''}
 		<div class="section">Últimos 14 días</div>
 		<div class="group"><div class="item" style="display:block">${chart}</div></div>
 		<div class="section">Plan de los próximos 7 días (si sigue sano)</div>
@@ -849,6 +857,14 @@ async function openWarmupDetail(id) {
 		<div class="section">Pruebas de entrega recientes</div>
 		<div class="group"><div class="item"><span class="grow" style="letter-spacing:2px">${q || '<span class="muted" style="letter-spacing:0">Aún no hay</span>'}</span></div></div>
 		${d.events.length ? `<div class="section">Bitácora del número</div><div class="group">${d.events.map(e => `<div class="item" style="align-items:flex-start"><span style="width:22px;text-align:center">${e.icon}</span><span class="grow" style="font-size:15px">${esc(e.text)}<small>${new Date(e.at).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></span></div>`).join('')}</div>` : ''}`
+	const se = $('#wd-seasoned', body)
+	if (se) se.onchange = async () => {
+		try {
+			await api('POST', `/warmup/number/${id}/seasoned`, { value: se.value === '' ? null : se.value === '1' })
+			toast(se.value === '1' ? 'Se trata como número con historia 📱' : se.value === '0' ? 'Se trata como número nuevo' : 'En automático')
+			openWarmupDetail(id)
+		} catch (e) { toast(e.message) }
+	}
 }
 
 // ---------- Padrinos del calentamiento ----------
@@ -860,7 +876,7 @@ function openMentors(id) {
 	const others = S.accounts.filter(a => a.id !== id && a.kind !== 'cloud' && a.phone)
 		.sort((a, b) => (mat(b.id)?.score ?? -1) - (mat(a.id)?.score ?? -1))
 	sheet(`Padrinos de ${me?.name || '#' + id}`, `
-		<p class="hint" style="padding-top:12px">Elige qué números (de preferencia maduros) platican con <b>${esc(me?.name || '')}</b>. Mientras tenga padrinos, este número solo hablará con ellos. Los padrinos le escriben más seguido, pero siguen platicando con todos tus demás números.</p>
+		<p class="hint" style="padding-top:12px">Elige qué números (de preferencia maduros) platican con <b>${esc(me?.name || '')}</b>. En sus primeros 3 días solo hablará con ellos; después platica con todos y con sus padrinos más seguido. Los padrinos siguen platicando con todos tus demás números.</p>
 		<div class="group" style="margin-top:10px">${others.map(a => {
 			const m = mat(a.id)
 			return `<label class="item"><input type="checkbox" class="mt-cb" value="${a.id}"${current.has(a.id) ? ' checked' : ''}><span class="grow">${esc(a.name)}<small>${m ? `Madurez ${m.score}/100 · ${m.label}` : 'Sin conexión ahora'}</small></span></label>`
@@ -2724,9 +2740,9 @@ function warmupParts(st) {
 	const tst = st.test
 	const tIcon = r => ({ pending: '⏳', sent: '⏳', ok: r.ms > 30000 ? '🐢' : '✅', fail: '❌', error: '⚠️' })[r.state] || '•'
 	const tText = r => r.state === 'ok' ? `llegó a ${esc(r.toName || '')} en ${Math.max(1, Math.round(r.ms / 1000))} s${r.ms > 30000 ? ' (lento)' : ''}` : r.state === 'fail' ? `no le llegó a ${esc(r.toName || '')} en 90 s` : r.state === 'error' ? `no se pudo enviar: ${esc(r.error || '')}` : r.state === 'sent' ? `enviado a ${esc(r.toName || '')}, esperando…` : 'en espera'
-	const testHtml = `${tst ? `<div class="item"><span class="grow">${tst.running ? 'Probando…' : `Última prueba ${tst.trigger === 'auto' ? '(automática) ' : ''}${new Date(tst.finishedAt || tst.startedAt).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`}<small>${tst.results.filter(r => r.state === 'ok').length} de ${tst.results.length} llegaron</small></span></div>
+	const testHtml = `${tst ? `<div class="item"><span class="grow">${tst.running ? (tst.trigger === 'auto' ? 'Prueba diaria en curso (un número a la vez durante la mañana)' : 'Probando…') : `Última prueba ${tst.trigger === 'auto' ? '(automática) ' : ''}${new Date(tst.finishedAt || tst.startedAt).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`}<small>${tst.results.filter(r => r.state === 'ok').length} de ${tst.results.length} llegaron</small></span></div>
 		${tst.results.map(r => `<div class="item"><span style="width:22px;text-align:center">${tIcon(r)}</span><span class="grow" style="font-size:15px">${esc(r.name)}<small>${tText(r)}</small></span></div>`).join('')}` : ''}
-		<button class="btn" data-act="warmup-test" ${tst?.running ? 'disabled' : ''}>🧪 ${tst?.running ? 'Probando entrega…' : 'Probar entrega ahora'}</button>`
+		<button class="btn" data-act="warmup-test" ${tst?.running ? 'disabled' : ''}>🧪 ${tst?.running ? (tst.trigger === 'auto' ? 'Prueba diaria en curso…' : 'Probando entrega…') : 'Probar entrega ahora'}</button>`
 	if (tst?.running) { clearTimeout(S.wuTestTimer); S.wuTestTimer = setTimeout(() => { if ($('#warmup-box')) loadWarmup() }, 4000) }
 	const events = (st.events || []).slice(0, 12).map(e => `<div class="item" style="align-items:flex-start"><span style="width:22px;text-align:center">${e.icon}</span><span class="grow" style="font-size:15px">${esc(e.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(e.at)}</span></div>`).join('')
 	return {
@@ -2839,7 +2855,8 @@ function renderWarmupBox(st) {
 			${bar(m.score, 100, matColor(m.score))}
 			${n.risk ? `<small style="margin-top:6px;cursor:pointer" data-act="wu-tab" data-val="proteccion">🛡️ Riesgo de bloqueo <b style="color:${RISK_COLOR[n.risk.level]}">${n.risk.score} · ${n.risk.label}</b>${n.risk.reasons[0] ? ` · ${esc(n.risk.reasons[0])}` : ''}${n.suggestedDaily != null ? ` · masivos hoy: ${n.suggestedDaily}` : ''}</small>` : ''}
 			${m.tips?.length ? `<small style="margin-top:4px">💡 ${m.tips.map(esc).join(' · ')}</small>` : ''}
-			${n.mentors?.length ? `<small style="margin-top:4px">🤝 Padrinos: ${n.mentors.map(id => esc(account(id)?.name || '#' + id) + (n.mentorsPaused?.includes(id) ? ' (en pausa)' : '')).join(', ')} · el nuevo solo habla con ellos${n.mentorsPaused?.length === n.mentors.length ? ' · ninguno está sano: mientras, habla con otros números sanos' : ''}</small>` : ''}
+			${n.mentors?.length ? `<small style="margin-top:4px">🤝 Padrinos: ${n.mentors.map(id => esc(account(id)?.name || '#' + id) + (n.mentorsPaused?.includes(id) ? ' (en pausa)' : '')).join(', ')} ${n.phase <= 1 ? ` · en sus primeros días solo habla con ellos${n.mentorsPaused?.length === n.mentors.length ? ' · ninguno está sano: mientras, habla con otros números sanos' : ''}` : ' · platica más con ellos y también con todos'}</small>` : ''}
+			${n.seasoned ? '<small style="margin-top:4px">📱 Número con historia: ya se usaba antes de vincularlo, se trata como maduro</small>' : ''}
 			${n.autoMentors?.length ? `<small style="margin-top:4px">🤝 Padrinos automáticos: ${n.autoMentors.map(id => esc(account(id)?.name || '#' + id)).join(', ')} · platican más con él mientras es nuevo</small>` : ''}
 			${n.godchildren?.length ? `<small style="margin-top:4px">🧑‍🏫 Padrino de: ${n.godchildren.map(id => esc(account(id)?.name || '#' + id)).join(', ')} · habla más con él y sigue con los demás</small>` : ''}
 			<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-act="warmup-detail" data-val="${n.id}">📊 Ver ficha</button><button class="chip" data-act="warmup-mentors" data-val="${n.id}">🤝 ${n.mentors?.length ? 'Cambiar padrinos' : 'Elegir padrinos'}</button><button class="chip" data-act="warmup-prep" data-val="${n.id}">📅 ${n.prepAt ? 'Cambiar fecha de masivo' : 'Preparar para masivo'}</button></div>

@@ -85,18 +85,34 @@ export const FORWARD_SCRIPTS = [
 export const GROUP_POLLS = [
 	{ name: '¿Qué día nos vemos?', values: ['Viernes', 'Sábado', 'Domingo'] },
 	{ name: '¿Qué pedimos?', values: ['Pizza', 'Tacos', 'Sushi', 'Hamburguesas'] },
-	{ name: '¿A qué hora?', values: ['6 pm', '7 pm', '8 pm'] },
-	{ name: '¿Quién va a la carne asada?', values: ['Yo sí', 'No puedo', 'A lo mejor'] },
-	{ name: '¿Qué película vemos?', values: ['Acción', 'Comedia', 'Terror'] }
+	{ name: '¿A qué hora nos vemos?', values: ['6 pm', '7 pm', '8 pm'] },
+	{ name: '¿Qué llevamos a la carne asada?', values: ['Chelas', 'Refrescos', 'Botanas', 'Tortillas'] },
+	{ name: '¿Qué película vemos?', values: ['Acción', 'Comedia', 'Terror'] },
+	{ name: '¿Qué cenamos el viernes?', values: ['Tacos', 'Pozole', 'Pizza', 'Tostadas'] },
+	{ name: '¿Qué botana compramos para el partido?', values: ['Alitas', 'Papas', 'Nachos'] }
 ]
+const lo = s => (/^\d/.test(s) ? s : s[0].toLowerCase() + s.slice(1))
+/** Encuesta en el grupo: uno vota, otro le sigue (o propone otra cosa) y quien la hizo decide */
 export function pollConvo(poll) {
-	const opt = poll.values[Math.floor(Math.random() * poll.values.length)]
-	return [{ media: 'poll', poll, fallback: poll.name }, `{Yo|Voto por|Yo digo} ${opt}`, '{Yo también|Igual|Va}', `{Va, entonces|Quedamos en} ${opt} {👍|🙌|}`]
+	const i = Math.floor(Math.random() * poll.values.length)
+	const opt = poll.values[i], other = poll.values[(i + 1 + Math.floor(Math.random() * (poll.values.length - 1))) % poll.values.length]
+	const vote = pk([`Voto por ${lo(opt)}`, `Yo digo ${lo(opt)}`, `${opt} {🙋|👍|}`])
+	const second = Math.random() < 0.7 ? '{Yo también|Igual|Va|Yo igual}' : `{Yo mejor|Mejor} ${lo(other)} {🤔|}`
+	return [{ media: 'poll', poll, fallback: poll.name }, vote, second, `{Va, entonces|Sale, entonces|Entonces} ${lo(opt)} {👍|🙌|}`]
 }
 
 // Respuestas a estados de tus otros números
-export const STATUS_REPLIES = ['{Qué bonito|Qué padre} {😍|}', '{Jajaja|Jaja} {😂|}', '¿Dónde es eso?', '{Qué rico|Se ve bien} {😋|}', '{Uff|Wow} {🔥|}', '{Me encanta|Qué bien} {❤️|}']
-export const STATUS_ANSWERS = ['{Jaja sí|Gracias} {😊|}', '¿{Verdad|Verdad que sí}? {jaja|}', '{En {Puebla|el centro|casa de mi tía}|Cerca de mi casa}', '{Gracias|Jaja} {🙌|}']
+// (cada respuesta va con su contestación, para que no quede «Qué bien» → «Jaja»)
+export const STATUS_PAIRS = [
+	['{Qué bonito|Qué padre} {😍|}', '{Gracias|Verdad que sí} {😊|}'],
+	['{Jajaja|Jaja} {😂|}', '{Jaja sí|Jajaja verdad} {😂|}'],
+	['¿Dónde es eso?', '{En {Puebla|el centro|casa de mi tía}|Cerca de mi casa}'],
+	['{Qué rico|Se ve bien} {😋|}', '{Sí, estaba buenísimo|Gracias, quedó rico} {😋|}'],
+	['{Uff|Wow} {🔥|}', '{Jaja sí|Gracias} {🙌|}'],
+	['{Me encanta|Qué bien} {❤️|}', '{Gracias|Gracias, igual} {❤️|😊|}']
+]
+export const STATUS_REPLIES = STATUS_PAIRS.map(p => p[0])
+export const STATUS_ANSWERS = STATUS_PAIRS.map(p => p[1])
 
 // Felicitaciones de cumpleaños
 export const BIRTHDAY = n => [`¡Feliz cumpleaños${n ? ` ${n}` : ''}! {🎉|🎂|🥳} {Que te la pases increíble|Que cumplas muchos más|Un abrazo enorme}`, '¡Muchas gracias! {🙏|❤️|😊}', '{Disfrútalo|Pásatela bien} {🎉|}']
@@ -277,8 +293,19 @@ export const GROUP_KIND_SCRIPTS = {
 	]
 }
 export const GROUP_KIND_POLLS = {
-	familia: [{ name: '¿Qué hacemos el domingo?', values: ['Comida en casa', 'Salir a comer', 'Ir al parque'] }, { name: '¿Qué llevamos?', values: ['Postre', 'Refrescos', 'Tortillas'] }],
-	trabajo: [{ name: '¿A qué hora la junta?', values: ['10 am', '12 pm', '4 pm'] }, { name: '¿Qué día entregamos?', values: ['Jueves', 'Viernes', 'Lunes'] }]
+	familia: [
+		{ name: '¿Qué hacemos el domingo?', values: ['Comida en casa', 'Salir a comer', 'Ir al parque'] },
+		{ name: '¿Qué llevamos?', values: ['Postre', 'Refrescos', 'Tortillas'] },
+		{ name: '¿Qué hacemos de comer el domingo?', values: ['Mole', 'Pozole', 'Carne asada', 'Enchiladas'] },
+		{ name: '¿A qué hora nos vemos el domingo?', values: ['1 pm', '2 pm', '3 pm'] },
+		{ name: '¿Qué le regalamos a la abuela?', values: ['Ropa', 'Una planta', 'Un pastel'] }
+	],
+	trabajo: [
+		{ name: '¿A qué hora la junta?', values: ['10 am', '12 pm', '4 pm'] },
+		{ name: '¿Qué día entregamos?', values: ['Jueves', 'Viernes', 'Lunes'] },
+		{ name: '¿Qué pedimos de comer?', values: ['Tacos', 'Pizza', 'Comida corrida', 'Sushi'] },
+		{ name: '¿Qué traemos para el convivio?', values: ['Pozole', 'Tamales', 'Tortas'] }
+	]
 }
 /** Qué tanto platica cada tipo de grupo a esta hora */
 export const groupWeight = (kind, hour, wd) => relWeight(GROUP_KINDS[kind]?.rel || 'amigos', hour, wd)

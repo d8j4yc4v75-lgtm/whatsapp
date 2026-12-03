@@ -92,7 +92,7 @@ export const LATE_SORRY = '{Perdón|Una disculpa|Sorry}, {apenas vi|no había vi
 // Charlas sobre llamadas perdidas (WhatsApp no deja hacer llamadas desde aquí)
 export const CALL_SCRIPTS = [
 	{ lines: ['{Te marqué|Te llamé} hace rato, ¿{todo bien|estás ocupado}?', '{Perdón|Sorry}, {no lo escuché|estaba manejando|traía el cel en silencio} {😅|}. ¿{Qué pasó|Qué ocupabas}?', '{Nada grave|Era para lo de mañana|Ya lo resolví}, {luego te cuento|al rato hablamos}', '{Va|Ok} {👍|}'] },
-	{ lines: ['{Tengo una llamada perdida tuya|Vi que me marcaste}, ¿{qué pasó|todo bien}?', '{Ah sí|Sí}, {era para preguntarte algo|ya no es nada}, {ya quedó|gracias}', '{Ok|Va}, {cualquier cosa me dices|me avisas}'] },
+	{ lines: ['{Tengo una llamada perdida tuya|Vi que me marcaste}, ¿{qué pasó|todo bien}?', '{Sí, ya no es nada, gracias|Ah sí, ya quedó, gracias|Era para preguntarte algo, pero ya lo resolví}', '{Ok|Va|Ah, ok}, {cualquier cosa me dices|aquí ando} {👍|}'] },
 	{ lines: ['¿{Puedo marcarte|Te puedo llamar} {en un rato|al rato|más tarde}?', '{Sí, márcame como en 20|Ahorita no puedo, mejor en la tarde|Claro}', '{Va|Ok}, {te marco|luego te marco} {👍|}'] }
 ]
 export const REACTS = ['👍', '❤️', '😂', '🙌', '👌', '🔥', '😅', '🙏']

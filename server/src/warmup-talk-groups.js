@@ -1,0 +1,200 @@
+// Charlas en grupo (familia, amigos, trabajo), mensajes sueltos para números recién vinculados y el primer mensaje
+// entre dos números que nunca habían hablado («te escribo de mi número nuevo»).
+// En los grupos cada renglón es [quién, texto]: 0 = quien empieza, 1, 2, 3… = los demás (g.P[i] es su vida, g.n cuántos son).
+
+import { teamPl, teamEl, teamDel, teamAl } from './warmup-talk-topics.js'
+
+const more = (g, k, rows) => (g.n > k ? rows : [])
+const T = s => s.replace(/^./, m => m.toUpperCase())
+
+export const GROUP_TALK = [
+	// ---------- Familia ----------
+	{ key: 'fam:buenos-dias', kind: ['familia'], when: ['morning'], w: 1.2, lines: g => [
+		[0, g.chance(0.4) ? { m: 'card', card: 'morning', fb: '{Buenos días familia|Buen día a todos} {☀️|❤️|🙏}' } : '{Buenos días familia|Buen día a todos|Buenos días, bendiciones} {☀️|❤️|🙏}'],
+		[1, '{Buenos días|Buen día} {🙏|❤️|☀️|}'], [2, '{Buen día a todos|Buenos días, bendiciones|Buenos días} {🙏|❤️|}'],
+		...more(g, 3, [[3, '{Buenos días|Buen día} {☀️|🙌|}']])] },
+	{ key: 'fam:buenas-noches', kind: ['familia'], when: ['night'], lines: g => [
+		[0, g.chance(0.35) ? { m: 'card', card: 'night', fb: '{Buenas noches familia|Que descansen} {🌙|🙏|}' } : '{Buenas noches familia|Que descansen todos|Dios los bendiga, buenas noches} {🌙|🙏|❤️}'],
+		[1, '{Buenas noches|Descansen} {🙏|😴|🌙|}'], [2, '{Igualmente|Buenas noches, bendiciones} {❤️|🙏|}']] },
+	{ key: 'fam:domingo', kind: ['familia'], not: ['night'], w: 1.2, lines: g => { const comida = g.pick(['mole', 'pozole', 'carne asada', 'enchiladas', 'barbacoa', 'tamales']); return [
+		[0, '{¿Quién viene el domingo a comer?|¿Comemos todos juntos el domingo?|El domingo hay comida en la casa, ¿quién viene?}'],
+		[1, '{Nosotros sí|Yo voy|Ahí estaremos} {🙋|🙌|}'], [2, '{Yo llego tarde, pero llego|Nosotros también|Yo no puedo, tengo trabajo} {😅|🙌|😕}'],
+		[0, `{Va, voy a hacer ${comida}|Perfecto, hay ${comida}} {😋|}`], [1, '{Yo llevo las tortillas|Yo llevo refrescos|Yo llevo el postre} {🙌|🍰|}'],
+		...more(g, 3, [[3, '{Yo llevo el pan|Yo llevo las tostadas|Nosotros llevamos el agua} {👍|}']])] } },
+	{ key: 'fam:abuela', kind: ['familia'], not: ['night'], lines: g => g.pick([
+		[[0, '{¿Alguien ha hablado con la abuela?|¿Cómo sigue la abuela?}'], [1, '{Yo hablé con ella ayer, está bien|Yo fui el domingo, anda contenta} {🙏|❤️|}'],
+			[2, '{Qué bueno|Qué bueno, al rato le marco} {❤️|🙏|}'], [0, '{Hay que ir a verla el domingo|Va, el fin le llevo pan} {❤️|}']],
+		[[0, '{¿Alguien ha hablado con la abuela?|¿Cómo sigue la abuela?|¿Quién fue a ver a la abuela?}'], [1, '{Ayer le marqué, le dolía la rodilla|Yo fui ayer, anda con gripa} {😕|🙏|}'],
+			[2, '{Hay que llevarla al doctor|Pobre, hay que ir a verla|Le voy a marcar al rato} {🙏|❤️|}'], [0, '{Sí, yo la llevo el lunes|Hay que turnarnos para ir|Va, yo le llevo un caldito} {❤️|🙏|}']]
+	]) },
+	{ key: 'fam:fotos-viejas', kind: ['familia'], lines: g => [
+		[0, '{Encontré fotos de cuando éramos niños|Mi mamá sacó el álbum de fotos viejas} {😂|🥹|}'],
+		[1, '{Jajaja mándalas|No, qué vergüenza|Ay, qué recuerdos} {😂|🙈|🥹}'],
+		...g.pick([[[2, `Seguro sale ${g.P[1].first} con su corte de hongo {😂|}`], [1, '{Jaja cállate|No es cierto} {😂|🤣|}']],
+			[[2, 'Yo salgo chimuel@ en todas {😂|}'], [1, '{Jajaja sí, me acuerdo|Jaja todos salimos igual} {😂|🤣|}']]]),
+		[0, '{Jaja ahorita las escaneo|Al rato las mando} {😂|}']] },
+	{ key: 'fam:navidad-donde', kind: ['familia'], season: ['navidad'], w: 1.4, lines: g => { const k = g.int(0, 2); return [
+		[0, '{¿Dónde va a ser la cena de Navidad este año?|¿Ya decidimos dónde hacemos Navidad?|¿Con quién nos toca Navidad este año?} {🎄|}'],
+		[1, [`En casa de mi mamá, ¿no? {🎄|}`, `Puede ser en mi casa {🎄|}`, `Yo digo que en casa de ${g.P[2].first} {🎄|}`][k]], [2, ['{Va, yo llevo el bacalao|Por mí está bien} {🙌|🎄|}', '{Va, yo llevo el bacalao|Perfecto, ¿qué llevamos?} {🙌|🎄|}', '{Va, yo pongo la casa|Sale, en mi casa entonces} {🙌|🎄|}'][k]],
+		...more(g, 3, [[3, '{Yo hago la ensalada de manzana|Yo llevo los romeritos|Nosotros llevamos el pavo} {😋|}']]),
+		[0, '{Perfecto, yo llevo el ponche|Va, yo llevo el refresco y los vasos} {☕|🎄|}']] } },
+	{ key: 'fam:intercambio', kind: ['familia', 'amigos'], season: ['navidad'], w: 1.3, lines: g => { const m = g.price(200, 500, 50); return [
+		[0, '{¿Hacemos intercambio este año?|¿Va a haber intercambio de regalos?|¿Quién entra al intercambio?} {🎁|}'],
+		[1, '{¡Sí! ¿De cuánto?|Yo sí entro|Va, pero que no sea muy caro} {🎁|🙋|😅}'], [0, `{Como de ${m}, ¿les parece?|Yo digo que de ${m}}`],
+		[2, '{Va, yo hago el sorteo|Me parece bien|Yo entro} {👍|🎁|}'], ...more(g, 3, [[3, '{Yo también|Apúntenme} {🙋|}']]), [1, '{Sale|Va, ya quiero saber quién me toca} {🎁|😂|}']] } },
+	{ key: 'fam:posada', kind: ['familia', 'amigos'], season: ['navidad'], lines: g => [
+		[0, '{¿Hacemos posada este año?|¿Quién organiza la posada?|¿Cuándo hacemos la posada?} {🪅|🎉|}'],
+		[1, '{Yo pongo la casa|El 21 está bien|Va, yo llevo la piñata} {🙌|🪅|}'], [2, '{Yo llevo los tamales|Yo el ponche|Yo los aguinaldos para los niños} {🫔|☕|🍬}'],
+		...more(g, 3, [[3, '{Yo llevo música|Yo llevo refrescos} {🎶|🥤|}']]), [0, '{Va, quedamos así|Perfecto, luego confirmamos la fecha} {🎉|}']] },
+	{ key: 'fam:frio', kind: ['familia'], season: ['frio'], lines: g => [
+		[0, '{Abríguense que va a hacer mucho frío|Dicen que esta semana va a helar} {🥶|🧣|}'],
+		[1, '{Sí, ya vi en las noticias|Gracias, igual ustedes|Ya saqué las cobijas} {🥶|🙏|}'], [2, '{Cuidado con los niños|Igualmente, abríguense} {🙏|❤️|}']] },
+	{ key: 'fam:cumple-mama', kind: ['familia'], lines: g => [
+		[0, '{¿Qué le vamos a regalar a mi tía en su cumple?|Ya viene el cumple de la abuela, ¿qué hacemos?} {🎂|}'],
+		[1, '{Una comida en la casa|Un pastel y mariachis|Cooperamos para algo bonito} {🎂|🎺|}'], [2, '{Yo coopero|Va, yo llevo el pastel|Me parece bien} {🙌|🎂|}'],
+		[0, '{Va, luego nos ponemos de acuerdo|Perfecto, yo me encargo} {👍|}']] },
+	{ key: 'fam:futbol', kind: ['familia', 'amigos'], lines: g => { const t = g.P.find(p => p.team)?.team || 'América'; return [
+		[0, `{¿Vieron el partido ${teamDel(t)}?|¿Quién vio ${teamAl(t)}?} {⚽|}`], ...g.pick([
+			[[1, '{Sí, qué partidazo|Sí, ¡qué golazo!} {🔥|⚽|}'], [2, `{Puro ${t}|Ahora sí se pusieron las pilas} {🔥|💪|}`], [0, '{Así se juega|Ahora sí vamos por todo} {🙌|⚽|}']],
+			[[1, '{Ni me digas|No me lo recuerdes} {😩|🤦|}'], [2, '{Jaja otra vez|El árbitro estaba comprado} {😂|😡|}'], [0, '{Jaja siempre lo mismo|Ya veremos la próxima} {😂|⚽|}']]])] } },
+
+	// ---------- Amigos ----------
+	{ key: 'ami:carne-asada', kind: ['amigos'], w: 1.3, lines: g => [
+		[0, '{¿Y si hacemos carnita asada el sábado?|¿Carne asada este fin?|Ya hace falta una carnita asada} {🔥|🥩|}'],
+		[1, '{¡Va!|Obvio|Yo me apunto} {🙌|🔥|}'], [2, '{Yo llevo las chelas|Yo llevo el carbón|Yo la salsa} {🍻|🔥|🌶️}'],
+		...more(g, 3, [[3, '{Yo llevo las tortillas|Yo pongo la música|Yo el guacamole} {🙌|🎶|🥑}']]),
+		[0, '{En mi casa a las 3|Va, en la casa de siempre, a las 2} {👍|}'], [1, '{Sale|Ahí nos vemos} {🔥|🍻|}']] },
+	{ key: 'ami:futbol', kind: ['amigos', 'trabajo'], not: ['night'], lines: g => [
+		[0, '{¿Quién juega el domingo?|¿Hay fut el domingo?|Faltan jugadores para el domingo} {⚽|}'],
+		[1, '{Yo|Yo voy|Cuenten conmigo} {🙋|⚽|}'], [2, '{Yo no puedo, tengo compromiso|Yo sí, pero llego tarde|Yo voy} {😕|⚽|}'],
+		[0, '{Faltan dos|Ya casi completamos|Va, a las 10 en la cancha} {⚽|}'], ...more(g, 3, [[3, '{Yo le digo a mi primo|Yo llevo el balón} {👍|}']])] },
+	{ key: 'ami:meme', kind: ['amigos'], lines: g => [
+		[0, { m: 'image', cap: '{Jajaja|😂😂|Jajaja somos nosotros}', fb: '{Jajaja vi un meme que es igualito a nosotros|Vi un meme y me acordé de ustedes} {😂|}' }],
+		[1, '{Jajaja|No manches|Jajaja tal cual} {😂|🤣|}'], [2, `{Es ${g.P[1].first}|Jajaja ${g.P[1].first} tal cual} {😂|}`], [1, '{Jaja cállate|No es cierto} {😂|🤣|}']] },
+	{ key: 'ami:salida', kind: ['amigos'], not: ['morning'], lines: g => [
+		[0, '{¿Salimos el viernes?|¿Unas chelas el viernes?|¿Qué hacemos el fin?} {🍻|🙌|}'],
+		[1, '{¿A dónde?|Va, ¿qué hacemos?|Yo sí}'], [0, '{A unos tacos y luego unas chelas|Al bar de siempre|A cenar algo} {🌮|🍻|}'],
+		[2, '{Va, yo sí|Yo llego tarde|Yo no puedo, ando sin dinero} {🙌|😅|😩}'], [1, '{Sale, ¿a qué hora?|Va} {👍|}'], [0, '{A las 8|Como a las 9} {👍|}']] },
+	{ key: 'ami:recuerdo', kind: ['amigos'], lines: g => { const p = g.pick(['Acapulco', 'Veracruz', 'la playa', 'Cuernavaca']); return [
+		[0, `{¿Se acuerdan del viaje a ${p}?|Me acordé del viaje a ${p}} {😂|}`],
+		[1, '{Jajaja cómo olvidarlo|No manches, qué tiempos} {😂|🥹|}'], [2, '{Cuando se nos ponchó la llanta|Cuando nos perdimos en la carretera|Cuando nos quedamos sin dinero} {😂|🤣|}'],
+		[0, '{Hay que repetirlo|Este año hay que ir otra vez} {🙌|}'], [1, '{Sí, este año sí|Va, a ahorrar} {😂|💸|}']] } },
+	{ key: 'ami:liguilla', kind: ['amigos', 'trabajo'], season: ['liguilla'], lines: g => { const ts = g.P.map(p => p.team).filter(Boolean); const a = ts[0] || 'América', b = ts.find(t => t !== a) || 'Chivas'; return [
+		[0, '{¿Quién va a ser campeón?|¿Cómo ven la liguilla?|¿Apuestas para la liguilla?} {🏆|⚽|}'],
+		[1, `{${T(teamEl(a))}, obvio|Este año es ${teamDel(a)}} {😎|}`], [2, `{Ni lo sueñes, ${teamEl(b)}|Jaja ${teamEl(a)} no ${teamPl(a) ? 'pasan' : 'pasa'} de cuartos} {😂|}`],
+		...more(g, 3, [[3, '{Yo nomás veo los partidos por las alitas|A mí me da igual mientras haya botana} {😂|🍗|}']]), [0, '{Jaja ya veremos|Apuesten unos tacos} {😂|🌮|}']] } },
+	{ key: 'ami:serie', kind: ['amigos'], lines: g => g.pick([
+		[[0, '¿Ya vieron la serie nueva que todos comentan?'], [1, '{Yo ya la vi, está buenísima|Ya la terminé, está muy buena} {🔥|😍|}'],
+			[2, '{No me cuenten nada|Yo apenas voy en el capítulo 3} {🙈|😅|}'], [1, '{Jaja no digo nada|Ok, sin spoilers} {🤐|😂|}']],
+		[[0, '{¿Qué serie me recomiendan?|Ya me acabé la serie, ¿qué veo ahora?}'], [1, '{Ve la de narcos|Ve una coreana, te va a gustar|Ve una de misterio, está buenísima} {🔥|😍|}'],
+			[2, '{Esa está muy buena|Yo la vi en una semana} {👌|😂|}'], [0, '{Va, hoy la empiezo|Sale, la voy a buscar} {🙌|}']]
+	]) },
+	{ key: 'ami:quincena', kind: ['amigos', 'trabajo'], season: ['quincena'], lines: g => [
+		[0, '{Ya es quincena|Ya cayó la quincena} {🤑|💸|}'], [1, '{Para pagar deudas|Y ya se fue|A mí todavía no} {😂|😩|}'],
+		[2, '{Jaja igual|Bienvenidos al club} {😂|🤝|}']] },
+	{ key: 'ami:tacos', kind: ['amigos'], when: ['afternoon', 'night'], lines: g => [
+		[0, '{Tengo antojo de unos tacos|¿Quién se avienta unos tacos?} {🌮|🤤|}'], [1, '{Yo|Va|Ya mero salgo} {🙋|🌮|}'],
+		[2, '{Yo ya cené|Yo voy|Pásenme la ubicación} {😩|🌮|📍}'], [0, '{En los de siempre en 20 minutos|Va, en la esquina de siempre} {🌮|}']] },
+
+	// ---------- Trabajo ----------
+	{ key: 'tra:junta', kind: ['trabajo'], when: ['work'], w: 1.2, lines: g => { const [q, a] = g.pick([['¿Es en la sala de juntas?', '{Sí, en la de siempre|Sí, en la sala grande}'],
+		['¿Es en línea?', '{Sí, ahorita mando el link|No, es presencial}'], ['¿Hay que llevar algo?', '{Nada más el reporte del mes|Nomás los pendientes de la semana}']]); return [
+		[0, `{Recuerden que hoy hay junta a las ${g.pick(['10', '11', '12', '4', '5'])}|La junta se movió para mañana|Junta en 10 minutos}`],
+		[1, '{Enterado|Gracias|Va} {👍|}'], [2, q], [0, a], ...more(g, 3, [[3, '{👍|Enterado}']])] } },
+	{ key: 'tra:comida', kind: ['trabajo'], when: ['work', 'lunch'], w: 1.1, lines: g => [
+		[0, '{¿Qué pedimos de comer?|¿Pedimos comida?|¿Quién quiere comida?}'],
+		[1, '{¿Tacos?|¿Pizza?|¿Pollo?}'], [2, '{Ayer comimos eso, mejor sushi|Va|Yo traje comida}'], [0, '{Va, ¿cuántos?|Sale, ¿quién se apunta?}'],
+		[1, '{Yo|Yo también} {🙋|}'], ...more(g, 3, [[3, '{Yo también|Apúntenme} {🙋|}']])] },
+	{ key: 'tra:viernes', kind: ['trabajo'], when: ['weekend'], lines: g => [
+		[0, g.wd === 5 ? '{Ya es viernes|Por fin viernes} {🙌|🎉|}' : '{Por fin fin de semana|Qué bueno que ya es fin de semana} {🙌|😴|}'], [1, '{Por fin|Ya era hora} {😩|🙌|}'],
+		[2, g.wd === 5 ? '{¿Unas chelas saliendo?|¿Vamos por algo saliendo?} {🍻|}' : '{¿Unas chelas al rato?|¿Nos vemos para unas chelas?} {🍻|}'],
+		[0, '{Va|Yo sí|Hoy no puedo} {🙌|😕|}']] },
+	{ key: 'tra:lunes', kind: ['trabajo'], when: ['monday'], lines: g => [
+		[0, '{Buenos días, ánimo que es lunes|Feliz lunes, equipo|Buenos días a todos} {😩|☕|💪}'],
+		[1, '{Buenos días|Buen día} {😴|☕|}'], [2, '{Ya quiero que sea viernes|Buenos días, ánimo} {😩|💪|}']] },
+	{ key: 'tra:posada', kind: ['trabajo'], season: ['navidad'], w: 1.4, lines: g => { const m = g.price(200, 400, 50); return [
+		[0, '{¿Ya saben cuándo es la posada?|¿Siempre sí hay posada este año?|Ya pusieron la fecha de la posada} {🎉|🎄|}'],
+		[1, `{Dicen que el ${g.int(15, 20)}|Creo que el viernes ${g.int(15, 20)}} {🎉|}`], ...g.pick([[[2, '¿Va a haber intercambio?'], [0, `{Sí, de ${m}|Creo que sí, de ${m}}`]],
+			[[2, '¿Dónde va a ser?'], [0, '{En el salón de siempre|Dicen que en un restaurante}']]]), ...more(g, 3, [[3, '{Ya quiero saber quién me toca|Va} {🎁|😂|}']])] } },
+	{ key: 'tra:cumple', kind: ['trabajo'], when: ['work'], lines: g => { const n = g.pick(['Lupita', 'Toño', 'la de recepción', 'el de sistemas', 'Rosy', 'Memo']); return [
+		[0, `{Hoy cumple ${n}, ¿cooperamos para el pastel?|Mañana es el cumple de ${n}, ¿hacemos algo?} {🎂|}`],
+		[1, '{Va, ¿cuánto?|Claro|Yo coopero} {🎂|}'], [0, `{${g.pick(['50', '80', '100'])} cada quien|Lo que puedan}`],
+		[2, '{Ya te di|Ahorita te paso|Yo llevo las velas} {👍|🎂|}']] } },
+	{ key: 'tra:sistema', kind: ['trabajo'], when: ['work'], lines: g => [
+		...g.pick([[[0, '{¿A alguien más se le cayó el sistema?|¿A alguien más se le fue el internet?}'], [1, '{Sí, a mí también|A mí sí me funciona|Igual, no sirve nada} {😩|🤔|}']],
+			[[0, 'No me abre el correo, ¿a ustedes sí?'], [1, '{A mí tampoco|A mí sí me abre|Tampoco, no sirve nada} {😩|🤔|}']]]), [2, '{Ya le reporté a sistemas|Dicen que ya lo están arreglando} {👍|}'],
+		[0, '{Gracias|Va, a esperar} {🙏|😅|}']] },
+	{ key: 'tra:aguinaldo', kind: ['trabajo'], season: ['aguinaldo'], lines: g => [
+		[0, '{¿Ya saben cuándo cae el aguinaldo?|¿Alguien sabe del aguinaldo?} {🤑|}'], [1, `{Dicen que el ${g.int(12, 20)}|Antes del 20 por ley} {🤑|}`],
+		[2, '{Ojalá sea antes|Ya lo tengo gastado} {🙏|😂|}'], ...more(g, 3, [[3, '{Jaja igual|Ya merito} {😂|}']])] },
+	{ key: 'tra:guardia', kind: ['trabajo'], season: ['navidad'], lines: g => [
+		[0, '{¿Quién se queda de guardia el 24?|¿Ya está el rol de vacaciones?|¿Quién trabaja el 24 y el 31?}'],
+		[1, '{Yo el 24 no puedo|Yo me quedo el 31|Ya lo mandó la jefa} {😕|👍|}'], [2, '{Yo me quedo el 24, no hay problema|Sorteémoslo} {👍|😂|}'],
+		[0, '{Va, gracias|Perfecto, así quedamos} {🙏|}']] },
+	{ key: 'tra:cafe', kind: ['trabajo'], when: ['morning', 'work'], lines: g => [
+		[0, '{¿Alguien quiere café? Voy a la tienda|Voy por café, ¿les traigo?} {☕|}'], [1, '{Yo, uno americano|Yo un capuchino|Yo un té} {🙏|☕|}'],
+		[2, '{Yo no, gracias|Yo uno igual} {🙏|}'], [0, '{Va|Sale, ahorita regreso} {👍|}']] },
+	{ key: 'tra:tarde', kind: ['trabajo'], when: ['morning'], lines: g => [
+		[0, '{Voy tarde, hay mucho tráfico|Llego en 15, se me hizo tarde} {😩|🚗|}'], [1, '{Aquí te cubro|No ha llegado la jefa, apúrate} {👍|😬|}'],
+		[0, '{Gracias|Te debo una} {🙏|}']] },
+
+	{ key: 'tra:chisme', kind: ['trabajo'], lines: g => { const n = g.pick(['el de compras', 'la de contabilidad', 'Memo', 'Rosy', 'el nuevo', 'la licenciada']); return [
+		[0, `{¿Ya supieron que ${n} renunció?|¿Supieron que ${n} se va?|Dicen que ${n} se cambia de área}`], [1, '{¡¿Neta?!|No sabía|¿Y eso?} {😳|👀|}'],
+		[2, '{Sí, desde la semana pasada|Le ofrecieron algo mejor|Yo ya sabía} {👀|😅|}'], [0, '{Lo vamos a extrañar|Pues que le vaya bien|A ver a quién ponen} {😕|🙌|}']] } },
+	{ key: 'tra:manana', kind: ['trabajo'], not: ['work'], lines: g => [
+		[0, '{¿Mañana entramos a la hora de siempre?|¿Alguien sabe si mañana hay junta temprano?|¿Mañana se trabaja normal?}'],
+		[1, '{Sí, normal|Creo que sí|A las 9, como siempre} {👍|}'], [2, '{Yo entendí lo mismo|Sí, normal} {👍|}'], [0, '{Va, gracias|Ok, buenas noches} {🙏|🌙|}']] },
+
+	// ---------- Cualquiera ----------
+	{ key: 'gen:frio', season: ['frio'], lines: g => [
+		[0, g.h < 12 ? '{Qué frío está haciendo|Hoy amaneció helado} {🥶|}' : '{Qué frío está haciendo|Está helando} {🥶|}'], [1, '{Ni me digas|Horrible} {🥶|}'], [2, '{Día de pozole|Día de quedarse en la cama} {😂|🍲|😴}']] },
+	{ key: 'gen:diciembre', season: ['navidad'], lines: g => [
+		[0, '{Ya llegó diciembre|Ya es diciembre y no siento que haya pasado el año} {🎄|😩|}'], [1, '{Se pasó volando|Ya mero se acaba el año} {😩|🎄|}'],
+		...g.pick([[[2, '¿Ya pusieron el árbol? {🎄|}'], [0, '{Yo sí, desde el puente|Yo todavía no|Ya merito} {🎄|😂|}']],
+			[[2, 'Ya quiero vacaciones {😴|😩|}'], [0, '{Igual, ya me urgen|Ya merito} {😩|🙌|}']]])] }
+]
+
+// Un solo mensaje para quien todavía no contesta (recién vinculado)
+export const ONE_SHOT = [
+	{ key: 'one:buenos-dias', when: ['morning'], tree: c => [`{Buenos días|Buen día} ${c.addrB || ''} {☀️|🙏|😊}, {que tengas bonito día|que te vaya bien hoy|bendiciones}`] },
+	{ key: 'one:card-dia', when: ['morning'], tree: c => [{ m: 'card', card: 'morning', fb: '{Buenos días|Buen día} {☀️|🙏}' }] },
+	{ key: 'one:buenas-noches', when: ['night'], tree: c => ['{Buenas noches|Que descanses} {🌙|😴|🙏}'] },
+	{ key: 'one:card-noche', when: ['night'], tree: c => [{ m: 'card', card: 'night', fb: 'Buenas noches {🌙|}' }] },
+	{ key: 'one:guardado', fresh: true, tree: c => ['{Ya guardé tu número nuevo|Ya te agregué a mis contactos|Ya te guardé, gracias por pasarme tu número} {👍|😊|🙌}'] },
+	{ key: 'one:bienvenido', fresh: true, rel: ['familia', 'amigos'], tree: c => [`{Qué bueno que ya tienes WhatsApp de nuevo|Ya te tengo en mis contactos} ${c.addrB || ''} {😊|🙌|}`] },
+	{ key: 'one:dia', when: ['morning', 'lunch'], tree: c => ['{Que tengas bonito día|Que te vaya súper bien hoy|Échale ganas hoy} {🙌|😊|💪}'] },
+	{ key: 'one:domingo', rel: ['familia'], tree: c => ['{No se te olvide lo del domingo|Te esperamos el domingo} {😉|❤️|}'] },
+	{ key: 'one:receta', rel: ['familia', 'amigos'], tree: c => ['{Luego te paso la receta que te dije|Luego te cuento lo que te dije} {😉|}'] },
+	{ key: 'one:frio', season: ['frio'], tree: c => ['{Abrígate que está haciendo mucho frío|Cuídate del frío} {🥶|🧣|}'] },
+	{ key: 'one:fin', when: ['weekend'], tree: c => [{ m: 'card', card: 'weekend', fb: '{Feliz fin de semana|Disfruta el fin} {🙌|😎}' }] },
+	{ key: 'one:navidad', season: ['navidad'], tree: c => ['{Ya se siente la Navidad|Ya huele a diciembre} {🎄|✨|}'] }
+]
+
+// Primer mensaje entre dos números que nunca habían hablado
+export const FIRST_CONTACT = {
+	familia: [
+		c => [`{Hola|Holaa} ${c.addrB}, {este es mi número nuevo|cambié de número, este es el nuevo|te escribo de mi número nuevo} {🙌|😊|}, {guárdalo|agrégalo}`,
+			['{Va, ya lo guardé|Ok, ya te agregué|Sale} {👍|🙌|}', ['{Gracias|Va} {😊|❤️|}', null], ['¿Y el otro?', ['{Lo perdí|Se me descompuso el celular|Ya no lo voy a usar}', ['{Ah, ok|Va, ya te guardé} {👍|}']]]],
+			[`{¡Hola ${c.addrA}!|Hola} {¿Cómo estás?|¿Qué pasó con el otro?}`, ['{Bien, gracias, nada más cambié de número|Se me descompuso el otro cel} {😅|}', ['{Va, ya te guardé|Ok, ya lo agregué} {👍|}']]]],
+		c => [`${c.addrB ? `${c.addrB.replace(/^./, m => m.toUpperCase())}, ` : ''}{soy ${c.A.first}|habla ${c.A.first}}, {me pasó tu número mi mamá|me dio tu número mi tía}, {para tenerte en el WhatsApp|para que me tengas}`,
+			[`{¡Hola ${c.A.first}!|¡Qué gusto!} {Ya te guardé|Ahorita te agrego} {😊|❤️|}`, ['{Saludos a todos por allá|Un abrazo} {❤️|🙏|}', ['{Igualmente|Igual, salúdame a los tuyos} {❤️|}', null]]]]
+	],
+	amigos: [
+		c => [`{Qué onda|Hola|Qué tal}, soy ${c.A.first}, {este es mi número nuevo|cambié de número}`,
+			[`{¡Qué onda ${c.A.first}!|¡Hola ${c.A.first}!} {Ya te guardé|Va, ya lo agregué} {👍|🙌|}`, ['{Va|Sale} {👍|}, {¿cómo has estado?|¿qué cuentas?}', ['{Bien, aquí trabajando|Todo bien, con mucho trabajo} {😊|}', ['{Qué bueno|Igual, aquí andamos} {🙌|}', null]]], null]],
+		c => { const via = c.pick(['Toño', 'Memo', 'mi prima', 'Lupita', 'tu primo']); return [`{Hola, ¿eres ${c.B.first}?|Hola, ¿${c.B.first}?} {Me pasó tu número ${via}|${T(via)} me pasó tu número}`,
+			['{Sí, ¿quién habla?|Sí, soy yo, ¿quién es?|Hola, sí, ¿quién eres?}', [`{Soy ${c.A.first}, nos conocimos en la fiesta de ${via}|Soy ${c.A.first}, ${c.A.g === 'a' ? 'la amiga' : 'el amigo'} de ${via}} {😅|👋|}`, ['{¡Ah, claro! Ya te guardé|Ahh, ya, ya me acordé|Ya me acordé, qué onda} {😂|🙌|}', ['{Jaja va|Va, ya quedamos agregados} {😊|👍|}', null]]]]] }
+	],
+	trabajo: [
+		c => [`${c.h >= 5 && c.h < 12 ? '{Buen día|Hola, buen día}' : c.h >= 12 && c.h < 19 ? '{Buenas tardes|Hola, buenas tardes}' : '{Buenas noches|Hola, buenas noches}'}, soy ${c.A.first} {de la oficina|del trabajo}, {me pasaron tu número|me dieron tu número en recursos humanos} {👋|}`,
+			[`{Hola ${c.A.first}|Mucho gusto}, {ya te guardé|aquí estoy para lo que se ofrezca} {👍|🙌|}`, ['{Gracias|Igualmente} {🙏|👍|}', null]]],
+		c => [`{Hola ${c.B.first}|Buenas, ${c.B.first}}, soy ${c.A.first}, {me agregaron al grupo del trabajo y vi tu número|te escribo para tenerte agregad#}`,
+			['{¡Hola! Ya te guardé|Hola, mucho gusto} {👍|😊|}', ['{Igualmente|Gracias} {🙌|}', null]]]
+	],
+	conocidos: [
+		c => [`${c.h >= 5 && c.h < 12 ? 'Hola, buen día' : c.h >= 12 && c.h < 19 ? 'Hola, buenas tardes' : 'Hola, buenas noches'}, soy ${c.A.first}, ${c.A.g === 'a' ? '{la vecina de enfrente|la vecina del 4|la de la tienda}' : '{el vecino de enfrente|el vecino del 4|el de la tienda}'} {👋|}`,
+			[`{Hola ${c.A.first}, mucho gusto|Ah, hola, ya te guardé|Hola, qué tal} {😊|👍|}`, ['{Igualmente|Gracias, para lo que se ofrezca} {🙌|😊|}', null]]],
+		c => [`${c.h >= 5 && c.h < 12 ? '{Hola, buen día|Buen día}' : c.h >= 12 && c.h < 19 ? '{Hola, buenas|Buenas tardes}' : '{Hola, buenas|Buenas noches}'}, ¿${c.B.first}? Me pasaron su número {en el grupo de la colonia|en la junta de vecinos}`,
+			['{Sí, soy yo|Sí, dígame} {😊|}', [`{Soy ${c.A.first}, para tenerl# agregad#|Mucho gusto, soy ${c.A.first}}`, ['{Mucho gusto|Igualmente} {🙌|}', null]]]]
+	]
+}
