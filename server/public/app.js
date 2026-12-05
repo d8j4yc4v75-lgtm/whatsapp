@@ -74,7 +74,7 @@ function fmtPhone(p) {
 }
 // Mostrar el número en lugar del nombre (los grupos sí conservan su nombre)
 // WhatsApp a veces oculta el número (LID): se muestra el nombre o «Número oculto»
-const convName = c => c?.isGroup ? (c?.name || 'Grupo') : c?.lid ? (c?.name || 'Número oculto por WhatsApp') : (c?.phone ? fmtPhone(c.phone) : (c?.name || c?.jid || ''))
+const convName = c => c?.isGroup ? (c?.name || 'Grupo') : c?.savedName ? c.savedName : c?.lid ? (c?.name || 'Número oculto por WhatsApp') : (c?.phone ? fmtPhone(c.phone) : (c?.name || c?.jid || ''))
 // Spintax: {a|b|c} → una opción al azar (para la vista previa; el servidor hace lo mismo al enviar)
 const spin = text => {
 	let s = String(text || '')
@@ -670,7 +670,7 @@ function convRowHtml(c, d) {
 			${S.sel ? `<span class="pick ${S.sel.has(c.key) ? 'on' : ''}"></span>` : ''}
 			${avatarHtml(c)}
 			<div class="body">
-				<div class="top"><span class="name">${esc(convName(c))}${c.name && !c.isGroup ? ` <span class="cname">${esc(c.name)}</span>` : ''}</span><span class="time ${c.unread ? 'unread' : ''}">${c.lastTs ? timeLabel(c.lastTs) : ''}</span></div>
+				<div class="top"><span class="name">${esc(convName(c))}${c.name && !c.isGroup && !c.savedName ? ` <span class="cname">${esc(c.name)}</span>` : ''}</span><span class="time ${c.unread ? 'unread' : ''}">${c.lastTs ? timeLabel(c.lastTs) : ''}</span></div>
 				<div class="bottom"><span class="preview">${d[c.key] && c.key !== S.active ? `<b class="draft">Borrador:</b> ${esc(d[c.key])}</span><span hidden>` : ''}${c.lastFromMe ? (c.lastStatus != null ? `<span class="ptick">${ticks(c.lastStatus)}</span>` : 'Tú: ') : ''}${esc(c.lastText)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
 				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:#7C5CFF">${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>
 			</div>
@@ -726,7 +726,8 @@ function renderChatHeader() {
 	const av = $('#c-avatar'); if (av && c && av.dataset.key !== c.key) { av.dataset.key = c.key; av.innerHTML = avatarHtml(c, true) }
 	updateBadge()
 	const parts = []
-	if (c?.name) parts.push(c.name) // si WhatsApp tiene un nombre guardado, va de subtítulo
+	// Guardado en tu teléfono: arriba va su nombre (como en WhatsApp). Si no, el número y su nombre de WhatsApp abajo
+	if (c?.name && !c.savedName) parts.push(c.name)
 	// De qué cuenta es el chat ya no va aquí: se ve abajo, en «Enviando desde», con su color
 	// Las etiquetas (Quiere negociar, Queja…) van abajo, junto a «Enviando desde»
 	renderFrom()

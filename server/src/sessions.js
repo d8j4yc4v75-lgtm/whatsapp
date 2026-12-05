@@ -1418,7 +1418,7 @@ export class SessionManager extends EventEmitter {
 			params.q = `%${q}%`
 		}
 		const rows = db.prepare(`
-			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name
+			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
 			FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 			WHERE ${where.join(' AND ')}
 			ORDER BY c.last_ts DESC
@@ -1433,7 +1433,7 @@ export class SessionManager extends EventEmitter {
 
 	conversation(accountId, jid) {
 		const r = db.prepare(`
-			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name
+			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
 			FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 			WHERE c.account_id = ? AND c.jid = ?`).get(accountId, jid)
 		return r ? this.formatConversation(r) : null
@@ -1526,6 +1526,8 @@ export class SessionManager extends EventEmitter {
 			accountId: r.account_id,
 			jid: r.jid,
 			name: r.name || null,
+			// Nombre con el que lo tienes guardado en tu teléfono (si lo tienes)
+			savedName: r.saved_name || null,
 			phone: isJidGroup(r.jid) || isLidUser(r.jid) ? null : r.jid.split('@')[0],
 			lid: Boolean(isLidUser(r.jid)),
 			isGroup: Boolean(isJidGroup(r.jid)),
