@@ -845,6 +845,10 @@ async function openWarmupDetail(id) {
 			${d.zoneShift ? `<div class="item kv"><span class="grow">Horario por su lada</span><span class="muted">${d.zoneShift > 0 ? '+' : ''}${d.zoneShift} h que la Ciudad de México</span></div>` : ''}
 			${d.phaseNext ? `<div class="item kv"><span class="grow">Siguiente fase</span><span class="muted">${esc(d.phaseNext)}</span></div>` : ''}
 		</div>
+		${d.fast ? `<div class="section">Arranque rápido</div><div class="group">
+			<div class="item"><span class="grow" style="font-size:15px">${d.fast.on ? '🚀 Activo: tus números le escriben seguido y él contesta. Adelanta fases (día 2 y día 5) y queda listo para masivos desde el día 10.' : `🐢 Va a ritmo normal: ${esc(d.fast.why || 'aún no cumple')}. Pasa de fase los días 3 y 7, y queda listo el día 14.`}</span></div>
+			${d.fast.checks.map(c => `<div class="item"><span style="width:22px;text-align:center">${c.ok ? '✅' : '⬜️'}</span><span class="grow" style="font-size:15px">${esc(c.text)}</span></div>`).join('')}
+		</div>` : ''}
 		${d.life ? `<div class="section">Su vida (de eso platica)</div><div class="group"><div class="item"><span class="grow" style="font-size:15px">${esc(d.life)}</span></div>${sagas}</div>` : ''}
 		<div class="section">Últimos 14 días</div>
 		<div class="group"><div class="item" style="display:block">${chart}</div></div>
@@ -2849,7 +2853,7 @@ function renderWarmupBox(st) {
 		const m = n.maturity || { score: 0, label: '—', tips: [] }
 		return `<div class="item" style="align-items:flex-start"><span class="grow">${esc(n.name)}${n.persona ? ` <span class="muted" style="font-size:13px">· se presenta como ${esc(n.persona.first)}</span>` : ''}
 			<small>${numState(n)}</small>
-			${n.phaseLabel ? `<small style="margin-top:6px"><span class="wu-ph sm" style="background:${PHASE_COLOR[n.phase] || '#999'}">${n.phase + 1}</span> Fase ${n.phase + 1} de 5 · <b>${esc(n.phaseLabel)}</b>${n.phaseNext ? ` · siguiente: ${esc(n.phaseNext)}` : ''}</small>${n.phase < 4 ? bar(n.phaseProgress || 0, 1, PHASE_COLOR[n.phase]) : ''}` : ''}
+			${n.phaseLabel ? `<small style="margin-top:6px"><span class="wu-ph sm" style="background:${PHASE_COLOR[n.phase] || '#999'}">${n.phase + 1}</span> Fase ${n.phase + 1} de 5 · <b>${esc(n.phaseLabel)}</b>${n.fast && n.phase >= 1 && n.phase <= 3 ? ' · 🚀 arranque rápido' : ''}${n.phaseNext ? ` · siguiente: ${esc(n.phaseNext)}` : ''}</small>${n.phase < 4 ? bar(n.phaseProgress || 0, 1, PHASE_COLOR[n.phase]) : ''}` : ''}
 			${n.streak ? `<small style="margin-top:4px">🔥 Racha sana: ${n.streak} día(s)${n.streakBonus ? ` · habla ${n.streakBonus}% más` : ''}${n.contacts ? ` · 📇 ${n.contacts} contacto(s) guardado(s)` : ''}</small>` : n.contacts ? `<small style="margin-top:4px">📇 ${n.contacts} contacto(s) guardado(s)</small>` : ''}
 			${n.target > 0 ? bar(n.sentToday, n.target) : ''}
 			<small style="margin-top:6px">Madurez <b style="color:${matColor(m.score)}">${m.score}/100 · ${m.label}</b>${n.weekDelta ? ` <b style="color:${n.weekDelta > 0 ? 'var(--accent)' : 'var(--danger)'}">${n.weekDelta > 0 ? '▲ +' : '▼ '}${n.weekDelta} esta semana</b>` : ''}${m.score < 70 && m.readyIn ? ` · lista en ~${m.readyIn} día(s)` : ''}</small>

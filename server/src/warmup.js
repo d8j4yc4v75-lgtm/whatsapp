@@ -21,6 +21,7 @@ import {
 	generateConvo, GROUP_KINDS, GROUP_KIND_SCRIPTS, GROUP_KIND_POLLS, groupWeight, cardSpec, stickerTextFor, holidayOf
 } from './warmup-life.js'
 import { lifeOf, lifeSummary, famRole, seasonOf, TalkMemory, buildConvo, buildOneShot, buildGroup, noteGroup, SAGA_LABEL } from './warmup-talk.js'
+import { graceReply } from './warmup-talk-groups.js'
 
 // Calentamiento: tus propios números conversan entre sí para que las cuentas se vean activas
 // y "maduren" antes de usarlas en envíos. Solo son TUS números hablando entre ellos.
@@ -248,10 +249,16 @@ const AVG_LINES = SCRIPTS.reduce((n, s) => n + s.lines.length, 0) / SCRIPTS.leng
 const DEFAULTS = { enabled: false, auto: true, allDay: true, perDay: 20, minDelay: 25, maxDelay: 150, startHour: 9, endHour: 21, intensity: 'normal', media: true, stories: true, groups: true, profiles: true, contacts: true, campaignLink: true, mentors: {}, prep: {} }
 const INTENSITY = { suave: 0.6, normal: 1, intenso: 1.4, turbo: 2, maximo: 3 }
 const BOOST = 2.5 // «sesión intensiva»: multiplica la actividad por unas horas
-// Tope diario por antigüedad que ninguna intensidad puede pasar (para no quemar números nuevos)
-const capFor = age => (age < 1 ? 10 : age < 3 ? 25 : age < 7 ? 50 : age < 14 ? 80 : 120)
+// Tope diario por antigüedad que ninguna intensidad puede pasar (para no quemar números nuevos).
+// En arranque rápido (número nuevo y sano) el tope es más alto: casi todo son respuestas a tus números que le escriben.
+const capFor = (age, fast) => fast
+	? (age < 1 ? 12 : age < 3 ? 40 : age < 7 ? 70 : age < 14 ? 100 : 120)
+	: (age < 1 ? 10 : age < 3 ? 25 : age < 7 ? 50 : age < 14 ? 80 : 120)
+// Arranque rápido: con cuántos de tus números debe haber platicado para adelantar fase (día 2 y día 5) y en qué día queda listo
+const FAST_PEERS = [6, 10]
+const FAST_READY_DAY = 10
 const GRACE_HOURS = Number(process.env.WARMUP_GRACE_HOURS || 24) // espera tras vincular antes de enviar
-const GRACE_RECEIVE = 12 // mensajes que puede recibir al día un número recién vinculado
+const GRACE_RECEIVE = 18 // mensajes que puede recibir al día un número recién vinculado (de números distintos)
 const SEASONED_DAYS = 14 // un número con historia cuenta como si llevara al menos 14 días
 const SEASONED_GRACE_HOURS = 2 // y solo espera 2 h después de vincularlo
 const MAX_ACTIVE = 12 // charlas a la vez como máximo (en total)
@@ -313,10 +320,10 @@ function moments(h, wd) {
 const MOMENT_BOOST = { morning: 2, lunch: 2, afternoon: 1.5, night: 3, monday: 2, weekend: 1.5, work: 1.5 }
 // Programa por fases de cada número
 const PHASES = [
-	{ label: 'Recién vinculado', desc: 'Recibe mensajes sueltos de varios de tus números y ve sus estados; todavía no escribe', next: 'Al cumplir 24 h' },
-	{ label: 'Primeros pasos', desc: 'Platica con todos tus números (más con los maduros y sus padrinos); solo texto y poco volumen', next: 'Al cumplir 3 días' },
-	{ label: 'Socializando', desc: 'Habla con todos: fotos, audios, stickers, grupo e historias de varios días', next: 'Al cumplir 7 días' },
-	{ label: 'Activo', desc: 'Estados, encuestas, reenvíos y más volumen', next: '14 días, madurez 70 y en verde' },
+	{ label: 'Recién vinculado', desc: 'Le escriben muchos de tus números (cada uno un mensaje) y ve sus estados; todavía no escribe', next: 'Al cumplir 24 h' },
+	{ label: 'Primeros pasos', desc: 'Le escriben muchos de tus números y contesta a todos (casi no inicia charlas); solo texto', next: 'Día 2 si va sano y ya platicó con 6 de tus números (si no, día 3)' },
+	{ label: 'Socializando', desc: 'Habla con todos: fotos, audios, stickers, grupo e historias de varios días', next: 'Día 5 si va sano y ya platicó con 10 de tus números (si no, día 7)' },
+	{ label: 'Activo', desc: 'Estados, encuestas, reenvíos y más volumen', next: 'Día 10 con madurez 70 y en verde (si tuvo problemas, día 14)' },
 	{ label: 'Listo', desc: 'Volumen completo; recomendado para envíos masivos', next: '' }
 ]
 const DOY_FMT = new Intl.DateTimeFormat('en-US', { timeZone: process.env.TZ_CAMPAIGNS || 'America/Mexico_City', month: 'numeric', day: 'numeric' })
@@ -492,7 +499,8 @@ export class WarmupManager {
 		const n = (f, t) => { const c = L.filter(f).length; if (c) out.push(t(c)) }
 		// (el modo precaución tiene su propio aviso arriba)
 		n(a => a.grace, c => `🆕 ${c} número(s) llevan menos de 24 h vinculados: solo reciben mensajes`)
-		n(a => !a.grace && (a.phase ?? 4) <= 1, c => `🐣 ${c} número(s) tienen menos de 3 días: hablan poco (tope ${capFor(0)}–${capFor(2)} al día) para no quemarlos`)
+		n(a => !a.grace && (a.phase ?? 4) <= 1 && a.fast, c => `🚀 ${c} número(s) en arranque: les escriben muchos de tus números y contestan; casi no inician (tope ${capFor(1, true)} al día)`)
+		n(a => !a.grace && (a.phase ?? 4) <= 1 && !a.fast, c => `🐣 ${c} número(s) tienen menos de 3 días y no van del todo sanos: hablan poco (tope ${capFor(0)}–${capFor(2)} al día) para no quemarlos`)
 		n(a => a.resting, c => `😴 ${c} número(s) en descanso de masivos: platican a ritmo bajo`)
 		n(a => a.restricted, c => `⛔ ${c} número(s) restringidos por WhatsApp: solo contestan`)
 		n(a => a.level === 'red' && !a.resting && !a.restricted, c => `🔴 ${c} número(s) en rojo (rechazos o mensajes que no se entregan): casi no envían`)
@@ -621,6 +629,18 @@ export class WarmupManager {
 		}
 	}
 
+	// Con cuántos de tus números ya platicó de ida y vuelta (30 días); se recalcula cada 10 min
+	peersEverMap() {
+		const now = Date.now()
+		if (this.peersEverCache && now - this.peersEverAt < 10 * MIN) return this.peersEverCache
+		const out = new Map(), m = new Map()
+		try { for (const r of q.pairs.all(now - 30 * DAY)) { if (!out.has(r.a)) out.set(r.a, new Set()); out.get(r.a).add(r.b) } } catch {}
+		for (const [x, ys] of out) { let n = 0; for (const y of ys) if (out.get(y)?.has(x)) n++; m.set(x, n) }
+		this.peersEverAt = now
+		this.peersEverCache = m
+		return m
+	}
+
 	// ---- Análisis de cada número ----
 	since(a) {
 		const s = Math.max(a.linked_at || 0, a.rest_ended_at || 0)
@@ -685,12 +705,14 @@ export class WarmupManager {
 		if (h.restUntil) return h.rejections24h >= 2 ? 3 : 10
 		if (h.level === 'red') return h.rejections24h >= 2 ? 3 : 0 // con rechazos, muy poco; si sus mensajes no se entregan, nada
 		const age = h.ageDays
+		// Arranque rápido: un número nuevo y sano platica bastante desde el día 1 (casi todo contestando a tus números)
+		const fast = this.fastOk(a)
 		let base
-		if (age < 3) base = 6 + 3 * age
+		if (age < 3) base = fast ? 20 + 6 * age : 6 + 3 * age
 		else if (h.level === 'yellow') base = 8
-		else if (age < 7) base = 18
-		else if (age < 14) base = 25
-		else if (age < 30 || h.level !== 'green') base = 30
+		else if (age < 7) base = fast ? 34 : 18
+		else if (age < 14) base = fast ? 34 : 25
+		else if (age < 30 || h.level !== 'green') base = fast ? 34 : 30
 		else base = 35
 		// Mezcla con masivos: por cada 4 mensajes de masivo, uno de charla con tus números (hasta 15 más)
 		if (camp >= 10 && h.level === 'green') base += Math.min(15, Math.round(camp * 0.25))
@@ -725,23 +747,72 @@ export class WarmupManager {
 		}
 		this.dirty = true
 	}
-	// Fase del programa: 0 recién vinculado · 1 primeros pasos · 2 socializando · 3 activo · 4 listo
+	// ¿Va bien para el arranque rápido? Número nuevo (sin historia) en verde, o en amarillo solo por ser nuevo,
+	// sin rechazos, sin lentitud, sin restricción ni descanso y entregando sus mensajes
+	fastOk(a) {
+		const h = a.h
+		if (!h || a.seasoned) return false
+		const newOnly = h.level === 'yellow' && /calentando/.test(h.reason || '')
+		return (h.level === 'green' || newOnly) && !(h.rejections72h > 0) && !a.restricted && !a.recovering && !a.resting && !a.slow && !this.flagged(a.id)
+	}
+	// Por qué no va en arranque rápido (para explicarlo en su ficha)
+	fastWhy(a) {
+		const h = a.h || {}
+		if (a.seasoned) return 'Tiene historia: ya se trata como maduro'
+		if (this.flagged(a.id)) return 'Sus mensajes no les llegan a tus otros números'
+		if (a.restricted) return 'WhatsApp lo restringió'
+		if (a.recovering) return 'Está saliendo de una restricción'
+		if (a.resting) return 'Está en descanso de masivos'
+		if (a.slow) return 'Sus mensajes tardan en llegar'
+		if (h.rejections72h > 0) return 'Tuvo rechazos en los últimos 3 días'
+		if (h.level === 'red' || h.level === 'yellow') return h.reason || 'Su estado no está en verde'
+		return null
+	}
+	// Fase del programa: 0 recién vinculado · 1 primeros pasos · 2 socializando · 3 activo · 4 listo.
+	// Si va sano y ya platicó con varios de tus números, adelanta: día 2, día 5 y lista el día 10 (si no, días 3, 7 y 14).
 	phaseOf(a) {
 		if (a.grace) return 0
-		const age = this.ageDays(a)
-		if (age < 3) return 1
-		if (age < 7) return 2
-		if (age < 14 || (a.mature?.score ?? 0) < 70 || a.level !== 'green') return 3
+		const days = this.ageHours(a) / 24
+		const fast = this.fastOk(a)
+		const peers = a.peersEver || 0
+		if (days < (fast && peers >= FAST_PEERS[0] ? 2 : 3)) return 1
+		if (days < (fast && peers >= FAST_PEERS[1] ? 5 : 7)) return 2
+		if (days < (fast ? FAST_READY_DAY : 14) || (a.mature?.score ?? 0) < 70 || a.level !== 'green') return 3
 		return 4
 	}
 	phaseProgress(a) {
-		const hrs = this.ageHours(a)
+		const days = this.ageHours(a) / 24
+		const fast = this.fastOk(a), peers = a.peersEver || 0
+		const path = (from, to, need) => clamp(Math.min((days - from) / (to - from), need ? peers / need : 1), 0, 1)
 		switch (a.phase) {
 			case 0: return clamp(this.linkedHours(a) / (a.seasoned ? SEASONED_GRACE_HOURS : GRACE_HOURS), 0, 1)
-			case 1: return clamp((hrs - 24) / 48, 0, 1)
-			case 2: return clamp((hrs / 24 - 3) / 4, 0, 1)
-			case 3: return clamp(Math.min(this.ageDays(a) / 14, (a.mature?.score ?? 0) / 70), 0, 1)
+			case 1: return Math.max(path(1, 3), fast ? path(1, 2, FAST_PEERS[0]) : 0)
+			case 2: return Math.max(path(3, 7), fast ? path(2, 5, FAST_PEERS[1]) : 0)
+			case 3: return clamp(Math.min(days / (fast ? FAST_READY_DAY : 14), (a.mature?.score ?? 0) / 70), 0, 1)
 			default: return 1
+		}
+	}
+	// Cuándo pasa a la siguiente fase y qué le falta (texto para la pantalla)
+	phaseNext(a) {
+		const days = this.ageHours(a) / 24
+		const fast = this.fastOk(a), peers = a.peersEver || 0, score = a.mature?.score ?? 0
+		const when = d => { const h = (d - days) * 24; return h <= 1 ? 'en menos de 1 h' : h < 36 ? `en ~${Math.round(h)} h` : `en ~${Math.round(h / 24)} días` }
+		const step = (label, fastDay, slowDay, need) => {
+			if (!fast) return `${label} ${when(slowDay)}`
+			if (peers >= need) return `${label} ${when(fastDay)}`
+			const n = `${need - peers} de tus números más`
+			return days >= fastDay ? `${label} en cuanto platique con ${n} (o ${when(slowDay)})` : `${label} ${when(fastDay)} si platica con ${n} (si no, ${when(slowDay)})`
+		}
+		switch (a.phase) {
+			case 0: { const left = (a.seasoned ? SEASONED_GRACE_HOURS : GRACE_HOURS) - this.linkedHours(a); return `Primeros pasos ${left <= 1 ? 'en menos de 1 h' : `en ~${Math.round(left)} h`}` }
+			case 1: return step('Socializando', 2, 3, FAST_PEERS[0])
+			case 2: return step('Activo', 5, 7, FAST_PEERS[1])
+			case 3: {
+				const d = fast ? FAST_READY_DAY : 14
+				const need = [days < d ? when(d) : null, score < 70 ? `al llegar a madurez 70 (va en ${score})` : null, a.level !== 'green' ? 'cuando esté en verde' : null].filter(Boolean)
+				return `Listo para masivos ${need.join(' y ') || 'muy pronto'}`
+			}
+			default: return ''
 		}
 	}
 
@@ -811,6 +882,7 @@ export class WarmupManager {
 		for (const [id, f] of Object.entries(this.flags)) if (!f || f.until <= now) { delete this.flags[id]; this.fails[id] = 0; this.dirty = true }
 		const vol = new Map(q.vol.all(now - 14 * DAY).map(r => [r.id, r]))
 		const recv14 = new Map(q.recvSince.all(now - 14 * DAY).map(r => [r.id, r.n]))
+		const peersEver = this.peersEverMap()
 		const list = []
 		const rows = q.accounts.all()
 		this.names = personaNames(rows.map(r => r.id))
@@ -859,13 +931,22 @@ export class WarmupManager {
 			}
 			else if (!a.restricted && this.restrictSeen.has(a.id)) { this.restrictSeen.delete(a.id); this.logEvent('🩹', `A ${a.name} se le quitó la restricción: regresa poco a poco`) }
 			a.recovering = !a.restricted && Boolean(a.restricted_until && a.restricted_until <= now && now - a.restricted_until < RECOVER_DAYS * DAY)
+			a.peersEver = peersEver.get(a.id) || 0
+			a.fast = this.fastOk(a)
 			let base
 			if (s.auto) base = this.autoBase(a, h, a.campaign)
 			else base = a.grace || a.level === 'red' ? 0 : a.restricted ? Math.min(s.perDay, 3) : Math.min(s.perDay, 3 + 2 * this.ageDays(a)) * (a.recovering ? 0.5 : 1) * this.prepFactor(a) * this.multiplierFor(a)
 			a.target = base ? Math.max(1, Math.round(base * this.dayFactor(a, rest, wd))) : 0
 			if (!s.auto) a.target = Math.min(Math.round(s.perDay * this.multiplierFor(a)), a.target)
-			a.cap = capFor(this.ageDays(a))
+			a.cap = capFor(this.ageDays(a), a.fast)
 			a.target = Math.min(a.target, a.cap)
+			// El día que termina su periodo de gracia solo le toca lo que queda del día (sin atracón en la tarde)
+			a.dayFrom = 0
+			const graceEnd = Math.max(a.linked_at || 0, a.rest_ended_at || 0) + (a.seasoned ? SEASONED_GRACE_HOURS : GRACE_HOURS) * 36e5
+			if (!a.grace && graceEnd > startOfDay()) {
+				a.dayFrom = this.dayFracAt(graceEnd)
+				if (a.target) a.target = Math.max(2, Math.round(a.target * clamp(1 - a.dayFrom, 0.3, 1)))
+			}
 			if (a.slow && a.target) a.target = Math.max(1, Math.round(a.target * 0.5))
 			if (this.flagged(a.id)) a.target = 0
 			a.persona = persona(a.id)
@@ -1085,7 +1166,7 @@ export class WarmupManager {
 				maturity: a.mature,
 				inConvo: [...this.convos.values()].some(c => c.members.includes(a.id)),
 				persona: this.names.get(a.id) || null,
-				phase: a.phase, phaseLabel: PHASES[a.phase]?.label, phaseDesc: PHASES[a.phase]?.desc, phaseNext: PHASES[a.phase]?.next, phaseProgress: this.phaseProgress(a),
+				phase: a.phase, phaseLabel: PHASES[a.phase]?.label, phaseDesc: PHASES[a.phase]?.desc, phaseNext: this.phaseNext(a) || PHASES[a.phase]?.next, phaseProgress: this.phaseProgress(a), fast: Boolean(a.fast),
 				autoMentors: a.autoMentors || [],
 				streak: this.streak[a.id]?.n || 0, streakBonus: Math.round((this.streakBonus(a) - 1) * 100),
 				risk: a.h?.risk ? { score: a.h.risk.score, level: a.h.risk.level, label: a.h.risk.label, reasons: a.h.risk.reasons.slice(0, 4), good: a.h.risk.good || [] } : null,
@@ -1427,7 +1508,9 @@ export class WarmupManager {
 			this.pairBoost(st, x)
 		// Todos con todos: más a quien hoy ha platicado con menos de tus números y a quien hoy no ha hablado con este
 		w *= 1 + 1.2 / (1 + this.peersToday(x.id))
-		if (!this.talkedToday(st.id, x.id)) w *= 1.6
+		if (!this.talkedToday(st.id, x.id)) w *= (x.phase ?? 4) <= 2 ? 2.2 : 1.6
+		// Número nuevo (fases 1 y 2) que va atrasado con su cupo del día: tus números le escriben más (él casi no inicia)
+		w *= 1 + 3 * this.newbieLag(x)
 		// Al recién vinculado le escriben varios distintos (no siempre el mismo); al que ya no tiene cupo, poco
 		if (x.grace) w *= this.talkedToday(st.id, x.id) ? 0.15 : 1.4
 		else if (!this.canSpeak(x, false)) w *= 0.35
@@ -1438,6 +1521,20 @@ export class WarmupManager {
 		if (ini[0] === st.id && ini[1] === st.id) w *= 0.4
 		else if (ini[0] === x.id) w *= 1.3
 		return w
+	}
+	// Qué tan atrasado va un número nuevo con lo que debería llevar a esta hora (0 = al corriente, 1 = muy atrasado)
+	newbieLag(x) {
+		if (x.grace || (x.phase ?? 4) > 2 || !(x.target > 0)) return 0
+		const f0 = x.dayFrom || 0 // si hoy terminó su gracia, cuenta desde entonces
+		const p = clamp(((this.dayFrac ?? 0.5) - f0) / Math.max(0.05, 1 - f0), 0, 1)
+		return clamp((x.target * p - this.sentToday(x.id)) / Math.max(3, x.target * 0.25), 0, 1)
+	}
+	// Qué parte del día de actividad ya pasó a esa hora (según la curva y tu horario)
+	dayFracAt(t) {
+		const { h, m } = tzNow(t)
+		const end = this.s.allDay ? 24 : this.s.endHour
+		const daySum = this.s.allDay ? DAY_SUM : curveSpan(this.s.startHour, this.s.endHour)
+		return daySum > 0 ? clamp(1 - curveLeft(h, m, end) / daySum, 0, 1) : 0.5
 	}
 	noteInit(a, b) {
 		const k = pairKey(a, b)
@@ -1531,6 +1628,8 @@ export class WarmupManager {
 		const ready = list.filter(a => free(a) && this.canSpeak(a, false) && !a.restricted) // un restringido no inicia charlas
 		const mo = moments(hour, wd)
 		const now = Date.now()
+		// Qué parte del día ya pasó (según la curva de actividad): para ver qué nuevos van atrasados
+		this.dayFrac = this.dayFracAt(now)
 		// 1) Pasos de historias de varios días que ya tocan («¿sigue en pie lo de hoy?», «ya llegué»)
 		for (const arc of this.arcs) {
 			const st = arc.steps[arc.i]
@@ -1663,6 +1762,7 @@ export class WarmupManager {
 			const aw = this.awake(st, hour, wd)
 			if (!force && aw < 0.25) continue // dormido: no empieza charlas (sí contesta cuando despierta)
 			const ws = (force ? 1 : aw ** 1.5) * left * (kids.length ? 1.5 : 1) *
+				((st.phase ?? 4) <= 1 ? 0.4 : 1) * // en sus primeros días casi no inicia: le escriben y contesta
 				(campaignRecent(st.id, now - 30 * MIN) ? 1.6 : 1) // si está haciendo masivos, platica entre envíos
 			if (!(ws > 0)) continue
 			const wps = ps.map(x => [x, this.partnerWeight(st, x, hour, wd)])
@@ -1728,6 +1828,14 @@ export class WarmupManager {
 		this.noteInit(starter.id, partner.id)
 		return this.startConvo({ members: [starter.id, partner.id], order, lines, when: script.when }, script, force)
 	}
+	// El recién vinculado contesta, ya pasadas sus 24 h, a los que le escribieron (uno por número, hasta 8)
+	queueGraceReply(sender, fresh, topic) {
+		if (this.follows.some(f => f.grace && f.from === fresh.id && f.to === sender.id)) return
+		if (this.follows.filter(f => f.grace && f.from === fresh.id).length >= 8) return
+		const left = Math.max(0, (fresh.seasoned ? SEASONED_GRACE_HOURS : GRACE_HOURS) - this.linkedHours(fresh))
+		this.follows.push({ from: fresh.id, to: sender.id, grace: true, lines: graceReply(topic), at: Date.now() + (left + rnd(0.3, 8)) * 36e5 })
+		this.dirty = true
+	}
 	// Arranca el paso que toca de una historia (cada paso es una charla corta)
 	runArcStep(arc, force) {
 		const st = arc.steps[arc.i]
@@ -1776,7 +1884,7 @@ export class WarmupManager {
 		if (c?.n && !c.group) this.avgLines = clamp(this.avgLines * 0.92 + c.n * 0.08, 1.5, 6)
 		if (c) {
 			// Si la charla terminó bien y tiene seguimiento, el que escuchaba pregunta en 1–2 días
-			if (c.follow && !c.group && (reason === 'completa' || reason === 'reacción') && c.members.length === 2 && this.follows.length < 20) {
+			if (c.follow && !c.group && (reason === 'completa' || reason === 'reacción') && c.members.length === 2 && this.follows.filter(f => !f.grace).length < 20) {
 				this.follows.push({ from: c.members[1], to: c.members[0], lines: c.follow, at: Date.now() + rnd(18, 50) * 36e5 })
 			}
 			if (c.n || reason !== 'cortada') {
@@ -2020,6 +2128,8 @@ export class WarmupManager {
 			ids.push(...await this.sendLine(session, speaker, toJid, line, { quoted, third, reply: answering && !afterQuestion, chat, room: this.roomLeft(speaker) - ids.length }))
 			for (let k = 0; k < ids.length; k++) this.log(speaker.id, one?.id)
 			c.n += ids.length
+			// Al recién vinculado le llegó un mensaje suelto: al terminar sus 24 h lo contesta («perdón, apenas lo vi»)
+			if (one?.grace && ids.length && c.lines.length === 1 && /^one:/.test(c.topic || '')) this.queueGraceReply(speaker, one, c.topic)
 			await session.setPresence(toJid, 'paused')
 		} catch (e) {
 			if (c.group) this.groupSendFailed(c.group, speaker, e)
@@ -2324,16 +2434,32 @@ export class WarmupManager {
 				const fake = { ...a, grace: false, recovering: a.recovering && k < 3 }
 				const savedStreak = this.streak[id]
 				this.streak[id] = { n: (savedStreak?.n || 0) + k, day: null }
-				let base = this.autoBase(fake, { ...a.h, ageDays: age }, 0)
+				// el amarillo por «recién vinculado» se quita al cumplir 3 días
+				const lvl = a.h.level === 'yellow' && /calentando/.test(a.h.reason || '') && age >= 3 ? 'green' : a.h.level
+				let base = this.autoBase(fake, { ...a.h, ageDays: age, level: lvl }, 0)
 				this.streak[id] = savedStreak
 				if (!savedStreak) delete this.streak[id]
-				plan.push({ day: sod + k * DAY, target: Math.min(capFor(age), Math.round(base)) })
+				plan.push({ day: sod + k * DAY, target: Math.min(capFor(age, a.fast), Math.round(base)) })
 			}
 		}
 		const age = this.ageDays(a)
-		const etaDays = a.phase >= 4 ? 0 : Math.max(0, Math.ceil(14 - age), a.mature?.readyIn || 0)
+		const etaDays = a.phase >= 4 ? 0 : Math.max(0, Math.ceil((a.fast ? FAST_READY_DAY : 14) - age), a.mature?.readyIn || 0)
+		// Arranque rápido: qué lleva y qué le falta
+		const fastInfo = a.seasoned || a.phase >= 4 ? null : (() => {
+			const need = a.phase <= 1 ? FAST_PEERS[0] : FAST_PEERS[1]
+			const h = a.h || {}
+			return {
+				on: Boolean(a.fast), why: a.fast ? null : this.fastWhy(a),
+				checks: [
+					{ ok: a.peersEver >= need, text: `Ya platicó con ${a.peersEver} de tus números (necesita ${need})` },
+					{ ok: !(h.rejections72h > 0) && !a.restricted, text: 'Sin rechazos ni restricciones' },
+					{ ok: !a.slow && !this.flagged(id), text: 'Sus mensajes llegan a tiempo' },
+					{ ok: (a.mature?.score ?? 0) >= 70, text: `Madurez ${a.mature?.score ?? 0}/70` }
+				]
+			}
+		})()
 		return {
-			id, name: a.name, persona: this.names.get(id) || null, phase: a.phase, phaseLabel: PHASES[a.phase]?.label, phaseNext: PHASES[a.phase]?.next,
+			id, name: a.name, persona: this.names.get(id) || null, phase: a.phase, phaseLabel: PHASES[a.phase]?.label, phaseNext: this.phaseNext(a) || PHASES[a.phase]?.next, fast: fastInfo,
 			phaseProgress: this.phaseProgress(a), maturity: a.mature, target: a.target, sentToday: this.sentToday(id), ageDays: age, etaDays,
 			days, plan, zoneShift: a.zoneShift || 0, streak: this.streak[id]?.n || 0,
 			partners: [...partners].sort((x, y) => y[1] - x[1]).map(([o, n]) => ({ id: o, name: snap.byId.get(o)?.name || `#${o}`, n, rel: relOf(id, o) })),

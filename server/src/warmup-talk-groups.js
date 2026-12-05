@@ -170,6 +170,21 @@ export const ONE_SHOT = [
 	{ key: 'one:navidad', season: ['navidad'], tree: c => ['{Ya se siente la Navidad|Ya huele a diciembre} {🎄|✨|}'] }
 ]
 
+// Lo que contesta un número nuevo, ya que puede escribir, a lo que le mandaron en sus primeras 24 h
+// (y lo que le responde el otro). Sin @/# porque son líneas sueltas.
+const GRACE_REPLIES = {
+	fresh: ['{¡Gracias!|Gracias por guardarme|¡Gracias! Yo también ya te guardé} {😊|🙏|👍}', '{De nada|Va|Para lo que se ofrezca} {😊|👍|🙌}'],
+	greet: ['{Perdón, apenas vi tu mensaje|Hasta ahorita vi tu mensaje|Ay, perdón, no lo había visto} {😅|}, {gracias, igualmente|igualmente, gracias} {😊|🙏|}', '{No te preocupes|Jaja no pasa nada|Va, saludos} {😊|👋|}'],
+	domingo: ['{Perdón, apenas vi tu mensaje|Hasta ahorita lo vi} {😅|}, {sí, ahí estaré|va, no se me olvida} {😊|👍|}', '{Va, te esperamos|Sale} {❤️|👍|}'],
+	receta: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {va, gracias|sí, porfa} {😊|🙏|}', '{Sale, al rato te la paso|Va, luego te digo} {👍|😊|}'],
+	frio: ['{Perdón, apenas vi tu mensaje|Hasta ahorita lo vi} {😅|}, {gracias, tú también cuídate|sí, está durísimo el frío} {🥶|🙏|}', '{Igual tú|Sí, abrígate} {🧣|😊|}'],
+	navidad: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {sí, ya se siente|ya mero las posadas} {🎄|😊|}', '{Jaja sí|Ya mero} {🎄|✨|}']
+}
+export function graceReply(key) {
+	const k = /guardado|bienvenido/.test(key || '') ? 'fresh' : /domingo|receta|frio|navidad/.exec(key || '')?.[0] || 'greet'
+	return [...GRACE_REPLIES[k]]
+}
+
 // Primer mensaje entre dos números que nunca habían hablado
 const greetH = c => (c.h >= 5 && c.h < 12 ? 'Buen día' : c.h >= 12 && c.h < 19 ? 'Buenas tardes' : 'Buenas noches')
 // «Me robaron el celular / se me cayó al agua»: número nuevo con su historia
