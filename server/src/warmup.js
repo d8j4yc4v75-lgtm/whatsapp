@@ -1593,7 +1593,7 @@ export class WarmupManager {
 			if (!canReply) r = buildOneShot({ ...x, freshB: Boolean(partner.grace) }) // aún no contesta: un mensaje suelto
 			else {
 				// Con poco cupo, un solo tema
-				x.short = opts.short || mo.late || Math.random() < 0.3 || Math.min(starter.target - this.sentToday(starter.id), partner.target - this.sentToday(partner.id)) < 6
+				x.short = opts.short || mo.late || Math.random() < 0.4 || Math.min(starter.target - this.sentToday(starter.id), partner.target - this.sentToday(partner.id)) < 6
 				r = buildConvo(x)
 			}
 		} catch { r = null }
@@ -1670,8 +1670,8 @@ export class WarmupManager {
 	paceDelta(a) { return this.sentToday(a.id) - (a.target || 0) * (this.dayFrac ?? this.dayFracAt(Date.now())) }
 	overdue(a, hour, wd) {
 		if (a.grace || !(a.target >= 30) || !this.canSpeak(a, false) || this.awake(a, hour, wd) < 0.6) return 0
-		// Si va adelantado con su cupo, espera más (si no, se queda sin cupo para la noche)
-		return this.idleMin(a) / (this.paceGap(a, wd) * (this.paceDelta(a) > 3 ? 1.6 : 1))
+		// Si va adelantado con su cupo, espera más (si no, se queda sin cupo para la noche); pero nunca más de ~55 min
+		return this.idleMin(a) / Math.min(55, this.paceGap(a, wd) * (this.paceDelta(a) > 3 ? 1.4 : 1))
 	}
 	paceFactor(a, strength = 1) {
 		if (a.grace || !(a.target > 0)) return 1
