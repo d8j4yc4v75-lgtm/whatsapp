@@ -886,7 +886,7 @@ function openMentors(id) {
 	const others = S.accounts.filter(a => a.id !== id && a.kind !== 'cloud' && a.phone)
 		.sort((a, b) => (mat(b.id)?.score ?? -1) - (mat(a.id)?.score ?? -1))
 	sheet(`Padrinos de ${me?.name || '#' + id}`, `
-		<p class="hint" style="padding-top:12px">Elige qué números (de preferencia maduros) platican con <b>${esc(me?.name || '')}</b>. Platica con sus padrinos bastante más seguido, pero también con todos tus demás números (en sus primeros días, solo con los que van sanos). Los padrinos siguen platicando con todos.</p>
+		<p class="hint" style="padding-top:12px">Elige qué números (de preferencia maduros) platican con <b>${esc(me?.name || '')}</b>. Platica con sus padrinos bastante más seguido, pero también con todos tus demás números, todos los días. Los padrinos siguen platicando con todos.</p>
 		<div class="group" style="margin-top:10px">${others.map(a => {
 			const m = mat(a.id)
 			return `<label class="item"><input type="checkbox" class="mt-cb" value="${a.id}"${current.has(a.id) ? ' checked' : ''}><span class="grow">${esc(a.name)}<small>${m ? `Madurez ${m.score}/100 · ${m.label}` : 'Sin conexión ahora'}</small></span></label>`
@@ -2935,6 +2935,7 @@ function renderWarmupBox(st) {
 				${st.enabled ? boostHtml : ''}
 				${st.enabled && st.eligible >= 2 ? `
 				<div class="item"><span class="grow">Hoy<small>${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes · queda ${p.dayLeft ?? 0}% de la actividad del día</small>${bar(p.sentToday || 0, p.totalPerDay || 0)}</span></div>
+				${st.coverage?.total ? `<div class="item"><span class="grow">Todos con todos hoy<small>${st.coverage.done} de ${st.coverage.total} parejas ya platicaron${st.coverage.done >= st.coverage.total ? ' ✅' : st.coverage.missing.length <= 8 ? ` · faltan: ${st.coverage.missing.map(([a, b]) => `${esc(nameOf(a))} ↔ ${esc(nameOf(b))}`).join(', ')}` : ` · faltan ${st.coverage.total - st.coverage.done} (van primero)`}</small>${bar(st.coverage.done, st.coverage.total)}</span></div>` : ''}
 				<div class="item kv"><span class="grow">Actividad en este momento</span><span class="muted">${act[p.activity] || '—'}</span></div>
 				<div class="item kv"><span class="grow">Próxima charla</span><span class="muted">${p.nextConvoIn == null ? '—' : p.nextConvoIn < 1 ? 'en un momento' : p.nextConvoIn >= 90 ? `en ~${Math.round(p.nextConvoIn / 60)} h` : `en ~${p.nextConvoIn} min`}${p.activeConvos ? ` · ${p.activeConvos} en curso` : ''}${p.typingNow ? ` · ${p.typingNow} escribiendo` : ''}</span></div>
 				${chart}

@@ -134,7 +134,9 @@ export const TOPICS = [
 		['{Va|Sale|Ya era hora}, {te veo abajo|ahorita voy} {☕|}', null, ['{Jaja yo invito|Va, te espero}']],
 		['{Ahorita no puedo, estoy en llamada|En 10 minutos, ¿va?}', ['{Va|Ok, avísame} {👍|}']]] },
 	{ key: 'oficina:home', rel: ['trabajo'], need: ({ wd }) => wd >= 1 && wd <= 4, tree: c => ['{¿Mañana vas a la oficina?|¿Mañana vienes a la oficina o home office?}',
-		['{Sí, voy|No, home office|Todavía no sé}, ¿{y tú|tú}?', ['{Yo sí voy|Yo también|Yo desde casa} {😅|}', ['{Va, ahí nos vemos|Ok} {👍|}', null]]]] },
+		['Sí, voy, ¿{y tú|tú}?', ['{Yo también|Igual yo} {😅|}', ['{Va, ahí nos vemos|Va, nos vemos allá} {👍|}', null]], ['Yo desde casa {😅|}', ['{Ah ok|Qué envidia} {😂|}', null]]],
+		['No, home office, ¿{y tú|tú}?', ['Yo sí voy {😩|}', ['{Suerte con el tráfico|Ánimo con el tráfico} {😂|}', null]], ['{Yo también|Igual, desde casa} {😅|}', ['{Así sí|Qué bien} {👍|}', null]]],
+		['Todavía no sé, ¿{y tú|tú}?', ['Yo sí voy', ['{Va, si voy te aviso|Ok, si voy te escribo} {👍|}', null]], ['Yo desde casa {😅|}', ['{Ok|Ah ok} {👍|}', null]]]] },
 	{ key: 'oficina:posada', rel: ['trabajo'], season: ['navidad'], tree: c => c.pick([
 		['{¿Vas a ir a la posada de la oficina?|¿Sí vas a ir a la posada?} {🎄|🎉|}',
 			['{Sí, obvio|Creo que sí|Todavía no sé} {🎄|🎉|}, ¿{tú|y tú}?', ['{Yo sí|Yo también|Yo no puedo ese día} {😅|}', ['{Va|Ahí nos vemos} {🎉|}', null]]]],
@@ -189,7 +191,7 @@ export const TOPICS = [
 		r === 'gano'
 			? (mine ? [`{Sí, ganamos ${sc}|Sí, qué partidazo, ${sc}|Obvio, ${sc}} {🔥|⚽|🙌}`, ['{Jaja suerte|Estuvo bueno|Ya era hora} {😂|}', ['{Suerte no, nivel|Jaja ya viene el campeonato} {😎|🏆|}', ['{Jaja sí cómo no|Ya veremos} {😂|}']]], null] : [teamPl(t) ? `Sí, ganaron ${sc} {⚽|}` : `{Sí, ganaron ${sc}|Sí, ganó ${sc}} {⚽|}`, ['{Ya era hora|Jaja por fin} {😂|🙌|}', null]])
 			: r === 'pierde'
-				? (mine ? [`{Ni me digas|No me recuerdes|Sí, perdimos ${sc}} {😩|😡|🤦}`, ['{Jajaja|Era obvio|Ni modo} {😂|}', ['{Ya ni le voy a ver|Puro robo|El árbitro estaba comprado} {😡|😂}', ['{Jaja siempre dicen lo mismo|Ya habrá revancha} {😂|}']]]] : [`{Sí, ${teamPl(t) ? 'perdieron' : 'perdió'} ${sc}|Sí, les ganaron ${sc}} {😂|⚽|}`, ['{Ni me digas|Puro robo} {😩|😡|}', ['{Jaja siempre dicen lo mismo|Ya habrá revancha} {😂|}']]])
+				? (mine ? [`{Ni me digas|No me recuerdes|Sí, perdimos ${sc}} {😩|😡|🤦}`, ['{Jajaja|Era obvio|Ni modo} {😂|}', ['{Ya ni le voy a ver|Puro robo|El árbitro estaba comprado} {😡|😂}', ['{Jaja siempre dicen lo mismo|Ya habrá revancha} {😂|}']]]] : [`{Sí, ${teamPl(t) ? 'perdieron' : 'perdió'} ${sc}|Sí, les ganaron ${sc}} {😂|⚽|}`, ['Ni me digas {😩|}', ['{Ya habrá revancha|Ni modo, a la otra} {😅|}']], ['Puro robo {😡|}', ['{Jaja siempre dicen lo mismo|Jaja sí, cómo no} {😂|}']]])
 				: [`{Sí, empate ${sc}|Sí, nada, empate} {😐|}`, ['{Ni fu ni fa|Aburridísimo|Al menos no perdieron} {😂|}', null]]] } },
 	{ key: 'futbol:rival', need: ({ A, B }) => A.team && B.team && A.team !== B.team, rel: ['amigos', 'trabajo', 'familia'], tree: c => { const a = c.A.team, b = c.B.team; return [
 		`{Este fin ${teamEl(a)} le${teamPl(b) ? 's' : ''} ${n_(a, 'gana')} a ${teamTu(b)}|Ya prepárate, ${teamEl(a)} ${n_(a, 'va')} por todo} {😎|🔥|😂}`,
