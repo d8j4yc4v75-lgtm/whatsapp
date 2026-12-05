@@ -1650,21 +1650,28 @@ export class WarmupManager {
 	}
 	// Ritmo parejo todo el día (como un número que platica con distintos chats de la mañana a la noche, no una hora sí
 	// y otra no): al que lleva rato sin escribir le toca más; al que acaba de escribir mucho, menos
-	// Hueco normal entre charlas según su cupo (con 80 al día, cada ~25 min); más de eso ya «le toca»
-	paceGap(a) { return clamp(14 * 60 / Math.max(1, a.target / 2.5), 25, 90) }
+	// Hueco normal entre sus charlas para que el cupo que le queda le alcance parejo hasta la noche
+	// (si va adelantado, espacia; si va atrasado, junta). Más de ese hueco sin escribir: ya «le toca»
+	paceGap(a, wd = tzNow().wd) {
+		const left = (a.target || 0) - this.sentToday(a.id)
+		if (left <= 0) return Infinity
+		const { h, m } = tzNow()
+		const end = Math.min(24, (this.s.allDay ? 23 : this.s.endHour) + this.sleepShift(a, wd))
+		return clamp(Math.max(30, (end - h) * 60 - m) / Math.max(1, left / 2.5), 15, 120)
+	}
+	idleMin(a) { const last = this.lastSentAt().get(a.id); return last ? (Date.now() - last) / MIN : 60 }
 	overdue(a, hour, wd) {
 		if (a.grace || !(a.target >= 30) || !this.canSpeak(a, false) || this.awake(a, hour, wd) < 0.6) return 0
-		const last = this.lastSentAt().get(a.id)
-		return (last ? (Date.now() - last) / MIN : 120) / this.paceGap(a)
+		return this.idleMin(a) / this.paceGap(a, wd)
 	}
 	paceFactor(a, strength = 1) {
 		if (a.grace || !(a.target > 0)) return 1
 		const now = Date.now()
-		const last = this.lastSentAt().get(a.id)
-		const idle = last ? (now - last) / MIN : 45
-		let f = 1 + clamp((idle - 10) / 20, 0, 3) * strength
+		let f = 1 + clamp(this.idleMin(a) / this.paceGap(a) - 0.5, 0, 3) * strength
 		const recent = (this.recentSent.get(a.id) || []).filter(t => now - t < 30 * MIN).length
 		if (recent > 2 * Math.max(2, a.target / 28)) f *= 0.5
+		// Va adelantado con su cupo para esta hora: que se espacie (si no, se le acaba antes de la noche)
+		if (this.sentToday(a.id) > a.target * (this.dayFrac ?? 0.5) * 1.15 + 4) f *= 0.5
 		return f
 	}
 	inConvoWith(a, b) { for (const c of this.convos.values()) if (c.members.includes(a) && c.members.includes(b)) return true; return false }
