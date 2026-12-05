@@ -728,7 +728,8 @@ function renderChatHeader() {
 	const parts = []
 	if (c?.name) parts.push(c.name) // si WhatsApp tiene un nombre guardado, va de subtítulo
 	// De qué cuenta es el chat ya no va aquí: se ve abajo, en «Enviando desde», con su color
-	if (c?.labelIds.length) parts.push(c.labelIds.map(label).filter(Boolean).map(l => l.name).join(', '))
+	// Las etiquetas (Quiere negociar, Queja…) van abajo, junto a «Enviando desde»
+	renderFrom()
 	$('#c-sub').textContent = parts.join(' · ')
 	const banners = $('#c-banners')
 	if (banners) {
@@ -1120,7 +1121,9 @@ function renderFrom() {
 	const el = $('#from')
 	if (!el) return
 	const a = account(accOf(S.active))
-	el.innerHTML = `${accountTag(accOf(S.active))}${a?.phone ? ' <small>' + esc(fmtPhone(a.phone)) + '</small>' : ''}${a && a.status !== 'connected' ? ` <b style="color:var(--danger)">· ${statusText(a)}</b>` : ''}`
+	const c = conv(S.active)
+	const labels = (c?.labelIds || []).map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')
+	el.innerHTML = `${accountTag(accOf(S.active))}${a?.phone ? ' <small>' + esc(fmtPhone(a.phone)) + '</small>' : ''}${a && a.status !== 'connected' ? ` <b style="color:var(--danger)">· ${statusText(a)}</b>` : ''}${labels ? `<span class="from-labels">${labels}</span>` : ''}`
 	const hint = $('#hint24')
 	if (hint) {
 		const closed = a?.kind === 'cloud' && !windowOpen(S.active)
