@@ -2432,6 +2432,8 @@ export class WarmupManager {
 	// Manda un mensaje que «era para otro chat», lo borra para todos y a veces se disculpa
 	async wrongMessage(session, speaker, toJid) {
 		const ids = []
+		// Desactivado: borraba «para todos» y eso quita el mensaje también de los teléfonos (no se borra nada del celular)
+		if (ids.length === 0) return ids
 		const p = speaker.persona
 		try {
 			const w = await session.send(toJid, { text: styleText(vary(pick(WRONG)), p) })
