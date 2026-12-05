@@ -956,4 +956,4 @@ select option { background: var(--card); color: var(--text); }
 /* Computadora: fondo de dibujitos en el chat (mismos colores de siempre) */
 :root { --wall-web: url("/wall-web-light.svg"); }
 @media (prefers-color-scheme: dark) { :root { --wall-web: url("/wall-web-dark.svg"); } }
-.split .msgs { background: var(--wall-web) repeat, var(--chat-bg); background-size: 800px 800px, auto; }
+.split .msgs { background: var(--wall-web) repeat, var(--chat-bg); background-size: 1000px 1000px, auto; }
