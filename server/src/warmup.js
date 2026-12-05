@@ -250,18 +250,18 @@ const DEFAULTS = { enabled: false, auto: true, allDay: true, perDay: 20, minDela
 const INTENSITY = { suave: 0.6, normal: 1, intenso: 1.4, turbo: 2, maximo: 3 }
 const BOOST = 2.5 // «sesión intensiva»: multiplica la actividad por unas horas
 // Tope diario por antigüedad que ninguna intensidad puede pasar (para no quemar números nuevos).
-// En arranque rápido (número nuevo y sano) el tope es más alto: casi todo son respuestas a tus números que le escriben.
+// En arranque rápido (número nuevo y sano) habla como alguien que acaba de cambiar de número: mucho y con todos.
 const capFor = (age, fast) => fast
-	? (age < 1 ? 12 : age < 3 ? 40 : age < 7 ? 70 : age < 14 ? 100 : 120)
-	: (age < 1 ? 10 : age < 3 ? 25 : age < 7 ? 50 : age < 14 ? 80 : 120)
+	? (age < 1 ? 20 : age < 3 ? 120 : age < 7 ? 160 : 200)
+	: (age < 1 ? 10 : age < 3 ? 25 : age < 7 ? 50 : age < 14 ? 80 : 200)
 // Arranque rápido: con cuántos de tus números debe haber platicado para adelantar fase (día 2 y día 5) y en qué día queda listo
 const FAST_PEERS = [6, 10]
 const FAST_READY_DAY = 10
 const GRACE_HOURS = Number(process.env.WARMUP_GRACE_HOURS || 24) // espera tras vincular antes de enviar
-const GRACE_RECEIVE = 18 // mensajes que puede recibir al día un número recién vinculado (de números distintos)
+const GRACE_RECEIVE = 30 // mensajes que puede recibir al día un número recién vinculado (de números distintos)
 const SEASONED_DAYS = 14 // un número con historia cuenta como si llevara al menos 14 días
 const SEASONED_GRACE_HOURS = 2 // y solo espera 2 h después de vincularlo
-const MAX_ACTIVE = 12 // charlas a la vez como máximo (en total)
+const MAX_ACTIVE = 12 // charlas a la vez como máximo (en total; con muchos números sube a 4 de cada 5)
 const PER_NUMBER = 2 // charlas a la vez por número (como una persona que platica con dos o tres)
 const PARALLEL = 3 // números escribiendo al mismo tiempo
 const PAIR_PER_DAY = 3 // charlas al día como máximo entre los mismos dos números
@@ -499,7 +499,8 @@ export class WarmupManager {
 		const n = (f, t) => { const c = L.filter(f).length; if (c) out.push(t(c)) }
 		// (el modo precaución tiene su propio aviso arriba)
 		n(a => a.grace, c => `🆕 ${c} número(s) llevan menos de 24 h vinculados: solo reciben mensajes`)
-		n(a => !a.grace && (a.phase ?? 4) <= 1 && a.fast, c => `🚀 ${c} número(s) en arranque: les escriben muchos de tus números y contestan; casi no inician (tope ${capFor(1, true)} al día)`)
+		n(a => !a.grace && (a.phase ?? 4) <= 2 && a.fast, c => `🚀 ${c} número(s) en arranque: platican mucho con todos tus números, sobre todo contestando (tope ${capFor(1, true)}–${capFor(3, true)} al día)`)
+		{ const f = Math.max(0, ...L.map(a => a.feed || 0)); n(a => a.feed > 0, c => `🤝 ${c} número(s) maduros platican hasta ${f} mensajes más al día para darles conversación a los nuevos`) }
 		n(a => !a.grace && (a.phase ?? 4) <= 1 && !a.fast, c => `🐣 ${c} número(s) tienen menos de 3 días y no van del todo sanos: hablan poco (tope ${capFor(0)}–${capFor(2)} al día) para no quemarlos`)
 		n(a => a.resting, c => `😴 ${c} número(s) en descanso de masivos: platican a ritmo bajo`)
 		n(a => a.restricted, c => `⛔ ${c} número(s) restringidos por WhatsApp: solo contestan`)
@@ -705,15 +706,15 @@ export class WarmupManager {
 		if (h.restUntil) return h.rejections24h >= 2 ? 3 : 10
 		if (h.level === 'red') return h.rejections24h >= 2 ? 3 : 0 // con rechazos, muy poco; si sus mensajes no se entregan, nada
 		const age = h.ageDays
-		// Arranque rápido: un número nuevo y sano platica bastante desde el día 1 (casi todo contestando a tus números)
+		// Arranque rápido: un número nuevo y sano platica como alguien que acaba de cambiar de número
+		// (60 el día 1, 80 el día 2 y 90 hasta las dos semanas); si no va sano, poco
 		const fast = this.fastOk(a)
 		let base
-		if (age < 3) base = fast ? 20 + 6 * age : 6 + 3 * age
+		if (age < 3) base = fast ? 40 + 20 * age : 6 + 3 * age
 		else if (h.level === 'yellow') base = 8
-		else if (age < 7) base = fast ? 34 : 18
-		else if (age < 14) base = fast ? 34 : 25
-		else if (age < 30 || h.level !== 'green') base = fast ? 34 : 30
-		else base = 35
+		else if (age < 14) base = fast ? 90 : age < 7 ? 18 : 25
+		else if (age < 30) base = 55
+		else base = 60
 		// Mezcla con masivos: por cada 4 mensajes de masivo, uno de charla con tus números (hasta 15 más)
 		if (camp >= 10 && h.level === 'green') base += Math.min(15, Math.round(camp * 0.25))
 		if (a.recovering) base *= 0.5 // acaba de salir de una restricción: regresa poco a poco
@@ -961,6 +962,11 @@ export class WarmupManager {
 			}
 			list.push(a)
 		}
+		// Si hay números en arranque, los maduros y sanos platican más para darles conversación (sin quedarse sin cupo)
+		const newbies = list.filter(a => a.fast && !a.grace && (a.phase ?? 4) <= 2 && a.target > 0)
+		const feeders = list.filter(a => (a.phase ?? 4) >= 3 && a.target > 0 && a.level === 'green' && !a.restricted && !a.slow && !a.resting && !this.flagged(a.id))
+		const feed = feeders.length ? Math.min(60, Math.round(newbies.reduce((n, a) => n + a.target, 0) * 0.7 / feeders.length)) : 0
+		for (const f of feeders) { f.feed = Math.max(0, Math.min(f.cap, f.target + feed) - f.target); f.target += f.feed }
 		this.snap = { at: now, list, byId: new Map(list.map(a => [a.id, a])), hasElders: list.some(a => (a.phase ?? 0) >= 2) }
 		// Padrinos automáticos: un número nuevo sin padrinos elegidos recibe a los 3 más maduros y sanos
 		const elders = list.filter(x => (x.phase ?? 0) >= 3 && this.mentorOk(x.id)).sort((x, y) => (y.mature?.score ?? 0) - (x.mature?.score ?? 0))
@@ -1608,7 +1614,7 @@ export class WarmupManager {
 		return sent / total < expected - 0.02
 	}
 	// Charlas a la vez como máximo (en total)
-	maxActive(list) { return Math.min(this.hot() ? MAX_ACTIVE + 6 : MAX_ACTIVE, list.length * (this.hot() ? 1.5 : 1)) }
+	maxActive(list) { const m = Math.max(MAX_ACTIVE, Math.ceil(list.length * 0.8)); return Math.min(this.hot() ? m + 6 : m, list.length * (this.hot() ? 1.5 : 1)) }
 	convCount(id) { let n = 0; for (const c of this.convos.values()) if (c.members.includes(id)) n++; return n }
 	inConvoWith(a, b) { for (const c of this.convos.values()) if (c.members.includes(a) && c.members.includes(b)) return true; return false }
 	pairToday(a, b) {
@@ -1762,7 +1768,7 @@ export class WarmupManager {
 			const aw = this.awake(st, hour, wd)
 			if (!force && aw < 0.25) continue // dormido: no empieza charlas (sí contesta cuando despierta)
 			const ws = (force ? 1 : aw ** 1.5) * left * (kids.length ? 1.5 : 1) *
-				((st.phase ?? 4) <= 1 ? 0.4 : 1) * // en sus primeros días casi no inicia: le escriben y contesta
+				((st.phase ?? 4) <= 1 ? 0.6 : 1) * // en sus primeros días inicia menos: sobre todo le escriben y contesta
 				(campaignRecent(st.id, now - 30 * MIN) ? 1.6 : 1) // si está haciendo masivos, platica entre envíos
 			if (!(ws > 0)) continue
 			const wps = ps.map(x => [x, this.partnerWeight(st, x, hour, wd)])
