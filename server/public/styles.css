@@ -945,6 +945,14 @@ select option { background: var(--card); color: var(--text); }
 .wu-autopsy > small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 5px; line-height: 1.35; }
 .risk-chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 10px; color: #fff; vertical-align: 1px; }
 
+/* La lista no brinca cuando cambia una fila */
+#convs, #view { overflow-anchor: none; }
+
+.from { white-space: nowrap; align-items: flex-start; }
+#from { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; white-space: normal; }
+.from-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; }
+.from-labels .tag { font-size: 11px; }
+
 /* Computadora: fondo de dibujitos en el chat (mismos colores de siempre) */
 :root { --wall-web: url("/wall-web-light.svg"); }
 @media (prefers-color-scheme: dark) { :root { --wall-web: url("/wall-web-dark.svg"); } }
