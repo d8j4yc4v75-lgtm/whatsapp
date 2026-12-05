@@ -947,27 +947,3 @@ select option { background: var(--card); color: var(--text); }
 
 /* La lista no brinca cuando cambia una fila */
 #convs, #view { overflow-anchor: none; }
-
-/* ===== PC: chat como WhatsApp Web (barra plana, iconos sencillos) ===== */
-@media (min-width: 900px) {
-	.split .pane { --pc-bar: #f0f2f5; --pc-chip: #ffffff; --pc-chip-text: #54656f; }
-	.split .pane .chat-bar {
-		background: var(--pc-bar) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
-		box-shadow: none !important; border-bottom: 1px solid var(--line); min-height: 60px; padding: 10px 16px !important; gap: 12px;
-	}
-	.split .pane .chat-bar .icon-btn { background: none !important; box-shadow: none !important; width: 40px; height: 40px; min-width: 40px; color: var(--muted); }
-	.split .pane .chat-bar .icon-btn:hover { background: var(--fill) !important; }
-	.split .pane .chat-bar .c-avatar .avatar, .split .pane .chat-bar .c-avatar img { width: 40px; height: 40px; }
-	.split .pane .chat-bar .title b { font-size: 16px; font-weight: 500; }
-	.split .pane .chat-bar .title small { font-size: 13px; }
-	.split .pane .day { background: var(--pc-chip) !important; color: var(--pc-chip-text); border-radius: 8px !important; font-size: 12.5px; font-weight: 400; text-transform: none; padding: 5px 12px; box-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13) !important; }
-	.split .pane .composer { background: var(--pc-bar) !important; border-top: 0; padding: 8px 16px !important; }
-	.split .pane .compose-row textarea { background: var(--card) !important; border-radius: 10px; }
-	.split .pane .round.ghost { color: var(--muted); }
-}
-@media (min-width: 900px) and (prefers-color-scheme: dark) {
-	.split .pane { --pc-bar: #202c33; --pc-chip: #182229; --pc-chip-text: #8696a0; background: #0b141a; }
-	.split .pane .msgs { background-color: #0b141a; }
-	.split .pane .compose-row textarea { background: #2a3942 !important; }
-	.split .pane .chat-bar .title small, .split .pane .chat-bar .icon-btn { color: #aebac1; }
-}
