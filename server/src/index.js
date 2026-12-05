@@ -25,6 +25,7 @@ import { assistChat } from './chat-assistant.js'
 import { setupExtras } from './extras.js'
 import { setupLocation } from './location.js'
 import { previewPaymentExcel } from './payment-excel.js'
+import { importClientData, clientDataFor, clientDataStatus, clearClientData } from './client-data.js'
 import { diskInfo, startMaintenance, mediaDays, setMediaDays, chatMonths, setChatMonths } from './maintenance.js'
 
 const STARTED_AT = new Date().toISOString()
@@ -406,9 +407,12 @@ app.get('/api/conversations/:key', route(req => {
 	return conv
 }))
 
-app.get('/api/conversations/:key/info', route(req => {
+app.get('/api/conversations/:key/info', route(async req => {
 	const { accountId, jid } = convKey(req.params.key)
-	return manager.contactInfo(accountId, jid)
+	const info = await manager.contactInfo(accountId, jid)
+	// Datos del cliente cargados desde Excel (nombre completo, saldos…)
+	if (info) info.clientData = clientDataFor(info.phone || jid.split('@')[0])
+	return info
 }))
 
 app.put('/api/conversations/:key/mute', route(req => {
@@ -773,6 +777,14 @@ app.get('/api/media/:id/:msgId', route(async (req, res) => {
 
 setupExtras({ app, route, manager })
 setupLocation({ app, route, manager, accountParam })
+
+// ---- Datos de clientes desde Excel ----
+const clientDataUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } }).single('file')
+app.post('/api/client-data', (req, res, next) => {
+	clientDataUpload(req, res, error => error ? res.status(400).json({ error: 'Selecciona un solo archivo de hasta 15 MB' }) : next())
+}, route(req => importClientData(req.file?.buffer, req.file?.originalname, req.body?.mode === 'replace' ? 'replace' : 'merge')))
+app.get('/api/client-data', route(() => clientDataStatus()))
+app.delete('/api/client-data', route(() => clearClientData()))
 
 const paymentExcelUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } }).single('file')
 app.post('/api/payment-excel', (req, res, next) => {

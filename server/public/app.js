@@ -988,6 +988,13 @@ async function openContactInfo() {
 			${info.business?.address ? `<div class="item"><span class="grow"><small>Dirección</small>${esc(info.business.address)}</span></div>` : ''}
 		</div>` : ''}
 
+		<div class="section">Datos del cliente</div>
+		<div class="group">${info.clientData
+			? info.clientData.data.map(x => `<div class="item"><span class="grow"><small>${esc(x.k)}</small>${esc(fmtClientValue(x.k, x.v))}</span></div>`).join('')
+				+ `<button class="btn" data-act="client-excel">Actualizar con otro Excel</button>`
+			: `<div class="item"><span class="grow muted">Sin datos de este cliente</span></div><button class="btn" data-act="client-excel">Cargar Excel de clientes</button>`}</div>
+		${info.clientData ? `<p class="hint">De «${esc(info.clientData.source || 'Excel')}» · ${date(info.clientData.updatedAt)}</p>` : '<p class="hint">Sube un Excel con una columna de teléfono y las que quieras (nombre completo, saldo, folio…). Aquí aparecen los datos del cliente que coincida con este número.</p>'}
+
 		<div class="group">
 			<div class="item ci-link"><span class="ci-ic">${IC.image}</span><span class="grow">Archivos, enlaces y documentos</span><span class="muted">${media.length + (info.stats.links || 0)}</span></div>
 			${thumbs.length ? `<div class="ci-grid">${thumbs.map(m => `<button class="ci-thumb" data-act="ci-media" data-val="${esc(m.id)}|${m.type}">${m.type === 'image' ? `<img src="${mediaURL({ accountId: info.accountId, id: m.id, type: m.type })}" loading="lazy" alt="" onerror="this.remove()">` : '▶︎'}</button>`).join('')}</div>` : ''}
@@ -2655,6 +2662,15 @@ function renderSettings() {
 
 			<div class="section">Almacenamiento</div>
 			<div class="group"><div class="item"><span class="grow">Datos guardados</span><span id="storage">…</span></div><div id="storage-box"></div></div>
+
+			<div class="section">Datos de clientes (Excel)</div>
+			<div class="group">
+				<div class="item"><span class="grow">Cargados</span><span id="client-data-status" class="muted">…</span></div>
+				<button class="btn" data-act="client-excel" data-val="merge">Cargar Excel (agrega y actualiza)</button>
+				<button class="btn" data-act="client-excel" data-val="replace">Reemplazar todo con un Excel nuevo</button>
+				<button class="btn danger" data-act="client-excel-clear">Borrar datos de clientes</button>
+			</div>
+			<p class="hint">El Excel necesita una columna de teléfono; las demás (nombre completo, saldo, folio, fecha…) se guardan tal cual y se ven en <b>Info. del contacto</b> de cada cliente.</p>
 			<p class="hint">Las fotos, audios y documentos más viejos que esos días se borran solos del servidor para no llenar el disco. Los mensajes de texto no se borran. Un archivo borrado a veces se puede volver a descargar al abrirlo, si WhatsApp todavía lo tiene.</p>
 
 			<div class="section">Seguridad</div>
@@ -2670,6 +2686,7 @@ function renderSettings() {
 		</div>`
 	$('#nl-name').value = prevLabel
 	loadDevices()
+	loadClientDataStatus()
 	loadWarmup()
 	api('GET', '/settings/alerts').then(r => { if ($('#al-wait')) { $('#al-wait').value = r.waitingMinutes; $('#al-daily').checked = r.dailySummary } }).catch(() => {})
 	api('GET', '/settings/storage').then(renderStorage).catch(() => {})
@@ -3324,6 +3341,12 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'contact-info': return openContactInfo()
+		case 'client-excel': return uploadClientExcel(val || 'merge')
+		case 'client-excel-clear': {
+			if (!confirm('¿Borrar todos los datos de clientes cargados desde Excel?')) return
+			try { await api('DELETE', '/client-data'); toast('Datos de clientes borrados'); loadClientDataStatus() } catch (err) { toast(err.message) }
+			return
+		}
 		case 'warmup-mentors': return openMentors(Number(val))
 		case 'warmup-detail': return openWarmupDetail(Number(val))
 		case 'wu-tab': return setWarmupTab(val)
@@ -4300,6 +4323,65 @@ function openImageViewer(src) {
 		if (e.pointerType === 'touch') { if (Date.now() - lastTap < 300) { s > fit * 1.05 ? reset() : zoomAt(fit * 2.5, e.clientX, e.clientY); lastTap = 0 } else lastTap = Date.now() }
 	}
 	v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up)
+}
+
+// ---------- Filtros en PC: arrastrar con el mouse o usar la rueda para moverlos a los lados ----------
+;(() => {
+	let drag = null
+	document.addEventListener('mousedown', e => {
+		const row = e.target.closest('.chips'); if (!row || e.button !== 0 || row.scrollWidth <= row.clientWidth) return
+		drag = { row, x: e.clientX, left: row.scrollLeft, moved: false }
+	})
+	document.addEventListener('mousemove', e => {
+		if (!drag) return
+		const dx = e.clientX - drag.x
+		if (Math.abs(dx) > 4) { drag.moved = true; drag.row.classList.add('dragging') }
+		if (drag.moved) { drag.row.scrollLeft = drag.left - dx; e.preventDefault() }
+	})
+	document.addEventListener('mouseup', () => {
+		if (!drag) return
+		const d = drag; drag = null
+		d.row.classList.remove('dragging')
+		// Si se arrastró, no cuenta como clic en el filtro
+		if (d.moved) document.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault() }, { capture: true, once: true })
+	})
+	document.addEventListener('wheel', e => {
+		const row = e.target.closest('.chips'); if (!row || row.scrollWidth <= row.clientWidth) return
+		if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault() }
+	}, { passive: false })
+})()
+
+// ---------- Datos de clientes desde Excel ----------
+// Saldo, monto, pago…: si es un número se muestra como dinero
+function fmtClientValue(k, v) {
+	const n = Number(String(v).replace(/[$,\s]/g, ''))
+	if (/saldo|monto|pago|adeudo|deuda|liquid|total|importe|capital|interes|descuento|abono/i.test(k) && /^\$?[\d,]+(\.\d+)?$/.test(String(v).trim()) && Number.isFinite(n)) return '$' + n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+	return v
+}
+function uploadClientExcel(mode = 'merge') {
+	const inp = document.createElement('input')
+	inp.type = 'file'; inp.accept = '.xlsx,.csv,.txt'
+	inp.onchange = async () => {
+		const f = inp.files[0]; if (!f) return
+		const fd = new FormData(); fd.append('file', f); fd.append('mode', mode)
+		toast('Cargando…', 20000)
+		try {
+			const res = await fetch('/api/client-data', { method: 'POST', headers: { Authorization: 'Bearer ' + S.token }, body: fd })
+			const r = await res.json()
+			if (!res.ok) throw new Error(r.error || 'No se pudo cargar')
+			toast(`Listo: ${r.saved} clientes cargados${r.invalid ? ` · ${r.invalid} sin teléfono válido` : ''}. Teléfono: «${r.phoneColumn}»${r.nameColumn ? ` · Nombre: «${r.nameColumn}»` : ''}`, 8000)
+			loadClientDataStatus()
+			if ($('#sheet .ci-head')) openContactInfo()
+		} catch (e) { toast(e.message, 7000) }
+	}
+	inp.click()
+}
+async function loadClientDataStatus() {
+	const el = $('#client-data-status'); if (!el) return
+	try {
+		const st = await api('GET', '/client-data')
+		el.textContent = st.count ? `${st.count} clientes · ${st.source ? '«' + st.source + '» · ' : ''}${new Date(st.updatedAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : 'Sin datos cargados'
+	} catch {}
 }
 
 async function boot() {
