@@ -1660,13 +1660,18 @@ export class WarmupManager {
 		const end = Math.min(24, (this.s.allDay ? 23 : this.s.endHour) + this.sleepShift(a, wd))
 		return clamp(Math.max(30, (end - h) * 60 - m) / Math.max(1, left / 2.5), 15, 120)
 	}
-	idleMin(a) { const last = this.lastSentAt().get(a.id); return last ? (Date.now() - last) / MIN : 60 }
+	// Minutos sin escribir (contando desde que despertó: en la mañana no «debe» nada de la noche)
+	idleMin(a) {
+		const now = Date.now()
+		const wake = startOfDay() + (8 + this.sleepShift(a, tzNow().wd) - (a.zoneShift || 0)) * 36e5
+		return Math.max(0, now - Math.max(this.lastSentAt().get(a.id) || 0, wake)) / MIN
+	}
 	// Cuánto va adelantado (+) o atrasado (−) con su cupo para esta hora del día
 	paceDelta(a) { return this.sentToday(a.id) - (a.target || 0) * (this.dayFrac ?? this.dayFracAt(Date.now())) }
 	overdue(a, hour, wd) {
 		if (a.grace || !(a.target >= 30) || !this.canSpeak(a, false) || this.awake(a, hour, wd) < 0.6) return 0
-		if (this.paceDelta(a) > 3) return 0 // va adelantado: que espere (si no, se queda sin cupo para la noche)
-		return this.idleMin(a) / this.paceGap(a, wd)
+		// Si va adelantado con su cupo, espera más (si no, se queda sin cupo para la noche)
+		return this.idleMin(a) / (this.paceGap(a, wd) * (this.paceDelta(a) > 3 ? 1.6 : 1))
 	}
 	paceFactor(a, strength = 1) {
 		if (a.grace || !(a.target > 0)) return 1
