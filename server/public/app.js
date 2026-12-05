@@ -4302,6 +4302,32 @@ function openImageViewer(src) {
 	v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up)
 }
 
+// ---------- Filtros en PC: arrastrar con el mouse o usar la rueda para moverlos a los lados ----------
+;(() => {
+	let drag = null
+	document.addEventListener('mousedown', e => {
+		const row = e.target.closest('.chips'); if (!row || e.button !== 0 || row.scrollWidth <= row.clientWidth) return
+		drag = { row, x: e.clientX, left: row.scrollLeft, moved: false }
+	})
+	document.addEventListener('mousemove', e => {
+		if (!drag) return
+		const dx = e.clientX - drag.x
+		if (Math.abs(dx) > 4) { drag.moved = true; drag.row.classList.add('dragging') }
+		if (drag.moved) { drag.row.scrollLeft = drag.left - dx; e.preventDefault() }
+	})
+	document.addEventListener('mouseup', () => {
+		if (!drag) return
+		const d = drag; drag = null
+		d.row.classList.remove('dragging')
+		// Si se arrastró, no cuenta como clic en el filtro
+		if (d.moved) document.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault() }, { capture: true, once: true })
+	})
+	document.addEventListener('wheel', e => {
+		const row = e.target.closest('.chips'); if (!row || row.scrollWidth <= row.clientWidth) return
+		if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { row.scrollLeft += e.deltaY; e.preventDefault() }
+	}, { passive: false })
+})()
+
 async function boot() {
 	if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
 	if (!S.token) return showLogin()

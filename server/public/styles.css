@@ -957,3 +957,5 @@ select option { background: var(--card); color: var(--text); }
 :root { --wall-web: url("/wall-web-light.svg"); }
 @media (prefers-color-scheme: dark) { :root { --wall-web: url("/wall-web-dark.svg"); } }
 .split .msgs { background: var(--wall-web) repeat, var(--chat-bg); background-size: 800px 800px, auto; }
+
+@media (hover: hover) and (pointer: fine) { .chips { cursor: grab; } .chips.dragging { cursor: grabbing; user-select: none; } .chips.dragging .chip { pointer-events: none; } }
