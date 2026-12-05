@@ -2761,7 +2761,6 @@ function warmupParts(st) {
 		banners: `
 		${st.holiday ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--accent) 14%, var(--card))">🎉 Hoy es <b>${esc(st.holiday)}</b>: tus números se felicitan, publican estados con tarjeta y platican un poco más.</div>` : ''}
 		${st.protection?.wave ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--danger) 12%, var(--card))">🌊 <b>Ola de bloqueos</b>: WhatsApp bloqueó a ${st.protection.wave.count} de tus números en 24 h. ${st.protection.wave.brake ? 'Los masivos van a la mitad.' : ''} <button class="chip" style="margin-top:6px" data-act="wu-tab" data-val="proteccion">Ver protección</button></div>` : ''}
-		${st.caution ? `<div class="wu-caution">🛡️ <b>Modo precaución</b> hasta ${new Date(st.caution.until).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}: ${esc(st.caution.reason)}. Nadie pasa de Turbo, sin historias nuevas, sin cambios de perfil ni contactos nuevos. <button class="chip" style="margin-top:6px" data-act="warmup-caution-end">Terminar precaución</button></div>` : ''}
 		${st.enabled && st.limits?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 10%, var(--card))"><b>Lo que está frenando la charla</b><br>${st.limits.map(x => esc(x)).join('<br>')}</div>` : ''}
 		${st.enabled && !p.activeConvos && st.why?.length ? `<div class="wu-caution" style="background:color-mix(in srgb, #0A84FF 12%, var(--card))">💤 <b>Ahora no hay charlas en curso</b> porque:<br>${st.why.map(x => `• ${esc(x)}`).join('<br>')}</div>` : ''}`,
 		tiles: `<div class="wu-tiles">
@@ -2799,7 +2798,7 @@ const RISK_COLOR = { bajo: 'var(--accent)', medio: 'var(--warn)', alto: '#FF6B00
 function protectionPane(pr, nums) {
 	if (!pr) return '<div class="group"><div class="item"><span class="grow muted">No se pudo cargar la protección</span></div></div>'
 	const dt = t => new Date(t).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
-	const wave = pr.wave ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--danger) 12%, var(--card))">🌊 <b>Ola de bloqueos</b>: WhatsApp bloqueó o quitó a ${pr.wave.count} de tus números en 24 h (${pr.wave.names.map(esc).join(', ')}). ${pr.wave.brake ? `Los masivos van a la mitad hasta ${dt(pr.wave.until)} y el calentamiento va con precaución.` : 'El freno de masivos está apagado.'}<br><button class="chip" style="margin-top:6px" data-act="prot-wave-end">Quitar freno</button></div>` : ''
+	const wave = pr.wave ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--danger) 12%, var(--card))">🌊 <b>Ola de bloqueos</b>: WhatsApp bloqueó o quitó a ${pr.wave.count} de tus números en 24 h (${pr.wave.names.map(esc).join(', ')}). ${pr.wave.brake ? `Los masivos van a la mitad hasta ${dt(pr.wave.until)}.` : 'El freno de masivos está apagado.'}<br><button class="chip" style="margin-top:6px" data-act="prot-wave-end">Quitar freno</button></div>` : ''
 	const risks = nums.filter(n => n.risk).sort((a, b) => b.risk.score - a.risk.score)
 	const riskRows = risks.map(n => `<div class="item" style="align-items:flex-start"><span class="grow">${esc(n.name)} <b style="color:${RISK_COLOR[n.risk.level]}">${n.risk.score} · ${n.risk.label}</b>
 		<div class="wu-risk"><i style="width:${Math.max(2, n.risk.score)}%;background:${RISK_COLOR[n.risk.level]}"></i></div>
@@ -3329,11 +3328,6 @@ document.addEventListener('click', async e => {
 		}
 		case 'prot-recheck': {
 			try { await api('POST', `/accounts/${val}/recheck`); toast('Revisando… (un solo intento)'); setTimeout(() => { if ($('#warmup-box')) loadWarmup() }, 15000) } catch (err) { toast(err.message) }
-			return
-		}
-		case 'warmup-caution-end': {
-			if (!confirm('¿Terminar el modo precaución? Tus números vuelven a la intensidad que elegiste.')) return
-			try { renderWarmupBox(await api('POST', '/warmup/caution/end')); toast('Modo precaución terminado') } catch (err) { toast(err.message) }
 			return
 		}
 		case 'warmup-test': {

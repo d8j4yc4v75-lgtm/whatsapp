@@ -169,7 +169,7 @@ export function recordBan(accountId, kind, extra = {}, at = Date.now(), silent =
 			sendPush({
 				title: `🌊 Ola de bloqueos: ${w.count} números en 24 h`,
 				body: w.brake
-					? 'WhatsApp está bloqueando tus números. Los masivos van a la mitad 24 h y el calentamiento va con precaución. Puedes quitar el freno en Calentamiento → Protección.'
+					? 'WhatsApp está bloqueando tus números. Los masivos van a la mitad 24 h. Puedes quitar el freno en Calentamiento → Protección.'
 					: 'WhatsApp está bloqueando tus números. Baja el ritmo de tus masivos.',
 				url: '/#/warmup'
 			})

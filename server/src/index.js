@@ -530,7 +530,6 @@ app.put('/api/proxies', route(req => {
 }))
 app.post('/api/proxies/check', route(() => { checkAll(manager).catch(() => {}); return { ...proxyState(), checking: true } }))
 
-app.post('/api/warmup/caution/end', route(() => { warmup.endCaution(); return warmup.status() }))
 // Protección contra bloqueos: riesgo de cada número, autopsias, lecciones, ola de bloqueos y números bloqueados
 const protectionWithRisks = () => ({
 	...protectionStatus(manager),

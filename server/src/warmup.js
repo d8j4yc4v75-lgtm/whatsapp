@@ -54,7 +54,7 @@ import { graceReply } from './warmup-talk-groups.js'
 //   tus números se guardan como contactos entre sí, fijan chats, destacan mensajes, responden estados, reenvían,
 //   hacen encuestas en el grupo y «revisan el celular» sin escribir. Racha sana: si un número va bien, cada día habla un poco más.
 //   Mezcla con masivos: un número que está haciendo masivos también platica con tus números.
-// - v4: modo precaución (si WhatsApp bloquea uno de tus números, todos bajan el ritmo 24 h), bitácora de decisiones,
+// - v4: bitácora de decisiones,
 //   «sesiones de uso» (al revisar el celular contesta varios chats en ráfaga), horario según la lada de cada número,
 //   generador de charlas, grupos de familia/trabajo/amigos y fotos/audios únicos en cada envío.
 // - v5: tarjetas generadas («Buenos días», «Feliz viernes», «Feliz cumpleaños Andrea») y stickers de texto, distintos cada vez,
@@ -415,15 +415,10 @@ export class WarmupManager {
 		this.names = new Map()
 		this.phaseSaved = new Map()
 		this.events = getJSON('warmup_events', []) // bitácora
-		this.caution = null // { until, reason } — modo precaución
-		this.cautionEndedAt = 0 // cuándo lo terminaste: lo que pasó antes ya no lo vuelve a activar
-		this.wasConnected = new Set()
-		this.blockHits = {} // número → cuándo activó precaución por bloqueo (máximo una vez por semana por número)
-		// Restricciones (se guardan: un reinicio o una restricción que «parpadea» no cuentan como nuevas)
+		// Restricciones para la bitácora (se guardan: un reinicio o una restricción que «parpadea» no se anotan como nuevas)
 		this.restrictSeen = new Set() // números con una restricción en curso
 		this.restrictOff = {} // número → desde cuándo dejó de verse restringido (si regresa en menos de 1 h es la misma)
-		this.restrictHits = {} // número → cuándo empezó su restricción (cuenta para la precaución)
-		this.restrictBase = true // sin registro guardado: las restricciones que ya había no cuentan como nuevas
+		this.restrictBase = true // sin registro guardado: las restricciones que ya había se toman como vistas
 		this.genName = null
 		this.saved = getJSON('warmup_contacts', {}) // contactos guardados entre tus números
 		this.pinned = getJSON('warmup_pinned', {}) // chats fijados por número
@@ -522,22 +517,10 @@ export class WarmupManager {
 		this.events = [{ at: Date.now(), icon, text }, ...(this.events || [])].slice(0, 60)
 		setJSON('warmup_events', this.events)
 	}
-	cautionActive() { return Boolean(this.caution && this.caution.until > Date.now()) }
-	endCaution() {
-		if (!this.cautionActive()) return
-		this.caution = null
-		// Solo un bloqueo o una restricción nuevos (después de este momento) la vuelven a activar
-		this.cautionEndedAt = Date.now()
-		this.snap = null
-		this.dirty = true
-		this.logEvent('🛡️', 'Terminaste el modo precaución')
-		this.persist(true)
-	}
 	// Qué está frenando la charla ahora (se muestra siempre que algo limite a tus números)
 	limits(snap) {
 		const L = snap.list, out = []
 		const n = (f, t) => { const c = L.filter(f).length; if (c) out.push(t(c)) }
-		// (el modo precaución tiene su propio aviso arriba)
 		n(a => a.grace, c => `🆕 ${c} número(s) llevan menos de 24 h vinculados: solo reciben mensajes`)
 		n(a => !a.grace && (a.phase ?? 4) <= 2 && a.fast, c => `🚀 ${c} número(s) en arranque: platican mucho con todos tus números, sobre todo contestando (tope ${capFor(1, true)}–${capFor(3, true)} al día)`)
 		{ const f = Math.max(0, ...L.map(a => a.feed || 0)); n(a => a.feed > 0, c => `🤝 ${c} número(s) maduros platican hasta ${f} mensajes más al día para darles conversación a los nuevos`) }
@@ -585,9 +568,8 @@ export class WarmupManager {
 		setJSON('warmup_state', {
 			convos: [...this.convos.values()], queue: this.queue, checks: this.checks, fails: this.fails, flags: this.flags,
 			nextConvoAt: this.nextConvoAt, recent: this.recent, seq: this.seq, avgLines: this.avgLines, follows: this.follows, quality: this.quality,
-			arcs: this.arcs, bdays: this.bdays, streak: this.streak, caution: this.caution, initLog: this.initLog,
-			cautionEndedAt: this.cautionEndedAt, blockHits: this.blockHits, restrictSeen: [...this.restrictSeen], restrictOff: this.restrictOff,
-			restrictHits: this.restrictHits, restrictAt: this.restrictAt || 0
+			arcs: this.arcs, bdays: this.bdays, streak: this.streak, initLog: this.initLog,
+			restrictSeen: [...this.restrictSeen], restrictOff: this.restrictOff, restrictAt: this.restrictAt || 0
 		})
 		if (this.talk.dirty) { this.talk.dirty = false; setJSON('warmup_talk', this.talk) }
 		if (this.historyDirty) { this.historyDirty = false; setJSON('warmup_history', this.history.slice(0, MAX_HISTORY)) }
@@ -607,12 +589,7 @@ export class WarmupManager {
 		this.quality = st.quality && typeof st.quality === 'object' ? st.quality : {}
 		this.streak = st.streak && typeof st.streak === 'object' ? st.streak : {}
 		this.initLog = st.initLog && typeof st.initLog === 'object' ? st.initLog : {}
-		if (st.caution?.until > now) this.caution = st.caution
-		const recent = (o, ms) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, t]) => Number(t) > now - ms))
-		this.cautionEndedAt = Number(st.cautionEndedAt) || 0
-		this.blockHits = recent(st.blockHits, 7 * DAY)
-		this.restrictHits = recent(st.restrictHits, DAY)
-		this.restrictOff = recent(st.restrictOff, 7 * DAY)
+		this.restrictOff = Object.fromEntries(Object.entries(st.restrictOff && typeof st.restrictOff === 'object' ? st.restrictOff : {}).filter(([, t]) => Number(t) > now - 7 * DAY))
 		// El registro de restricciones vale si se revisó hace poco (si estuvo apagado mucho tiempo, se toma lo que hay como ya visto)
 		if (Array.isArray(st.restrictSeen) && now - (Number(st.restrictAt) || 0) < 6 * 36e5) {
 			this.restrictSeen = new Set(st.restrictSeen)
@@ -809,8 +786,7 @@ export class WarmupManager {
 	multiplierFor(a) {
 		const m = INTENSITY[this.s.intensity || 'normal'] * (this.boostActive() ? BOOST : 1)
 		const sound = !a.restricted && !a.slow && !a.recovering && !a.resting && (a.level === 'green' || (a.level === 'yellow' && !(a.h?.rejections72h > 0)))
-		const out = sound ? m : Math.min(1, m)
-		return this.cautionActive() ? Math.min(out, 2) : out // modo precaución: hasta Turbo (sin Máximo ni sesión intensiva encima)
+		return sound ? m : Math.min(1, m)
 	}
 	// Racha sana: +4% por cada día seguido sin problemas (hasta +50%)
 	streakBonus(a) {
@@ -967,7 +943,7 @@ export class WarmupManager {
 		const rows = q.accounts.all()
 		this.names = personaNames(rows.map(r => r.id))
 		this.rows = rows
-		// Primera vuelta sin registro guardado: las restricciones que ya había se toman como vistas (no activan precaución)
+		// Primera vuelta sin registro guardado: las restricciones que ya había se toman como vistas (no se anotan como nuevas)
 		if (this.restrictBase) {
 			this.restrictBase = false
 			for (const row of rows) if (row.restricted_until) this.restrictSeen.add(row.id)
@@ -977,20 +953,7 @@ export class WarmupManager {
 		else if (now - (this.restrictAt || 0) > 10 * MIN) { this.restrictAt = now; this.dirty = true }
 		for (const row of rows) {
 			const sst = this.manager.sessions.get(row.id)?.status
-			// Si WhatsApp bloquea a uno de tus números, todos bajan el ritmo 24 h por precaución
-			// (una vez por semana por número: si se desbloquea y lo vuelve a bloquear no se repite)
-			if (sst === 'blocked' && this.wasConnected.has(row.id)) {
-				this.wasConnected.delete(row.id)
-				if (!(now - (this.blockHits[row.id] || 0) < 7 * DAY)) {
-					this.blockHits[row.id] = now
-					this.caution = { until: now + DAY, reason: `WhatsApp bloqueó a ${row.name}`, at: now }
-					this.dirty = true
-					this.logEvent('🛡️', `WhatsApp bloqueó a ${row.name}: modo precaución 24 h (todos hablan menos, sin historias nuevas ni cambios de perfil)`)
-					sendPush({ title: `🛡️ Modo precaución: WhatsApp bloqueó a ${row.name}`, body: 'El calentamiento bajó el ritmo de todos tus números durante 24 h para no llamar la atención.', url: '/#/warmup' })
-				}
-			}
 			if (sst !== 'connected') continue
-			this.wasConnected.add(row.id)
 			row.seasoned = this.seasonedOf(row)
 			const a = { ...row, grace: this.linkedHours(row) < (row.seasoned ? SEASONED_GRACE_HOURS : GRACE_HOURS), campaign: camp.get(row.id) || 0 }
 			let h = null
@@ -1014,17 +977,6 @@ export class WarmupManager {
 					this.restrictSeen.add(a.id)
 					this.dirty = true
 					this.logEvent('⛔', `WhatsApp restringió a ${a.name}: solo contesta hasta que se le quite`)
-					// Dos o más números restringidos en 24 h: WhatsApp está más estricto → modo precaución 12 h.
-					// Cuenta cada número una vez al día y solo lo que pasó después de que terminaste la precaución.
-					if (!(now - (this.restrictHits[a.id] || 0) < DAY)) {
-						this.restrictHits[a.id] = now
-						const n = Object.values(this.restrictHits).filter(t => now - t < DAY && t > this.cautionEndedAt).length
-						if (n >= 2 && !this.cautionActive()) {
-							this.caution = { until: now + 12 * 36e5, reason: `${n} de tus números fueron restringidos en 24 h`, at: now }
-							this.logEvent('🛡️', `${n} restricciones en 24 h: modo precaución 12 h`)
-							sendPush({ title: '🛡️ Modo precaución: varias restricciones', body: `WhatsApp restringió a ${n} de tus números en 24 h. El calentamiento bajó el ritmo 12 h.`, url: '/#/warmup' })
-						}
-					}
 				}
 			}
 			else if (this.restrictSeen.has(a.id)) {
@@ -1208,7 +1160,6 @@ export class WarmupManager {
 		if (list.length < 2) return [`Necesitas al menos 2 números conectados (ahora: ${list.length})`]
 		if (!this.inWindow(h)) out.push('Es fuera del horario que elegiste')
 		else if (CURVE[h] < 0.15) out.push('Es de madrugada: casi todos «duermen» y solo hay charla muy de vez en cuando (así se ve natural)')
-		if (this.cautionActive()) out.push(`Modo precaución: ${this.caution.reason}`)
 		const speakers = list.filter(a => this.canSpeak(a, false))
 		if (!speakers.length) {
 			const grace = list.filter(a => a.grace).length, quota = list.filter(a => !a.grace && a.target > 0 && this.sentToday(a.id) >= a.target).length
@@ -1266,7 +1217,6 @@ export class WarmupManager {
 			customCount: this.custom.length,
 			groupsList: allGroups, // (no «groups»: ese nombre es el interruptor de los ajustes)
 			events: (this.events || []).slice(0, 25),
-			caution: this.cautionActive() ? this.caution : null,
 			uniqueMedia: this.uniqueSent || 0,
 			generatedMedia: this.genSent || 0,
 			holiday: holidayOf()?.title || null,
@@ -1468,7 +1418,7 @@ export class WarmupManager {
 		// Hasta 3 grupos (amigos, familia, trabajo) según cuántos números haya; uno nuevo cada 2 días como máximo
 		const maxGroups = ok.length >= 6 ? 3 : ok.length >= 4 ? 2 : 1
 		const lastCreated = Math.max(0, ...groups.map(g => g.at || 0))
-		if (groups.length < maxGroups && !this.cautionActive() && ok.length >= 3 && now - (this.lastGroupTry || 0) > 6 * 36e5 && (!groups.length || now - lastCreated > 2 * DAY)) {
+		if (groups.length < maxGroups && ok.length >= 3 && now - (this.lastGroupTry || 0) > 6 * 36e5 && (!groups.length || now - lastCreated > 2 * DAY)) {
 			this.lastGroupTry = now
 			const have = new Set(groups.map(g => this.kindOf(g)))
 			const kind = ['amigos', 'familia', 'trabajo'].find(k => !have.has(k))
@@ -2051,7 +2001,7 @@ export class WarmupManager {
 		const late = mo.late && !force
 		if (late && (!canReply || this.gapDays(starter, partner) === null)) return 'none'
 		// De vez en cuando, una historia corta del banco anterior («¿comemos el jueves?»)
-		if (!late && canReply && minPhase >= 2 && !this.cautionActive() && this.arcs.length < 30 && Math.random() < 0.05 && !this.arcs.some(x => pairKey(x.a, x.b) === pairKey(starter.id, partner.id))) {
+		if (!late && canReply && minPhase >= 2 && this.arcs.length < 30 && Math.random() < 0.05 && !this.arcs.some(x => pairKey(x.a, x.b) === pairKey(starter.id, partner.id))) {
 			const def = pick(ARCS.filter(x => x.rels.includes(rel)))
 			if (def) {
 				const built = buildArc(def, startOfDay(), wd)
@@ -2402,7 +2352,7 @@ export class WarmupManager {
 			}
 			const third = snap.list.find(a => !c.members.includes(a.id))
 			// Muy de vez en cuando manda algo que era para otro chat y lo borra para todos
-			if (!c.group && !this.cautionActive() && (speaker.phase ?? 4) >= 3 && this.roomLeft(speaker) > 4 && Math.random() < 0.015) ids.push(...await this.wrongMessage(session, speaker, toJid))
+			if (!c.group && (speaker.phase ?? 4) >= 3 && this.roomLeft(speaker) > 4 && Math.random() < 0.015) ids.push(...await this.wrongMessage(session, speaker, toJid))
 			ids.push(...await this.sendLine(session, speaker, toJid, line, { quoted, third, reply: answering && !afterQuestion && !resumed, chat, room: this.roomLeft(speaker) - ids.length }))
 			for (let k = 0; k < ids.length; k++) this.log(speaker.id, one?.id)
 			c.n += ids.length
@@ -2501,7 +2451,7 @@ export class WarmupManager {
 
 	// De vez en cuando cambia la info del perfil (cada 10–22 días) o la foto (cada 35–65 días, o si no tiene)
 	async maybeProfileChange(snap) {
-		if (!this.s.profiles || this.cautionActive() || Math.random() > 0.3) return
+		if (!this.s.profiles || Math.random() > 0.3) return
 		const now = Date.now()
 		const cands = snap.list.filter(a => !a.grace && a.level !== 'red' && !a.restricted && !this.flagged(a.id) && !this.busyReal(a.id))
 		for (const a of cands.sort(() => Math.random() - 0.5)) {
@@ -2537,7 +2487,7 @@ export class WarmupManager {
 
 	// Tus números se guardan como contactos entre sí (después de haber platicado), con el nombre que les pusiste
 	async maybeSaveContact(snap) {
-		if (!this.s.contacts || this.cautionActive() || Math.random() > 0.6) return
+		if (!this.s.contacts || Math.random() > 0.6) return
 		const now = Date.now()
 		const cands = []
 		for (const a of snap.list) {
