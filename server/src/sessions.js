@@ -848,6 +848,9 @@ export class Session {
 		if (fromMe) stmt.setChatUnread.run(0, this.accountId, jid)
 
 		const formatted = this.manager.formatMessage(stmt.getMessage.get(this.accountId, key.id))
+		// Chat archivado o silenciado: la app no suena (como WhatsApp)
+		const chatRow = db.prepare('SELECT archived, muted FROM chats WHERE account_id = ? AND jid = ?').get(this.accountId, jid)
+		formatted.silent = Boolean(chatRow?.archived || chatRow?.muted || internal)
 		this.manager.emit('event', { type: 'message', data: formatted })
 		this.manager.emit('event', { type: 'conversation.update', data: this.manager.conversation(this.accountId, jid) })
 
@@ -871,7 +874,7 @@ export class Session {
 			}
 			const conv = this.manager.conversation(this.accountId, jid)
 			const account = stmt.getAccount.get(this.accountId)
-			if (!conv?.muted) sendPush({
+			if (!conv?.muted && !conv?.archived) sendPush({
 				title: `${intent ? INTENTS[intent].tag + ' · ' : ''}${conv?.name || jid.split('@')[0]} · ${account?.name}`,
 				body: (isGroup && row.sender_name ? `${row.sender_name}: ` : '') + preview(row),
 				jid: `${this.accountId}:${jid}`,

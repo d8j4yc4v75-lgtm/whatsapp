@@ -944,3 +944,6 @@ select option { background: var(--card); color: var(--text); }
 .wu-autopsy summary small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .wu-autopsy > small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 5px; line-height: 1.35; }
 .risk-chip { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 10px; color: #fff; vertical-align: 1px; }
+
+/* La lista no brinca cuando cambia una fila */
+#convs, #view { overflow-anchor: none; }

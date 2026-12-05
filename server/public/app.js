@@ -358,7 +358,7 @@ function handleEvent({ type, data }) {
 		case 'message':
 			insertMsg(data)
 			// Sonido al llegar un mensaje nuevo de un cliente (con la app abierta)
-			if (!data.fromMe && Date.now() - data.ts < 60000 && !String(data.jid).endsWith('@g.us')) beep()
+			if (!data.fromMe && !data.silent && !conv(`${data.accountId}:${data.jid}`)?.archived && Date.now() - data.ts < 60000 && !String(data.jid).endsWith('@g.us')) beep()
 			break
 		case 'message.status':
 			for (const list of Object.values(S.msgs)) {
@@ -618,7 +618,10 @@ function renderInboxList() {
 	list.forEach((c, idx) => {
 		const html = convRowHtml(c, d)
 		let it = prev.get(c.key)
-		if (!it || it.html !== html) { const li = document.createElement('li'); li.innerHTML = html; it = { html, node: li } }
+		// La fila que cambió (por ejemplo, la que abriste) se actualiza en su lugar: así no se mueven las demás
+		// ni brinca la lista
+		if (!it) { const li = document.createElement('li'); li.innerHTML = html; it = { html, node: li } }
+		else if (it.html !== html) { it.node.innerHTML = html; it.html = html }
 		next.set(c.key, it)
 		if (el.children[idx] !== it.node) el.insertBefore(it.node, el.children[idx] || null)
 	})
