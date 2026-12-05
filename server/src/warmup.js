@@ -1278,6 +1278,7 @@ export class WarmupManager {
 			let fill = false
 			if (Date.now() >= this.nextFillAt) {
 				this.nextFillAt = Date.now() + rnd(0.5, 1.5) * MIN
+				this.dayFrac = this.dayFracAt(Date.now())
 				fill = this.needsFill(snap, h, m, wd)
 			}
 			const regular = Date.now() >= this.nextConvoAt
@@ -1614,17 +1615,17 @@ export class WarmupManager {
 	// Solo rellena si va atrasado respecto a la curva del día, para que el cupo alcance hasta la noche.
 	needsFill(snap, h, m, wd) {
 		if (!this.inWindow(h) || CURVE[h] < 0.4) return false
-		// Constancia: alguien despierto y con cupo ya lleva más de lo normal sin escribir
-		if (snap.list.some(a => this.overdue(a, h, wd) > 1 && this.live(a.id) && !this.flagged(a.id) && !this.busyReal(a.id))) return true
-		const awake = snap.list.filter(a => this.canSpeak(a, false) && this.awake(a, h, wd) >= 0.5)
-		const desired = Math.floor(awake.length * (this.hot() ? 0.5 : 0.3) * CURVE[h])
-		if (this.liveIds().n >= desired) return false
 		const total = snap.list.reduce((n, a) => n + a.target, 0)
 		if (!total) return false
 		const sent = snap.list.reduce((n, a) => n + Math.min(a.target, this.sentToday(a.id)), 0)
 		const end = this.s.allDay ? 24 : this.s.endHour
 		const daySum = this.s.allDay ? DAY_SUM : curveSpan(this.s.startHour, this.s.endHour)
 		const expected = 1 - curveLeft(h, m, end) / daySum
+		// Constancia: alguien despierto y con cupo ya lleva más de lo normal sin escribir (si en total no van adelantados)
+		if (sent / total < expected + 0.03 && snap.list.some(a => this.overdue(a, h, wd) > 1 && this.live(a.id) && !this.flagged(a.id) && !this.busyReal(a.id))) return true
+		const awake = snap.list.filter(a => this.canSpeak(a, false) && this.awake(a, h, wd) >= 0.5)
+		const desired = Math.floor(awake.length * (this.hot() ? 0.5 : 0.3) * CURVE[h])
+		if (this.liveIds().n >= desired) return false
 		return sent / total < expected - 0.02
 	}
 	// Charlas a la vez como máximo (en total)
@@ -1660,8 +1661,11 @@ export class WarmupManager {
 		return clamp(Math.max(30, (end - h) * 60 - m) / Math.max(1, left / 2.5), 15, 120)
 	}
 	idleMin(a) { const last = this.lastSentAt().get(a.id); return last ? (Date.now() - last) / MIN : 60 }
+	// Cuánto va adelantado (+) o atrasado (−) con su cupo para esta hora del día
+	paceDelta(a) { return this.sentToday(a.id) - (a.target || 0) * (this.dayFrac ?? this.dayFracAt(Date.now())) }
 	overdue(a, hour, wd) {
 		if (a.grace || !(a.target >= 30) || !this.canSpeak(a, false) || this.awake(a, hour, wd) < 0.6) return 0
+		if (this.paceDelta(a) > 3) return 0 // va adelantado: que espere (si no, se queda sin cupo para la noche)
 		return this.idleMin(a) / this.paceGap(a, wd)
 	}
 	paceFactor(a, strength = 1) {
@@ -1671,7 +1675,9 @@ export class WarmupManager {
 		const recent = (this.recentSent.get(a.id) || []).filter(t => now - t < 30 * MIN).length
 		if (recent > 2 * Math.max(2, a.target / 28)) f *= 0.5
 		// Va adelantado con su cupo para esta hora: que se espacie (si no, se le acaba antes de la noche)
-		if (this.sentToday(a.id) > a.target * (this.dayFrac ?? 0.5) * 1.15 + 4) f *= 0.5
+		const d = this.paceDelta(a)
+		if (d > Math.max(4, a.target * 0.1)) f *= 0.25
+		else if (d > 2) f *= 0.6
 		return f
 	}
 	inConvoWith(a, b) { for (const c of this.convos.values()) if (c.members.includes(a) && c.members.includes(b)) return true; return false }
