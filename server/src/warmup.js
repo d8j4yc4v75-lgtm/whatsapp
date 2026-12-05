@@ -419,6 +419,7 @@ export class WarmupManager {
 		this.groups = getJSON('warmup_groups', [])
 		this.stories = getJSON('warmup_stories', {})
 		this.follows = [] // seguimientos pendientes { from, to, lines, at }
+		this.recentSent = new Map() // mensajes de la última hora por número (para el ritmo parejo)
 		this.history = getJSON('warmup_history', []) // últimas charlas
 		this.quality = {} // últimas pruebas de entrega por número: ok | slow | fail
 		this.profileLog = getJSON('warmup_profile', {}) // cambios de perfil hechos por el calentamiento
@@ -622,6 +623,10 @@ export class WarmupManager {
 		q.log.run(from, to ?? null, now)
 		this.loadCounters()
 		this.sent.set(from, (this.sent.get(from) || 0) + 1)
+		this.lastSentAt().set(from, now)
+		const rs = this.recentSent.get(from) || []
+		rs.push(now)
+		this.recentSent.set(from, rs.filter(t => now - t < 60 * MIN))
 		if (to != null) {
 			this.recv.set(to, (this.recv.get(to) || 0) + 1)
 			this.pairs.set(from < to ? `${from}:${to}` : `${to}:${from}`, now)
@@ -1161,6 +1166,7 @@ export class WarmupManager {
 			arcs: this.arcs.filter(x => snap.byId.has(x.a) && snap.byId.has(x.b)).slice(0, 12).map(x => ({ key: x.key, a: x.a, b: x.b, eventAt: x.eventAt, step: x.i, steps: x.steps.length, nextAt: x.steps[x.i]?.at || null })),
 			birthdays: list.filter(a => birthdayOf(a.id) === dayOfYear()).map(a => a.id),
 			contactsSaved: Object.values(this.saved).filter(x => x?.ok).length,
+			constancy: this.constancyList(),
 			numbers: list.map(a => ({
 				id: a.id, name: a.name, sentToday: this.sentToday(a.id), receivedToday: this.recvToday(a.id), target: a.target,
 				ageDays: this.ageDays(a), asleep: this.awake(a, h, wd) < 0.15, grace: a.grace, resting: a.resting,
@@ -1299,6 +1305,10 @@ export class WarmupManager {
 
 	async housekeeping(snap) {
 		const now = Date.now()
+		{
+			const sod = startOfDay()
+			for (const row of q.accounts.all().filter(r => this.constCache?.get(r.id)?.sod !== sod).slice(0, 3)) this.constancyOf(row.id)
+		}
 		// Perfil (foto, nombre, info) de un número a la vez, cada 12 h
 		const stale = snap.list.find(a => (this.profiles.get(a.id)?.at || 0) < now - 12 * 36e5)
 		if (stale) {
@@ -1517,6 +1527,8 @@ export class WarmupManager {
 		if (!this.talkedToday(st.id, x.id)) w *= (x.phase ?? 4) <= 2 ? 2.2 : 1.6
 		// Número nuevo (fases 1 y 2) que va atrasado con su cupo del día: tus números le escriben más (él casi no inicia)
 		w *= 1 + 3 * this.newbieLag(x)
+		// Ritmo parejo: más a quien lleva rato sin escribir
+		w *= this.paceFactor(x, 0.7)
 		// Al recién vinculado le escriben varios distintos (no siempre el mismo); al que ya no tiene cupo, poco
 		if (x.grace) w *= this.talkedToday(st.id, x.id) ? 0.15 : 1.4
 		else if (!this.canSpeak(x, false)) w *= 0.35
@@ -1580,7 +1592,7 @@ export class WarmupManager {
 			if (!canReply) r = buildOneShot({ ...x, freshB: Boolean(partner.grace) }) // aún no contesta: un mensaje suelto
 			else {
 				// Con poco cupo, un solo tema
-				x.short = opts.short || mo.late || Math.min(starter.target - this.sentToday(starter.id), partner.target - this.sentToday(partner.id)) < 6
+				x.short = opts.short || mo.late || Math.random() < 0.3 || Math.min(starter.target - this.sentToday(starter.id), partner.target - this.sentToday(partner.id)) < 6
 				r = buildConvo(x)
 			}
 		} catch { r = null }
@@ -1602,9 +1614,11 @@ export class WarmupManager {
 	// Solo rellena si va atrasado respecto a la curva del día, para que el cupo alcance hasta la noche.
 	needsFill(snap, h, m, wd) {
 		if (!this.inWindow(h) || CURVE[h] < 0.4) return false
+		// Constancia: alguien despierto y con cupo ya lleva más de lo normal sin escribir
+		if (snap.list.some(a => this.overdue(a, h, wd) > 1 && this.live(a.id) && !this.flagged(a.id) && !this.busyReal(a.id))) return true
 		const awake = snap.list.filter(a => this.canSpeak(a, false) && this.awake(a, h, wd) >= 0.5)
 		const desired = Math.floor(awake.length * (this.hot() ? 0.5 : 0.3) * CURVE[h])
-		if (this.convos.size >= desired) return false
+		if (this.liveIds().n >= desired) return false
 		const total = snap.list.reduce((n, a) => n + a.target, 0)
 		if (!total) return false
 		const sent = snap.list.reduce((n, a) => n + Math.min(a.target, this.sentToday(a.id)), 0)
@@ -1616,6 +1630,43 @@ export class WarmupManager {
 	// Charlas a la vez como máximo (en total)
 	maxActive(list) { const m = Math.max(MAX_ACTIVE, Math.ceil(list.length * 0.8)); return Math.min(this.hot() ? m + 6 : m, list.length * (this.hot() ? 1.5 : 1)) }
 	convCount(id) { let n = 0; for (const c of this.convos.values()) if (c.members.includes(id)) n++; return n }
+	// Charlas «en vivo»: con un mensaje hace menos de 8 min o con el siguiente a punto de salir. Una charla que espera
+	// a que el otro conteste (tarda en ver el mensaje) no ocupa: mientras, platica en otros chats, como una persona
+	liveIds() {
+		const now = Date.now()
+		const soon = new Set(this.queue.filter(e => e.kind === 'say' && e.at - now < 5 * MIN).map(e => e.convoId))
+		const live = [...this.convos.values()].filter(c => now - (c.lastAt || 0) < 8 * MIN || soon.has(c.id))
+		const per = new Map()
+		for (const c of live) for (const id of c.members) per.set(id, (per.get(id) || 0) + 1)
+		return { n: live.length, per }
+	}
+	// Cuándo escribió por última vez cada número (al arrancar sale de la bitácora)
+	lastSentAt() {
+		if (!this.lastSent) {
+			this.lastSent = new Map()
+			try { for (const r of db.prepare('SELECT account_id AS id, MAX(ts) AS t FROM warmup_log WHERE ts > ? GROUP BY account_id').all(Date.now() - DAY)) this.lastSent.set(r.id, r.t) } catch {}
+		}
+		return this.lastSent
+	}
+	// Ritmo parejo todo el día (como un número que platica con distintos chats de la mañana a la noche, no una hora sí
+	// y otra no): al que lleva rato sin escribir le toca más; al que acaba de escribir mucho, menos
+	// Hueco normal entre charlas según su cupo (con 80 al día, cada ~25 min); más de eso ya «le toca»
+	paceGap(a) { return clamp(14 * 60 / Math.max(1, a.target / 2.5), 25, 90) }
+	overdue(a, hour, wd) {
+		if (a.grace || !(a.target >= 30) || !this.canSpeak(a, false) || this.awake(a, hour, wd) < 0.6) return 0
+		const last = this.lastSentAt().get(a.id)
+		return (last ? (Date.now() - last) / MIN : 120) / this.paceGap(a)
+	}
+	paceFactor(a, strength = 1) {
+		if (a.grace || !(a.target > 0)) return 1
+		const now = Date.now()
+		const last = this.lastSentAt().get(a.id)
+		const idle = last ? (now - last) / MIN : 45
+		let f = 1 + clamp((idle - 10) / 20, 0, 3) * strength
+		const recent = (this.recentSent.get(a.id) || []).filter(t => now - t < 30 * MIN).length
+		if (recent > 2 * Math.max(2, a.target / 28)) f *= 0.5
+		return f
+	}
 	inConvoWith(a, b) { for (const c of this.convos.values()) if (c.members.includes(a) && c.members.includes(b)) return true; return false }
 	pairToday(a, b) {
 		const d = dayKey()
@@ -1627,9 +1678,11 @@ export class WarmupManager {
 	spawn(snap, hour, wd, force = false) {
 		const list = snap.list
 		const hot = this.hot()
-		if (this.convos.size >= this.maxActive(list)) return 'busy'
-		const perNumber = hot ? PER_NUMBER + 1 : PER_NUMBER
-		const busyIds = new Set([...this.convos.values()].flatMap(c => c.members).filter(id => this.convCount(id) >= perNumber))
+		const live = this.liveIds()
+		if (live.n >= this.maxActive(list)) return 'busy'
+		// Charlas en vivo a la vez por número: 2 (3 si platica mucho, como alguien con varios chats abiertos)
+		const perNumber = id => (hot ? PER_NUMBER + 1 : PER_NUMBER) + ((snap.byId.get(id)?.target || 0) >= 60 ? 1 : 0)
+		const busyIds = new Set([...live.per].filter(([id, n]) => n >= perNumber(id)).map(([id]) => id))
 		const free = a => !busyIds.has(a.id) && this.live(a.id) && !this.flagged(a.id) && !this.busyReal(a.id)
 		const ready = list.filter(a => free(a) && this.canSpeak(a, false) && !a.restricted) // un restringido no inicia charlas
 		const mo = moments(hour, wd)
@@ -1769,6 +1822,7 @@ export class WarmupManager {
 			if (!force && aw < 0.25) continue // dormido: no empieza charlas (sí contesta cuando despierta)
 			const ws = (force ? 1 : aw ** 1.5) * left * (kids.length ? 1.5 : 1) *
 				((st.phase ?? 4) <= 1 ? 0.6 : 1) * // en sus primeros días inicia menos: sobre todo le escriben y contesta
+				this.paceFactor(st) * // el que lleva rato sin escribir, más (ritmo parejo todo el día)
 				(campaignRecent(st.id, now - 30 * MIN) ? 1.6 : 1) // si está haciendo masivos, platica entre envíos
 			if (!(ws > 0)) continue
 			const wps = ps.map(x => [x, this.partnerWeight(st, x, hour, wd)])
@@ -1776,7 +1830,10 @@ export class WarmupManager {
 			if (!(tot > 0)) continue
 			for (const [x, w] of wps) if (w > 0) cands.push({ st, x, w: ws * w / tot })
 		}
-		const sel = weighted(cands, c => c.w)
+		// Constancia: si alguien ya lleva mucho sin escribir, la charla nueva es con él (sin huecos de horas)
+		const due = list.filter(a => free(a) && this.overdue(a, hour, wd) > 1).sort((a, b) => this.overdue(b, hour, wd) - this.overdue(a, hour, wd))[0]
+		const mine = due ? cands.filter(c => c.st.id === due.id || c.x.id === due.id) : []
+		const sel = weighted(mine.length ? mine : cands, c => c.w)
 		if (!sel) return list.some(a => busyIds.has(a.id) && this.canSpeak(a, false)) || this.convos.size ? 'busy' : 'none'
 		const starter = sel.st, partner = sel.x
 		const rel = relOf(starter.id, partner.id)
@@ -2410,6 +2467,65 @@ export class WarmupManager {
 		}
 	}
 
+	// ---- Constancia: cómo usa WhatsApp cada número (7 días completos, de sus mensajes reales sin contar masivos) ----
+	// En cuántas horas del día escribe (8 a 22 h), con cuántos chats distintos por hora, su hueco más largo sin escribir
+	// y cuántos masivos manda al día. Los que platican parejo todo el día con distintos chats son los que más aguantan.
+	constancyOf(id, fresh = false) {
+		this.constCache ||= new Map()
+		const hit = this.constCache.get(id)
+		const sod = startOfDay()
+		if (hit && hit.sod === sod && !fresh) return hit.v
+		const row = q.accounts.all().find(r => r.id === id)
+		let v = null
+		if (row) {
+			const W0 = 8, W1 = 22, from = sod - 7 * DAY
+			try {
+				const camp = db.prepare("SELECT message_id AS id, sent_at AS t FROM campaign_items WHERE sent_by = ? AND status = 'sent' AND sent_at >= ? AND sent_at < ?").all(id, from, sod)
+				const skip = new Set(camp.map(r => r.id).filter(Boolean))
+				const mine = db.prepare("SELECT id, remote_jid AS j, ts FROM messages WHERE account_id = ? AND from_me = 1 AND ts >= ? AND ts < ? AND remote_jid NOT LIKE '%broadcast' ORDER BY ts").all(id, from, sod).filter(m => !skip.has(m.id))
+				const linked = Math.max(row.linked_at || 0, row.rest_ended_at || 0)
+				const days = []
+				for (let d = 0; d < 7; d++) {
+					const ds = from + d * DAY, ws = ds + W0 * 36e5, we = ds + W1 * 36e5
+					if (linked > ws) continue // aún no estaba vinculado (o se vinculó a medio día)
+					const dm = mine.filter(m => m.ts >= ws && m.ts < we)
+					const hours = new Map()
+					for (const m of dm) { const hh = Math.floor((m.ts - ds) / 36e5); if (!hours.has(hh)) hours.set(hh, new Set()); hours.get(hh).add(m.j) }
+					let gap = 0, prev = ws
+					for (const m of dm) { gap = Math.max(gap, m.ts - prev); prev = m.ts }
+					gap = Math.max(gap, we - prev)
+					const all = mine.filter(m => m.ts >= ds && m.ts < ds + DAY)
+					days.push({ active: hours.size, chats: hours.size ? [...hours.values()].reduce((n, x) => n + x.size, 0) / hours.size : 0, gap: gap / MIN, sent: all.length, distinct: new Set(all.map(m => m.j)).size, camp: camp.filter(r => r.t >= ds && r.t < ds + DAY).length })
+				}
+				if (days.length) {
+					const avg = k => days.reduce((n, x) => n + x[k], 0) / days.length
+					const gaps = days.map(x => x.gap).sort((a, b) => a - b)
+					v = {
+						days: days.length, hours: W1 - W0,
+						activeHours: Math.round(avg('active') * 10) / 10,
+						activePct: Math.round(avg('active') / (W1 - W0) * 100),
+						chatsPerHour: Math.round(avg('chats') * 10) / 10,
+						gapMin: Math.round(gaps[Math.floor(gaps.length / 2)]),
+						perDay: Math.round(avg('sent')),
+						chatsPerDay: Math.round(avg('distinct')),
+						campPerDay: Math.round(avg('camp'))
+					}
+				}
+			} catch { v = null }
+		}
+		this.constCache.set(id, { sod, v })
+		return v
+	}
+	// Ranking de constancia de todos tus números (se calcula uno por uno en segundo plano; aquí solo se lee)
+	constancyList() {
+		const out = []
+		for (const row of q.accounts.all()) {
+			const v = this.constCache?.get(row.id)?.v
+			if (v) out.push({ id: row.id, name: row.name, ...v })
+		}
+		return out.sort((a, b) => b.activePct - a.activePct || a.gapMin - b.gapMin)
+	}
+
 	// ---- Ficha de un número ----
 	numberDetail(id) {
 		const snap = this.snapshot()
@@ -2466,6 +2582,7 @@ export class WarmupManager {
 		})()
 		return {
 			id, name: a.name, persona: this.names.get(id) || null, phase: a.phase, phaseLabel: PHASES[a.phase]?.label, phaseNext: this.phaseNext(a) || PHASES[a.phase]?.next, fast: fastInfo,
+			constancy: this.constancyOf(id),
 			phaseProgress: this.phaseProgress(a), maturity: a.mature, target: a.target, sentToday: this.sentToday(id), ageDays: age, etaDays,
 			days, plan, zoneShift: a.zoneShift || 0, streak: this.streak[id]?.n || 0,
 			partners: [...partners].sort((x, y) => y[1] - x[1]).map(([o, n]) => ({ id: o, name: snap.byId.get(o)?.name || `#${o}`, n, rel: relOf(id, o) })),

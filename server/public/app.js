@@ -849,6 +849,12 @@ async function openWarmupDetail(id) {
 			<div class="item"><span class="grow" style="font-size:15px">${d.fast.on ? '🚀 Activo: tus números le escriben seguido y él contesta. Adelanta fases (día 2 y día 5) y queda listo para masivos desde el día 10.' : `🐢 Va a ritmo normal: ${esc(d.fast.why || 'aún no cumple')}. Pasa de fase los días 3 y 7, y queda listo el día 14.`}</span></div>
 			${d.fast.checks.map(c => `<div class="item"><span style="width:22px;text-align:center">${c.ok ? '✅' : '⬜️'}</span><span class="grow" style="font-size:15px">${esc(c.text)}</span></div>`).join('')}
 		</div>` : ''}
+		${d.constancy ? `<div class="section">Constancia (últimos 7 días)</div><div class="group">
+			<div class="item kv"><span class="grow">Horas del día en que escribe</span><span class="muted" style="color:${constColor(d.constancy.activePct)}">${d.constancy.activeHours} de ${d.constancy.hours} (${d.constancy.activePct}%)</span></div>
+			<div class="item kv"><span class="grow">Chats distintos por hora</span><span class="muted">${d.constancy.chatsPerHour}</span></div>
+			<div class="item kv"><span class="grow">Su hueco más largo sin escribir</span><span class="muted">${fmtGap(d.constancy.gapMin)}</span></div>
+			<div class="item kv"><span class="grow">Al día</span><span class="muted">${d.constancy.perDay} mensajes · ${d.constancy.chatsPerDay} chats${d.constancy.campPerDay ? ` · ${d.constancy.campPerDay} masivos` : ''}</span></div>
+		</div>` : ''}
 		${d.life ? `<div class="section">Su vida (de eso platica)</div><div class="group"><div class="item"><span class="grow" style="font-size:15px">${esc(d.life)}</span></div>${sagas}</div>` : ''}
 		<div class="section">Últimos 14 días</div>
 		<div class="group"><div class="item" style="display:block">${chart}</div></div>
@@ -2775,6 +2781,19 @@ function warmupParts(st) {
 	}
 }
 
+// Constancia (7 días): quién platica parejo todo el día con distintos chats (los que más aguantan)
+const fmtGap = m => (m >= 90 ? `${Math.round(m / 6) / 10} h` : `${m} min`)
+const constColor = p => (p >= 85 ? 'var(--accent)' : p >= 65 ? 'var(--warn)' : 'var(--danger)')
+function constancyHtml(list) {
+	if (!list?.length) return ''
+	return `<div class="section">Constancia (últimos 7 días)</div>
+	<div class="group">${list.map(c => `<div class="item" style="align-items:flex-start"><span class="grow">${esc(c.name)} <b style="color:${constColor(c.activePct)}">${c.activePct}%</b>
+		<div class="wu-risk"><i style="width:${Math.max(2, c.activePct)}%;background:${constColor(c.activePct)}"></i></div>
+		<small>Escribe en ${c.activeHours} de ${c.hours} horas (8 a 22 h) · ${c.chatsPerHour} chats distintos por hora · hueco más largo: ${fmtGap(c.gapMin)}</small>
+		<small>${c.perDay} mensajes al día con ${c.chatsPerDay} chats${c.campPerDay ? ` · ${c.campPerDay} masivos al día` : ''}</small></span></div>`).join('')}</div>
+	<p class="hint">Mide sus mensajes reales (chats con gente y calentamiento, sin contar masivos). Los números que platican parejo todo el día con distintos chats, sin huecos de horas, son los que más aguantan. El calentamiento reparte las charlas para que todos lleven ese ritmo.</p>`
+}
+
 // Pestaña «Protección»: riesgo de bloqueo, ola de bloqueos, bloqueados, lecciones, autopsias y frenos de masivos
 const RISK_COLOR = { bajo: 'var(--accent)', medio: 'var(--warn)', alto: '#FF6B00', muy_alto: 'var(--danger)' }
 function protectionPane(pr, nums) {
@@ -2928,6 +2947,7 @@ function renderWarmupBox(st) {
 		</div>
 		<div data-pane="numeros">
 			<div class="group">${nums || '<div class="item"><span class="grow muted">Aún no hay números conectados</span></div>'}</div>
+			${constancyHtml(st.constancy)}
 			${parts.network}
 			${parts.phases}
 		</div>
