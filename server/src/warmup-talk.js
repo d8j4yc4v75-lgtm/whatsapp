@@ -399,8 +399,8 @@ function chooseTopic(x, side, first, used) {
 		if (!st.ask) continue
 		cands.push({ w: 2.6, key: `saga:${s.k}`, tree: st.ask, A, B, saga: s, effects: [{ kind: 'know', who: A.id, saga: s.id, st: s.st }] })
 	}
-	// «¿Qué cuentas?» y B le cuenta lo suyo
-	if (!first || Math.random() < 0.5) {
+	// «¿Qué cuentas?» y B le cuenta lo suyo (no dos veces en la misma charla ni si ya platicaron hoy)
+	if ((!first || Math.random() < 0.5) && !x.newsAsked && !(x.gapDays != null && x.gapDays < 0.5)) {
 		for (const s of x.mem.sagasOf(B.id)) {
 			const def = SAGA_BY_KEY.get(s.k)
 			if (!def || (def.rel && !def.rel.includes(x.rel)) || used.includes(`saga:${s.k}`) || x.mem.known(A.id, s.id) >= 0) continue
@@ -432,11 +432,29 @@ function topicLines(sel, x, side) {
 const GREET_M = ['Buenos días', 'Buen día', 'Hola', 'Qué onda', 'Holaa', 'Buenas']
 const GREET_A = ['Buenas tardes', 'Buenas', 'Hola', 'Qué onda', 'Qué tal', 'Holi']
 const GREET_N = ['Buenas noches', 'Hola', 'Qué onda', 'Buenas']
-const BRIDGE = ['Oye', 'Por cierto', 'Oye, otra cosa', 'Ah, oye', 'Oye, cambiando de tema', 'Ah, por cierto', 'Oye, una cosa']
-const lowerFirst = t => t.replace(/^([¿¡]?)(\p{Lu})(\p{Ll})/u, (m, a, b, c2) => a + b.toLowerCase() + c2)
+// Cambio de tema: en mensaje aparte («Oye» y luego lo demás) o en el mismo («Por cierto, ¿ya…?»)
+const BRIDGE = ['Oye', 'Oye', 'Por cierto', 'Oye, otra cosa', 'Ah, oye', 'Ah, por cierto', 'Oye, una cosa', 'Ah, se me olvidaba', 'Oye, ¿sabes qué?']
+const BRIDGE_IN = ['Oye,', 'Por cierto,', 'Ah, y', 'Y oye,']
+const CASUAL = /^(Qué onda|Holaa|Holi)$/
+const lowerOne = t => t.replace(/^([¿¡]?)(\p{Lu})(\p{Ll})/u, (m, a, b, c2) => a + b.toLowerCase() + c2)
+// (si empieza con variantes {A|B|C}, a todas)
+function lowerFirst(t) {
+	if (t[0] !== '{') return lowerOne(t)
+	let d = 0, end = -1
+	for (let i = 0; i < t.length; i++) { if (t[i] === '{') d++; else if (t[i] === '}' && --d === 0) { end = i; break } }
+	if (end < 0) return lowerOne(t)
+	const opts = []
+	let dd = 0, last = 1
+	for (let i = 1; i < end; i++) { if (t[i] === '{') dd++; else if (t[i] === '}') dd--; else if (t[i] === '|' && dd === 0) { opts.push(t.slice(last, i)); last = i + 1 } }
+	opts.push(t.slice(last, end))
+	return `{${opts.map(lowerOne).join('|')}}${t.slice(end + 1)}`
+}
 function greetFor(x, me, other) {
-	const list = x.h >= 5 && x.h < 12 ? GREET_M : x.h < 19 && x.h >= 12 ? GREET_A : GREET_N
-	let g = pick(list)
+	let list = x.h >= 5 && x.h < 12 ? GREET_M : x.h < 19 && x.h >= 12 ? GREET_A : GREET_N
+	if (x.rel === 'conocidos') list = list.filter(g => !CASUAL.test(g)) // al vecino o a la de la tienda, sin «qué onda»
+	// Cada quien saluda casi siempre igual
+	const fav = list[Math.floor(hash01(me.id, 91) * list.length)]
+	let g = Math.random() < 0.6 ? fav : pick(list)
 	const addr = addrOf(x.rel, me, other)
 	if (addr && Math.random() < (x.rel === 'familia' ? 0.6 : 0.35)) g += ` ${addr}`
 	return g
@@ -451,7 +469,7 @@ export function buildConvo(x) {
 	const lines = [], who = [], keys = [], effects = []
 	const push = (s, line) => {
 		const i = lines.length - 1
-		if (i >= 0 && who[i] === s && typeof line === 'string' && typeof lines[i] === 'string' && lines[i].split('||').length < 3) { lines[i] += `||${line}`; return }
+		if (i >= 0 && who[i] === s && typeof line === 'string' && line[0] !== '~' && typeof lines[i] === 'string' && lines[i].split('||').length < 3) { lines[i] += `||${line}`; return }
 		lines.push(line)
 		who.push(s)
 	}
@@ -465,8 +483,10 @@ export function buildConvo(x) {
 	}
 	const chat = (x.a.life.chatty + x.b.life.chatty) / 2
 	// (con poco cupo, un solo tema)
-	const nTopics = x.short ? 1 : 1 + (Math.random() < (x.hot ? 0.6 : 0.34 + chat * 0.2) ? 1 : 0) + (Math.random() < (x.hot ? 0.25 : 0.06 + chat * 0.08) ? 1 : 0)
-	for (let k = 0; k < nTopics && lines.length < 14; k++) {
+	// (con mucho cupo, «more», platican de más cosas)
+	const more = x.more || 0
+	const nTopics = x.short ? 1 : 1 + (Math.random() < (x.hot ? 0.6 : 0.34 + chat * 0.2 + 0.25 * more) ? 1 : 0) + (Math.random() < (x.hot ? 0.3 : 0.06 + chat * 0.08 + 0.25 * more) ? 1 : 0) + (Math.random() < 0.15 * more ? 1 : 0)
+	for (let k = 0; k < nTopics && lines.length < 20; k++) {
 		const first = k === 0 && !lines.length
 		// Saca el siguiente tema casi siempre quien recibió el último mensaje (por turnos, como en un chat real)
 		const side = first ? 0 : who.length && Math.random() < 0.75 ? 1 - who[who.length - 1] : Math.random() < 0.5 ? 0 : 1
@@ -474,37 +494,47 @@ export function buildConvo(x) {
 		if (!sel) break
 		let items = topicLines(sel, x, side)
 		if (!items.length) continue
+		if (sel.news) x.newsAsked = true
 		const it0 = items[0]
 		if (first && typeof it0.x === 'string' && !sel.key.startsWith('saludo:')) {
-			// Saludo: a veces en el mismo mensaje, a veces esperan respuesta, a veces directo al tema
-			const recent = x.gapDays != null && x.gapDays < 0.3
+			// Saludo: a veces en el mismo mensaje, a veces esperan respuesta, a veces directo al tema.
+			// Con quien platicas seguido casi nunca saludas (vas directo); con quien hace días no, más.
+			const gd = x.gapDays
 			const r = Math.random()
 			const formal = x.rel === 'trabajo' || x.rel === 'conocidos'
-			if (x.gapDays != null && x.gapDays > 12 && r < 0.6) {
+			const pGreet = gd == null ? 0.7 : gd < 0.3 ? 0.03 : gd < 1.5 ? (formal ? 0.35 : 0.15) : gd < 4 ? (formal ? 0.55 : 0.35) : (formal ? 0.7 : 0.5)
+			if (gd != null && gd > 12 && r < 0.6) {
 				push(it0.s, `{¡Hola|¡Qué onda|¡Qué milagro} ${addrOf(x.rel, it0.s === 0 ? x.a.life : x.b.life, it0.s === 0 ? x.b.life : x.a.life) || ''}{!| 👋}`.replace(' !', '!').replace('  ', ' '))
 				push(1 - it0.s, '{¡Hola!|¡Qué onda!|¡Hola, qué milagro!} {¿Cómo has estado?|Hace mucho que no sabía de ti|¿Qué ha sido de tu vida?}')
 				push(it0.s, '{Bien, gracias, aquí echándole ganas|Todo bien, con mucho trabajo|Bien, ya sabes, lo de siempre} {jaja|🙌|}')
-			} else if (!recent && r < (formal ? 0.55 : 0.32)) {
+			} else if (r < pGreet * 0.6) {
 				it0.x = `${greetFor(x, it0.s === 0 ? x.a.life : x.b.life, it0.s === 0 ? x.b.life : x.a.life)}||${it0.x}`
-			} else if (!recent && r < (formal ? 0.75 : 0.5)) {
+			} else if (r < pGreet) {
 				push(it0.s, `${greetFor(x, it0.s === 0 ? x.a.life : x.b.life, it0.s === 0 ? x.b.life : x.a.life)}{ 👋|}`)
-				const back = pick(['Hola, dime', '¡Hola! ¿Cómo estás?', 'Buenas, ¿qué pasó?', 'Qué onda 👋', 'Qué pasó, dime', 'Hola 👋', '¡Qué onda! ¿Cómo estás?', 'Buenas 👋', 'Hola, ¿qué pasó?'])
+				const backs = ['Hola, dime', '¡Hola! ¿Cómo estás?', 'Buenas, ¿qué pasó?', 'Qué onda 👋', 'Qué pasó, dime', 'Hola 👋', '¡Qué onda! ¿Cómo estás?', 'Buenas 👋', 'Hola, ¿qué pasó?', '¿Qué pasó?', 'Dime 👀']
+				const back = pick(x.rel === 'conocidos' ? backs.filter(b => !/onda/.test(b)) : backs)
 				push(1 - it0.s, back)
 				// Si le preguntó cómo está, primero contesta y luego saca el tema
 				if (back.includes('Cómo estás') && typeof it0.x === 'string') it0.x = `{Bien, gracias|Muy bien|Todo bien, gracias} {😊|🙌|}||${it0.x}`
 			}
 		} else if (!first && typeof it0.x === 'string') {
-			it0.x = `{${BRIDGE.join('|')}}||${lowerFirst(it0.x)}`
+			// Cambio de tema: con «Oye…» o directo, y a veces un rato después (como cuando vuelves al chat)
+			const later = Math.random() < 0.3
+			const r = Math.random()
+			// (seguido, casi siempre con «Oye…»; un rato después, muchas veces directo)
+			if (r < (later ? 0.35 : 0.5)) it0.x = `{${BRIDGE.join('|')}}||${lowerFirst(it0.x)}`
+			else if (r < (later ? 0.5 : 0.9)) it0.x = `${pick(BRIDGE_IN)} ${lowerFirst(it0.x)}`
+			if (later) it0.x = `~${it0.x}`
 		}
 		for (const it of items) push(it.s, it.x)
 		keys.push(sel.key)
 		if (sel.effects) effects.push(...sel.effects)
 	}
 	if (!lines.length) return null
-	// Despedida (no siempre: muchas charlas solo se quedan ahí)
-	if (lines.length >= 3 && lines.length <= 13 && Math.random() < 0.42) {
+	// Despedida (pocas veces: en la vida real casi todas las charlas solo se quedan ahí; de noche sí se dan las buenas noches)
+	const night = x.h >= 21 || x.h < 3
+	if (lines.length >= 3 && lines.length <= 13 && Math.random() < (night ? 0.38 : 0.2)) {
 		const closer = 1 - who[who.length - 1]
-		const night = x.h >= 21 || x.h < 3
 		if (night) { push(closer, '{Bueno, ya me voy a dormir|Ya me voy a acostar, mañana me levanto temprano|Bueno, ya me dio sueño} {😴|🌙|}'); push(1 - closer, '{Descansa|Que descanses|Buenas noches|Sale, descansa} {😴|🌙|🙌|}') }
 		else {
 			push(closer, pick(['{Bueno, te dejo|Va, te dejo}, {tengo que seguir con el trabajo|voy a hacer de comer|ya me están hablando|voy a seguir con lo mío} {😅|}', '{Va, luego platicamos|Sale, luego hablamos|Bueno, al rato te escribo} {👋|}', '{Bueno, ahí nos vemos|Va, cuídate mucho} {🙌|}']))

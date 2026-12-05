@@ -187,6 +187,9 @@ export function graceReply(key) {
 
 // Primer mensaje entre dos números que nunca habían hablado
 const greetH = c => (c.h >= 5 && c.h < 12 ? 'Buen día' : c.h >= 12 && c.h < 19 ? 'Buenas tardes' : 'Buenas noches')
+const AREAS = { oficina: [['de contabilidad', 'para lo de las facturas'], ['de recursos humanos', 'para lo de tus papeles']], compu: [['de sistemas', 'por si algo falla con tu compu']], ventas: [['de ventas', 'para lo de los pedidos']], planta: [['de almacén', 'para lo de las entregas']], banco: [['de la sucursal', 'para lo de los depósitos']] }
+// «el hospital» → «del hospital» / «en el hospital» (si trabaja en la calle o en su casa, «del trabajo»)
+const deAt = (at, pre = 'de') => (!at || /calle|casa|ruta/.test(at) ? (pre === 'de' ? 'del trabajo' : 'en el trabajo') : pre === 'de' && at.startsWith('el ') ? `del ${at.slice(3)}` : `${pre} ${at}`)
 // «Me robaron el celular / se me cayó al agua»: número nuevo con su historia
 const phoneStory = c => { const [what, ok] = c.pick([['me robaron el celular', '{Sí, nomás el susto|Sí, todo bien, nada más el susto}'], ['se me cayó el celular al agua', '{Sí, nada más perdí mis fotos|Sí, todo bien, ya ni modo}'], ['se me descompuso el celular', '{Sí, pero ya no prendió|Sí, ya lo di por perdido}']]); return [
 	`${c.addrB ? `${T(c.addrB)}, s` : 'Hola, s'}oy ${c.A.first}, ${what} {😩|🤦|}, este es mi número nuevo`,
@@ -220,18 +223,31 @@ export const FIRST_CONTACT = {
 	trabajo: [
 		c => [`${c.h >= 5 && c.h < 12 ? '{Buen día|Hola, buen día}' : c.h >= 12 && c.h < 19 ? '{Buenas tardes|Hola, buenas tardes}' : '{Buenas noches|Hola, buenas noches}'}, soy ${c.A.first} {de la oficina|del trabajo}, {me pasaron tu número|me dieron tu número en recursos humanos} {👋|}`,
 			[`{Hola ${c.A.first}|Mucho gusto}, {ya te guardé|aquí estoy para lo que se ofrezca} {👍|🙌|}`, ['{Gracias|Igualmente} {🙏|👍|}', null]]],
-		c => [`{Hola ${c.B.first}|Buenas, ${c.B.first}}, soy ${c.A.first}, {me agregaron al grupo del trabajo y vi tu número|te escribo para tenerte agregad#}`,
+		c => [`{Hola ${c.B.first}|Buenas, ${c.B.first}|Qué tal}, soy ${c.A.first}, {me agregaron al grupo del trabajo y vi tu número|te escribo para tenerte agregad#|te agrego para lo del trabajo|te guardé del grupo de la chamba}`,
 			['{¡Hola! Ya te guardé|Hola, mucho gusto} {👍|😊|}', ['{Igualmente|Gracias} {🙌|}', null]]],
-		c => { const [area, why] = c.pick([['de contabilidad', 'para lo de las facturas'], ['de sistemas', 'por si algo falla con tu compu'], ['de recursos humanos', 'para lo de tus papeles'], ['de ventas', 'para lo de los pedidos'], ['de almacén', 'para lo de las entregas']]); return [
-			`${greetH(c)}, soy ${c.A.first} ${area} {👋|}, te escribo para que tengas mi número, ${why}`,
-			[`{Hola ${c.A.first}, mucho gusto|Gracias, ya te guardé|Perfecto, ya te agregué} {👍|🙌|}`, ['{Igualmente|A tus órdenes} {🙌|👍|}', null], null]] }
+		c => {
+			// El área sale de su trabajo (una maestra no se presenta como «la de recursos humanos») y solo en horario de oficina
+			const opts = AREAS[c.A.job?.cat]
+			if (!opts || c.h < 8 || c.h >= 20) return [`{Hola ${c.B.first}|Qué tal ${c.B.first}}, soy ${c.A.first} {del trabajo|${deAt(c.A.job?.at)}}, {te escribo para tenerte agregad#|para que tengas mi número}`,
+				['{Hola, mucho gusto|Ya te guardé|Hola, sí, ya te agregué} {👍|😊|}', ['{Igualmente|Gracias} {🙌|}', null], null]]
+			const [area, why] = c.pick(opts)
+			return [`${greetH(c)}, soy ${c.A.first} ${area} {👋|}, te escribo para que tengas mi número, ${why}`,
+				[`{Hola ${c.A.first}, mucho gusto|Gracias, ya te guardé|Perfecto, ya te agregué} {👍|🙌|}`, ['{Igualmente|A tus órdenes} {🙌|👍|}', null], null]]
+		},
+		c => [`{Hola|Qué tal}, soy ${c.A.first}, {entré hace poco|soy nuev@} {en el trabajo|${deAt(c.A.job?.at, 'en')}}, {me pasaron tu número|me dijeron que te escribiera}`,
+			['{Hola, bienvenid#|Ah, hola, mucho gusto|Bienvenid#} {🙌|😊|}', ['{Gracias|Gracias, cualquier cosa te pregunto} {🙏|😅|}', ['{Claro, a la orden|Sí, sin pena} {👍|}', null]]]]
 	],
 	conocidos: [
 		c => [`${c.h >= 5 && c.h < 12 ? 'Hola, buen día' : c.h >= 12 && c.h < 19 ? 'Hola, buenas tardes' : 'Hola, buenas noches'}, soy ${c.A.first}, ${c.A.g === 'a' ? '{la vecina de enfrente|la vecina del 4|la de la tienda}' : '{el vecino de enfrente|el vecino del 4|el de la tienda}'} {👋|}`,
 			[`{Hola ${c.A.first}, mucho gusto|Ah, hola, ya te guardé|Hola, qué tal} {😊|👍|}`, ['{Igualmente|Gracias, para lo que se ofrezca} {🙌|😊|}', null]]],
 		c => [`${c.h >= 5 && c.h < 12 ? '{Hola, buen día|Buen día}' : c.h >= 12 && c.h < 19 ? '{Hola, buenas|Buenas tardes}' : '{Hola, buenas|Buenas noches}'}, ¿${c.B.first}? Me pasaron su número {en el grupo de la colonia|en la junta de vecinos}`,
 			['{Sí, soy yo|Sí, dígame} {😊|}', [`{Soy ${c.A.first}, para tenerl# agregad#|Mucho gusto, soy ${c.A.first}}`, ['{Mucho gusto|Igualmente} {🙌|}', null]]]],
-		c => { const kid = c.pick(['Sofi', 'Santi', 'Mateo', 'Valeria', 'Diego', 'Regina']); return [
+		c => {
+			// Solo si de veras tiene un hijo en la escuela (y el otro también tiene niños)
+			const kid = (c.A.kids || []).find(k => k.age >= 4 && k.age <= 15)?.first
+			if (!kid || !(c.B.kids || []).length) return [`${greetH(c)}, soy ${c.A.first}, ${c.A.g === 'a' ? '{la vecina de la esquina|la del 6}' : '{el vecino de la esquina|el del 6}'}, {me pasaron su número en el grupo de la colonia|para tenerl# agregad#} {👋|}`,
+				['{Hola, mucho gusto|Ah, hola, ya l# guardé} {😊|👍|}', ['{Igualmente, para lo que se ofrezca|Gracias} {🙌|😊|}', null]]]
+			return [
 			`${greetH(c)}, soy ${c.A.first}, ${c.A.g === 'a' ? 'la mamá' : 'el papá'} de ${kid}, {del salón de los niños|de la escuela} {👋|😊|}, {para tenerl# agregad#|me pasaron su número en la junta}`,
 			['{Ah, hola, mucho gusto|Hola, sí, ya l# guardé} {😊|👍|}', ['{Igualmente, para lo de las tareas|Mucho gusto, cualquier cosa de la escuela nos avisamos} {🙌|😊|}', ['{Claro|Sí, perfecto} {👍|}', null]]]] }
 	]

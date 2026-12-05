@@ -111,37 +111,128 @@ export function parseCustom(text) {
 }
 
 // ---- Personalidad: cada número escribe a su manera (estable para siempre) ----
-const LAUGHS = ['jaja', 'jajaja', 'jajaj', 'jsjs', 'JAJAJA', 'jeje', 'jajajaja']
+// Cada rasgo con su propio sorteo bien revuelto (con el hash de arriba salían casi iguales: un número era «todo
+// informal» y otro «todo formal»)
+const mix = (...nums) => {
+	let h = 0x9e3779b9
+	for (const n of nums) { h = Math.imul(h ^ (Number(n) >>> 0), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16 }
+	return (h >>> 0) / 4294967296
+}
+const LAUGHS = ['jaja', 'jajaja', 'jajaj', 'jsjs', 'JAJAJA', 'jeje', 'jajajaja', 'jajsjs', 'ajajaja']
+// Sus palabras de siempre: unos dicen «Va», otros «Sale» u «Ok»; unos «¿Neta?», otros «¿A poco?»
+const OK_W = [['Va', 24], ['Sale', 18], ['Ok', 22], ['Okey', 7], ['Okis', 4], ['Sip', 4], ['Va va', 4], ['Ok ok', 3], ['Va que va', 3], ['Órale', 3]]
+const YES_W = [['Sí', 44], ['Sip', 10], ['Sii', 10], ['Simón', 5], ['Aja', 8], ['Sí sí', 6], ['Claro', 10]]
+const THX_W = [['Gracias', 48], ['Mil gracias', 12], ['Muchas gracias', 10], ['Grax', 5], ['Graciaas', 7], ['Gracias!!', 8]]
+const WOW_W = [['¿Neta?', 40], ['¿En serio?', 35], ['¿A poco?', 25]]
+const WOWX_W = [['No manches', 65], ['No inventes', 35]]
+const GOOD_W = [['qué bien', 40], ['qué bueno', 25], ['qué padre', 20], ['qué chido', 15]]
+// Emojis favoritos: de cada familia usa casi siempre el mismo (unos 😂 y otros 🤣; 👍 o 👌; con tono de piel o sin)
+const EMO_FAM = [['😂', '🤣', '😆', '😹'], ['👍', '👌', '🙌', '✌️', '👍🏻', '👍🏽'], ['❤️', '🥰', '😘', '💕', '😍', '🫶'], ['😩', '😔', '😞', '🥺', '😢', '😫'], ['🙏', '🙏🏻', '🙏🏽', '🤗'], ['😊', '☺️', '😁', '🙂', '😃'], ['😅', '😬', '🙈']]
+const wpick = (list, x) => { let r = x * list.reduce((n, [, w]) => n + w, 0); for (const [v, w] of list) { r -= w; if (r <= 0) return v } return list[0][0] }
 export function persona(id) {
-	const r = k => hash01(id, k)
+	const r = k => mix(id, k)
+	const cm = r(33), mk = r(36)
 	return {
 		laugh: LAUGHS[Math.floor(r(11) * LAUGHS.length)],
 		lower: r(12) < 0.3, // empieza en minúscula
-		noAccent: r(13) < 0.2, // no pone acentos
-		noInvQ: r(14) < 0.45, // no usa ¿ ni ¡
-		emoji: Math.min(1, 0.35 + r(15) * 0.9), // qué tanto usa emojis
-		abbrev: r(16) < 0.3, // q, xq, tmb, porfa
+		noAccent: r(13) < 0.3, // no pone acentos
+		noInvQ: r(14) < 0.6, // no usa ¿ ni ¡ (casi nadie los escribe en el celular)
+		emoji: r(15) < 0.15 ? 0.1 + r(40) * 0.2 : Math.min(1, 0.35 + r(41) * 0.9), // qué tanto usa emojis (algunos casi nada)
+		abbrev: r(16) < 0.3, // q, xq, tmb, porfa, ntp
 		speed: 120 + r(17) * 150, // ms por letra al escribir (de 4 a 8 letras por segundo, como en el celular)
 		dropPeriod: r(18) < 0.6,
 		pace: 0.6 + r(19) * 0.9, // qué tan rápido contesta (menos = más rápido)
-		typos: 0.015 + r(20) * 0.05 // qué tan seguido se equivoca al escribir
+		typos: 0.015 + r(20) * 0.05, // qué tan seguido se equivoca al escribir
+		ok: wpick(OK_W, r(21)), yes: wpick(YES_W, r(22)), thx: wpick(THX_W, r(23)), wow: wpick(WOW_W, r(24)), wowx: wpick(WOWX_W, r(27)), good: wpick(GOOD_W, r(25)),
+		same: 0.65 + r(26) * 0.3, // qué tanto repite sus palabras (nadie dice siempre lo mismo)
+		emo: EMO_FAM.map((f, i) => f[Math.floor(r(50 + i) * f.length)]),
+		emoRep: r(31) < 0.35 ? 0.15 + r(32) * 0.35 : 0, // 😂😂😂
+		commas: cm < 0.45 ? 0 : cm < 0.8 ? 1 : 2, // 0 = casi no pone comas, 1 = no después de «Ah», «Sí», «Va»…, 2 = sí las pone
+		elong: r(34) < 0.4 ? 0.12 + r(35) * 0.3 : 0, // «holaaa», «siii», «graciaas»
+		marks: mk < 0.14 ? 2 : mk < 0.3 ? 0 : 1, // 2 = «??» y «!!», 0 = ni el signo de pregunta
+		tail: r(37) < 0.35 ? 0.04 + r(38) * 0.08 : 0, // termina frases con «jaja»
+		burst: 0.1 + r(39) * 0.5 // manda «Oye» y lo demás en otro mensaje
 	}
 }
-const EMOJI = /\p{Extended_Pictographic}️?/gu
+const EMOJI = /\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*/gu
 const ACC = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u', Á: 'A', É: 'E', Í: 'I', Ó: 'O', Ú: 'U' }
+const bare = e => e.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '')
+const FAM_OF = new Map()
+EMO_FAM.forEach((f, i) => f.forEach(e => FAM_OF.set(bare(e), i)))
+const word = s => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, 'iu')
+// Copia si empezaba con mayúscula o no
+const capLike = (src, w) => w.replace(/^([¿¡]?)(\p{L})/u, (m, a, b) => a + (/^[¿¡]?\p{Lu}/u.test(src) ? b.toUpperCase() : b.toLowerCase()))
+// Solo si lo que sigue es un signo, un emoji o el final: «Va, gracias» cambia, «Va a llover» no
+const END = '(?=\\s*(?:[,.!?…]|$|\\p{Extended_Pictographic}))'
+const OK_RE = new RegExp(`^(?:va|sale|ok|okey|okis)${END}`, 'iu')
+const YES_RE = new RegExp(`^s[ií]${END}`, 'iu')
+const THX_RE = new RegExp(`(?<![\\p{L}])(?:muchas gracias|mil gracias|gracias)${END}`, 'iu')
+const WOW_RE = /^¡?¿(?:neta|en serio|a poco)\?!?(?![\p{L}])/iu
+const WOWX_RE = /^(?:no manches|no inventes)(?![\p{L}])/iu
+const GOOD_RE = /(?<![\p{L}])qué (?:bien|bueno|padre|chido)(?![\p{L}])/iu
+const INTERJ = /(^|\s)(ah|oh|sí|si|no|va|sale|ok|okey|bueno|oye|pues|hola|uy|ay|ya|claro|gracias|órale|sip|aja|uff|mmm|ándale|híjole|jaja\p{L}*)\s*,\s/giu
+const SAD = /murió|falleci|hospital|enferm|triste|susto|duele|dolor|accidente|robaron|choc|temblor|sismo|operaci|urgencias|presión|pésame|velorio|lastim|doctor|médic|medicina|reposo|bronquitis|gripa|fiebre|tos\b|muela|cl[ií]nica|estudios|😩|😔|😢|🥺|😞|😫|😰|🙏/iu
+const ELONG = /(?<![\p{L}])(hola|holi|s[ií]|no|gracias|bye|buenas|ándale|nada|claro|va|sale)(?=\s*[!?.,]*\s*(?:\p{Extended_Pictographic}|$))/iu
 export function styleText(text, p) {
 	if (!p) return text
 	let t = String(text)
-	t = t.replace(/\b(ja){2,}j?\b/gi, () => p.laugh)
+	const sad = SAD.test(t)
+	t = t.replace(/(?<![\p{L}])(ja){2,}j?(?![\p{L}])/giu, () => p.laugh)
+	// Sus palabras de siempre (casi siempre: nadie es 100% igual)
+	const own = () => Math.random() < (p.same ?? 0.8)
+	if (p.wow && own()) t = t.replace(WOW_RE, m => capLike(m, /!/.test(m) ? `¡${p.wow}!` : p.wow))
+	if (p.wowx && own()) t = t.replace(WOWX_RE, m => capLike(m, p.wowx))
+	if (p.good && own()) t = t.replace(GOOD_RE, m => capLike(m, p.good))
+	if (p.ok && own()) t = t.replace(OK_RE, m => capLike(m, p.ok))
+	if (p.yes && own()) t = t.replace(YES_RE, m => capLike(m, p.yes))
+	if (p.thx && own()) t = t.replace(THX_RE, m => capLike(m, p.thx))
+	// Emojis: unos casi no usan; los que sí, casi siempre los mismos
 	const stripped = t.replace(EMOJI, m => (Math.random() < p.emoji ? m : ''))
 	if (stripped.replace(/\s/g, '')) t = stripped // si solo era un emoji, se queda
+	if (p.emo) {
+		t = t.replace(EMOJI, m => {
+			const f = FAM_OF.get(bare(m))
+			let e = f != null && Math.random() < 0.8 ? p.emo[f] : m
+			if (p.emoRep && (f === 0 || f === 2) && Math.random() < p.emoRep) e = e.repeat(Math.random() < 0.6 ? 2 : 3)
+			return e
+		})
+	}
 	if (p.noInvQ) t = t.replace(/[¿¡]/g, '')
 	if (p.abbrev) {
 		t = t.replace(/\btambién\b/gi, 'tmb').replace(/\bporque\b/gi, 'xq').replace(/\bpor favor\b/gi, 'porfa')
 			.replace(/\bque\b/g, m => (Math.random() < 0.5 ? 'q' : m))
+			.replace(word('no te preocupes'), m => (Math.random() < 0.6 ? 'ntp' : m))
+			.replace(word('pues'), m => (Math.random() < 0.4 ? 'ps' : m))
+			.replace(word('te quiero mucho'), 'tqm')
+			.replace(word('mensaje'), m => (Math.random() < 0.4 ? 'msj' : m))
+	}
+	// Comas: casi nadie las pone en el chat
+	if (p.commas === 0) t = t.replace(/,\s+/g, ' ')
+	else if (p.commas === 1) t = t.replace(INTERJ, '$1$2 ')
+	if (p.marks === 2) t = t.replace(/([?!])(?=\s*(?:\p{Extended_Pictographic}|$))/u, '$1$1')
+	else if (p.marks === 0 && p.noInvQ) t = t.replace(/\?(?=\s*(?:\p{Extended_Pictographic}|$))/u, '')
+	// «Holaaa», «siii», «graciaas» (en mensajes cortos)
+	if (p.elong && t.length <= 18 && Math.random() < p.elong) {
+		t = t.replace(ELONG, w => {
+			const b = w.replace(/í/g, 'i')
+			const n = 1 + Math.floor(Math.random() * 2)
+			return /s$/i.test(b) && b.length > 2 ? b.slice(0, -1) + b.slice(-2, -1).repeat(n) + b.slice(-1) : b + b.slice(-1).repeat(n)
+		})
+	}
+	// A veces cierra con su risa («ya voy jaja»), nunca en algo triste
+	if (p.tail && !sad && t.length >= 8 && !/\?|(ja|je|js){2}|😂|🤣/i.test(t) && Math.random() < p.tail) {
+		const m = t.match(/(\s*(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\uFE0F|\u200D)+)$/u)
+		t = m ? `${t.slice(0, m.index).trimEnd()} ${p.laugh}${m[1]}` : `${t.replace(/[.!]$/, '')} ${p.laugh}`
 	}
 	if (p.noAccent) t = t.replace(/[áéíóúÁÉÍÓÚ]/g, c => ACC[c])
 	if (p.lower) t = t.replace(/^([¿¡]?)(\p{Lu})/u, (m, a, b) => a + b.toLowerCase())
 	if (p.dropPeriod) t = t.replace(/\.$/, '')
-	return t.replace(/[ \t]+/g, ' ').replace(/ +([,.!?])/g, '$1').trim() || text
+	return t.replace(/([?!]),/g, '$1').replace(/[ \t]+/g, ' ').replace(/ +([,.!?])/g, '$1').trim() || text
+}
+// «Oye, ¿ya viste…?» → «Oye» + «¿Ya viste…?» en dos mensajes (como escribe mucha gente)
+const BURST = /^(oye|mira|ah|bueno|hola|holaa|qué onda|ey|pues|uy|ay|no manches|no inventes|fíjate|buenas|buen día|buenos días|buenas tardes|buenas noches)((?:\s+\p{Lu}\p{Ll}+)?)\s*,\s*(\S.{11,})$/iu
+export function burstSplit(t, p) {
+	const m = BURST.exec(String(t))
+	if (!m || !(Math.random() < (p?.burst ?? 0))) return [t]
+	return [m[1] + m[2], m[3].replace(/^([¿¡]?)(\p{Ll})/u, (x, a, b) => a + b.toUpperCase())]
 }

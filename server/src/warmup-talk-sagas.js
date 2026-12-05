@@ -179,7 +179,8 @@ export const SAGAS = [
 		states: [
 			{
 				tell: c => [`{Tengo examen ${c.d.que} ${c.when(c.saga.next)}|${T(c.when(c.saga.next))} tengo examen ${c.d.que}} {😩|📚|😬}`,
-					['{Suerte|¿Ya estudiaste?|Te va a ir bien} {🍀|📚|}', ['{Ahí voy|No he estudiado nada|Estoy en eso} {😩|😅|}', ['{Échale ganas|Tú puedes} {💪|📚|}', ['Gracias {🙏|}', null]]]]],
+					['{¿Ya estudiaste?|¿Y ya estudiaste?} {📚|}', ['{Ahí voy|No he estudiado nada|Estoy en eso} {😩|😅|}', ['{Échale ganas|Tú puedes} {💪|📚|}', ['Gracias {🙏|}', null]]]],
+					['{Suerte|Te va a ir bien} {🍀|💪|}', ['{Gracias|Eso espero} {🙏|😅|}', null]]],
 				ask: c => c.pick([['¿Ya estudiaste para tu examen?', ['{Más o menos, ya mero|Ahí voy, me falta un buen} {📚|😩|}', ['{Suerte|Tú puedes} {🍀|💪|}', null]]],
 					['¿Cuándo es tu examen?', [`{Es ${c.when(c.saga.next)}, ahí voy|${T(c.when(c.saga.next))} y no he estudiado nada} {📚|😩|}`, ['{Suerte|Tú puedes} {🍀|💪|}', null]]]])
 			},
@@ -205,7 +206,7 @@ export const SAGAS = [
 			{
 				tell: c => [`{Tengo ${c.d.ev} ${c.when(c.saga.next)}|${T(c.when(c.saga.next))} es ${c.d.ev}} {🎉|💃|}`,
 					['{¡Qué bien!|¿Y ya tienes qué ponerte?|Uy, fiesta} {🎉|👀|}', [`{Todavía no tengo ${c.d.ropa}|Ya compré el ${c.d.ropa}|Voy a ir con el ${c.d.ropa} de siempre} {😅|😂|}`, ['{Jaja ya sé cómo es|Vas a ir guapísim@|Diviértete} {😂|💃|}'.replace('guapísim@', 'guapísim#'), ['{Jaja gracias|Eso espero} {😊|}', null]]]]],
-				ask: c => [`¿Ya tienes ${c.d.ropa} para la fiesta?`, [`{Ya, por fin|Todavía no, ya me urge|Voy a rentar uno} {😅|😩|}`, ['{Jaja apúrate|Vas a ir bien guap' + '#' + '} {😂|💃|}', null]]]
+				ask: c => [`¿Ya tienes ${c.d.ropa} para la fiesta?`, ['{Ya, por fin|Ya, ayer lo compré} {😅|🙌|}', ['{Vas a ir bien guap' + '#' + '|Mándame foto} {😂|💃|}', null]], ['{Todavía no, ya me urge|Todavía no, voy a rentar uno} {😩|😅|}', ['{Jaja apúrate|Ya es bien pronto} {😂|}', null]]]
 			},
 			{
 				tell: c => [`{Ayer fue ${c.d.ev}|Ya fue ${c.d.ev}}, {estuvo buenísima|bailé toda la noche|terminamos a las 4 de la mañana} {💃|🎉|😂}`,
