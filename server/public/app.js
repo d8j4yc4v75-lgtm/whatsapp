@@ -886,7 +886,7 @@ function openMentors(id) {
 	const others = S.accounts.filter(a => a.id !== id && a.kind !== 'cloud' && a.phone)
 		.sort((a, b) => (mat(b.id)?.score ?? -1) - (mat(a.id)?.score ?? -1))
 	sheet(`Padrinos de ${me?.name || '#' + id}`, `
-		<p class="hint" style="padding-top:12px">Elige qué números (de preferencia maduros) platican con <b>${esc(me?.name || '')}</b>. En sus primeros 3 días solo hablará con ellos; después platica con todos y con sus padrinos más seguido. Los padrinos siguen platicando con todos tus demás números.</p>
+		<p class="hint" style="padding-top:12px">Elige qué números (de preferencia maduros) platican con <b>${esc(me?.name || '')}</b>. Platica con sus padrinos bastante más seguido, pero también con todos tus demás números (en sus primeros días, solo con los que van sanos). Los padrinos siguen platicando con todos.</p>
 		<div class="group" style="margin-top:10px">${others.map(a => {
 			const m = mat(a.id)
 			return `<label class="item"><input type="checkbox" class="mt-cb" value="${a.id}"${current.has(a.id) ? ' checked' : ''}><span class="grow">${esc(a.name)}<small>${m ? `Madurez ${m.score}/100 · ${m.label}` : 'Sin conexión ahora'}</small></span></label>`

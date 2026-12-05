@@ -122,6 +122,7 @@ try { db.exec('ALTER TABLE accounts ADD COLUMN warmup_seasoned INTEGER') } catch
 const q = {
 	log: db.prepare('INSERT INTO warmup_log (account_id, peer_id, ts) VALUES (?, ?, ?)'),
 	sentSince: db.prepare('SELECT account_id AS id, COUNT(*) AS n FROM warmup_log WHERE ts > ? GROUP BY account_id'),
+	groupSince: db.prepare('SELECT account_id AS id, COUNT(*) AS n FROM warmup_log WHERE ts > ? AND peer_id IS NULL GROUP BY account_id'),
 	recvSince: db.prepare('SELECT peer_id AS id, COUNT(*) AS n FROM warmup_log WHERE ts > ? AND peer_id IS NOT NULL GROUP BY peer_id'),
 	vol: db.prepare('SELECT account_id AS id, COUNT(*) AS n, COUNT(DISTINCT peer_id) AS peers FROM warmup_log WHERE ts > ? GROUP BY account_id'),
 	pairs: db.prepare('SELECT account_id AS a, peer_id AS b, MAX(ts) AS t FROM warmup_log WHERE ts > ? AND peer_id IS NOT NULL GROUP BY account_id, peer_id'),
@@ -253,7 +254,9 @@ const BOOST = 2.5 // «sesión intensiva»: multiplica la actividad por unas hor
 // En arranque rápido (número nuevo y sano) habla como alguien que acaba de cambiar de número: mucho y con todos.
 const capFor = (age, fast) => fast
 	? (age < 1 ? 40 : age < 3 ? 160 : age < 7 ? 220 : 320)
-	: (age < 1 ? 12 : age < 3 ? 30 : age < 7 ? 60 : age < 14 ? 100 : 320)
+	: (age < 1 ? 20 : age < 3 ? 60 : age < 7 ? 100 : age < 14 ? 140 : 320)
+// Amarillo solo porque casi nadie contesta sus masivos (sin rechazos de WhatsApp): para la charla entre tus números va como sano
+const lowReplyOnly = h => Boolean(h && h.level === 'yellow' && /contesta/.test(h.reason || '') && !(h.rejections72h > 0))
 // Arranque rápido: con cuántos de tus números debe haber platicado para adelantar fase (día 2 y día 5) y en qué día queda listo
 const FAST_PEERS = [6, 10]
 const FAST_READY_DAY = 10
@@ -266,6 +269,8 @@ const PER_NUMBER = 3 // charlas a la vez por número (como una persona que plati
 const PARALLEL = 4 // números escribiendo al mismo tiempo (con muchos números, uno de cada cuatro)
 const PAIR_PER_DAY = 3 // charlas al día como mínimo permitidas entre los mismos dos números (con pocos números, más: ver pairCap)
 const OVERFLOW = 3 // mensajes extra para terminar una charla ya empezada aunque se acabe el cupo
+const GROUP_SHARE = 0.08 // parte del cupo de cada número que puede irse en grupos (lo demás, chats 1 a 1)
+const GROUP_GAP = 45 // minutos mínimos entre una charla y la siguiente en el mismo grupo (como un grupo real: ratos)
 const FAILS_TO_FLAG = 3
 const FLAG_HOURS = 12
 const LAT = Number(process.env.WARMUP_LAT || 19.4326)
@@ -408,6 +413,7 @@ export class WarmupManager {
 		this.met = new Set() // parejas que ya platicaron alguna vez
 		this.typoAt = new Map() // cuándo se equivocó al escribir por última vez cada número
 		this.stickerAt = new Map() // último sticker en cada chat (no dos seguidos)
+		this.groupNextAt = {} // cuándo puede volver a platicar cada grupo (platican a ratos, no todo el día)
 		this.sorryAt = new Map() // cuándo se disculpó por contestar tarde cada número
 		this.jokesUsed = [] // chistes reenviados hace poco
 		this.initLog = {} // quién inició las últimas charlas de cada pareja (para turnarse)
@@ -601,6 +607,7 @@ export class WarmupManager {
 		const since = startOfDay()
 		this.sent = new Map(q.sentSince.all(since).map(r => [r.id, r.n]))
 		this.recv = new Map(q.recvSince.all(since).map(r => [r.id, r.n]))
+		this.gsent = new Map(q.groupSince.all(since).map(r => [r.id, r.n])) // lo que escribió hoy en grupos
 		// Con cuántos de tus números ha platicado hoy cada uno (para repartir: que nadie se quede con 2 o 3)
 		this.peers = new Map()
 		for (const r of q.pairs.all(since)) this.addPeer(r.a, r.b)
@@ -624,6 +631,16 @@ export class WarmupManager {
 	peersToday(id) { this.loadCounters(); return this.peers.get(id)?.size || 0 }
 	talkedToday(a, b) { this.loadCounters(); return Boolean(this.peers.get(a)?.has(b)) }
 	sentToday(id) { this.loadCounters(); return this.sent.get(id) || 0 }
+	groupSentToday(id) { this.loadCounters(); return this.gsent?.get(id) || 0 }
+	// Lo de grupo es una parte chica del día (~8% de su cupo): lo principal son sus chats 1 a 1 con todos
+	groupRoom(a) { return Math.max(2, Math.round((a.target || 0) * GROUP_SHARE)) - this.groupSentToday(a.id) }
+	// Con cuántos de tus números (que hoy pueden platicar) aún no ha cruzado palabra hoy
+	uncoveredToday(a) {
+		const list = this.snap?.list || []
+		let n = 0
+		for (const y of list) if (y.id !== a.id && y.target > 0 && !y.grace && !this.talkedToday(a.id, y.id) && this.allowedPair(a.id, y.id)) n++
+		return n
+	}
 	recvToday(id) { this.loadCounters(); return this.recv.get(id) || 0 }
 	log(from, to) {
 		const now = Date.now()
@@ -634,6 +651,7 @@ export class WarmupManager {
 		const rs = this.recentSent.get(from) || []
 		rs.push(now)
 		this.recentSent.set(from, rs.filter(t => now - t < 60 * MIN))
+		if (to == null) this.gsent?.set(from, (this.gsent.get(from) || 0) + 1)
 		if (to != null) {
 			this.recv.set(to, (this.recv.get(to) || 0) + 1)
 			this.pairs.set(from < to ? `${from}:${to}` : `${to}:${from}`, now)
@@ -715,17 +733,19 @@ export class WarmupManager {
 		if (!h || a.grace) return 0
 		if (h.restrictedUntil) return 6 // restringido: no puede iniciar chats nuevos, solo contesta
 		// Descanso de masivos: el descanso es de masivos, no de platicar; charlar con tus números le ayuda a recuperarse
-		if (h.restUntil) return h.rejections24h >= 2 ? 3 : 10
+		if (h.restUntil) return h.rejections24h >= 2 ? 6 : 40
 		if (h.level === 'red') return h.rejections24h >= 2 ? 3 : 0 // con rechazos, muy poco; si sus mensajes no se entregan, nada
 		const age = h.ageDays
 		// Que platiquen mucho todo el día, como alguien que usa WhatsApp de verdad. Arranque rápido: un número nuevo y sano
 		// platica como quien acaba de cambiar de número (60 el día 0, 100 el día 1, 140 el día 2 y 160 hasta las dos
-		// semanas); los maduros 140–170. Si no va sano, poco.
+		// semanas); los maduros 140–170. Si no va del todo sano, menos, pero lo suficiente para platicar con todos.
+		// «Casi nadie le contesta» es de sus masivos: para platicar con tus números no cuenta (al contrario, que le contesten
+		// le ayuda). Solo los rechazos de WhatsApp le bajan la charla, y aun así platica con todos.
 		const fast = this.fastOk(a)
 		let base
-		if (age < 3) base = fast ? 60 + 40 * age : 10 + 5 * age
-		else if (h.level === 'yellow') base = 12
-		else if (age < 14) base = fast ? 160 : age < 7 ? 30 : 45
+		if (age < 3) base = fast ? 60 + 40 * age : 25 + 15 * age
+		else if (h.level === 'yellow' && !lowReplyOnly(h)) base = 60
+		else if (age < 14) base = fast ? 160 : age < 7 ? 70 : 100
 		else if (age < 30) base = 140
 		else base = 170
 		// Mezcla con masivos: por cada 4 mensajes de masivo, uno de charla con tus números (hasta 15 más)
@@ -766,7 +786,7 @@ export class WarmupManager {
 	fastOk(a) {
 		const h = a.h
 		if (!h || a.seasoned) return false
-		const newOnly = h.level === 'yellow' && /calentando/.test(h.reason || '')
+		const newOnly = h.level === 'yellow' && (/calentando/.test(h.reason || '') || lowReplyOnly(h))
 		return (h.level === 'green' || newOnly) && !(h.rejections72h > 0) && !a.restricted && !a.recovering && !a.resting && !a.slow && !this.flagged(a.id)
 	}
 	// Por qué no va en arranque rápido (para explicarlo en su ficha)
@@ -779,7 +799,7 @@ export class WarmupManager {
 		if (a.resting) return 'Está en descanso de masivos'
 		if (a.slow) return 'Sus mensajes tardan en llegar'
 		if (h.rejections72h > 0) return 'Tuvo rechazos en los últimos 3 días'
-		if (h.level === 'red' || h.level === 'yellow') return h.reason || 'Su estado no está en verde'
+		if (h.level === 'red' || (h.level === 'yellow' && !lowReplyOnly(h))) return h.reason || 'Su estado no está en verde'
 		return null
 	}
 	// Fase del programa: 0 recién vinculado · 1 primeros pasos · 2 socializando · 3 activo · 4 listo.
@@ -1060,6 +1080,12 @@ export class WarmupManager {
 	group() { return this.groups.find(g => g?.jid) || null }
 	// ¿Ya hay una charla en curso en ese grupo? (una a la vez, si no se enciman los mensajes)
 	groupBusy(jid) { for (const c of this.convos.values()) if (c.group === jid) return true; return false }
+	// ¿Lo de grupos va dentro de su parte del día? (en total, ~8% de lo que se escribe)
+	groupShareOk(snap) {
+		let all = 0, g = 0
+		for (const a of snap.list) { all += this.sentToday(a.id); g += this.groupSentToday(a.id) }
+		return g <= all * GROUP_SHARE + 6
+	}
 	groupsList() { return this.groups.filter(g => g?.jid) }
 	// El tipo de un grupo viejo (de antes de los tipos) se deduce de su nombre
 	kindOf(g) { return g?.kind || (/famil|primo/i.test(g?.subject || '') ? 'familia' : 'amigos') }
@@ -1497,17 +1523,15 @@ export class WarmupManager {
 		return Boolean(a && a.level === 'green' && !a.restricted && !a.resting && !a.slow && !this.flagged(id))
 	}
 	godchildrenOf(id) { return Object.keys(this.s.mentors || {}).map(Number).filter(t => this.mentorsOf(t).includes(id)) }
-	// En sus primeros días (fases 0 y 1), un número con padrinos solo habla con sus padrinos sanos (si ninguno está sano, con
-	// cualquier número sano y templado). Después platica con todos y con sus padrinos más seguido.
-	// Los nuevos sí platican entre sí, pero poco (lo regula el peso de cada pareja: una charla al día como máximo).
+	// Todos con todos. Un número con padrinos platica con sus padrinos bastante más seguido (lo da el peso de la pareja), pero
+	// también con los demás; en sus primeros días (fases 0 y 1), solo con los que van sanos (sin rechazos, restricción ni lentitud).
+	// Los nuevos también platican entre sí (lo regula el peso de cada pareja: dos charlas al día como máximo).
 	allowedPair(a, b) {
 		const check = (t, other) => {
 			const M = this.mentorsOf(t)
-			if (!M.length || (this.snap?.byId.get(t)?.phase ?? 4) >= 2) return true
-			const ok = M.filter(m => this.mentorOk(m))
-			if (ok.length) return ok.includes(other)
+			if (!M.length || (this.snap?.byId.get(t)?.phase ?? 4) >= 2 || M.includes(other)) return true
 			const o = this.snap?.byId.get(other)
-			return Boolean(o && o.level === 'green' && !o.restricted && !o.slow && (o.mature?.score ?? 0) >= 40)
+			return Boolean(o && (o.level === 'green' || (o.level === 'yellow' && !(o.h?.rejections72h > 0))) && !o.restricted && !o.slow && !this.flagged(o.id))
 		}
 		return check(a, b) && check(b, a)
 	}
@@ -1519,7 +1543,7 @@ export class WarmupManager {
 		const newA = sa < 40 || this.ageDays(a) < 7, newB = sb < 40 || this.ageDays(b) < 7
 		if ((sa >= 70 && newB) || (sb >= 70 && newA)) return 1.8 // maduro con nuevo
 		if (sa >= 40 && sb >= 40 && (newA || newB)) return 1.3 // templado con nuevo
-		if (newA && newB) return (a.phase ?? 4) <= 1 && (b.phase ?? 4) <= 1 ? 0.35 : 0.6 // dos nuevos entre sí, poco
+		if (newA && newB) return (a.phase ?? 4) <= 1 && (b.phase ?? 4) <= 1 ? 0.6 : 0.85 // dos nuevos entre sí, un poco menos
 		return 1
 	}
 	// Qué tanto le toca a «x» platicar ahora con «st» (el que empieza)
@@ -1527,15 +1551,19 @@ export class WarmupManager {
 		const now = Date.now()
 		const last = this.lastPair(st.id, x.id)
 		const both1 = (st.phase ?? 4) <= 1 && (x.phase ?? 4) <= 1
+		// Cada chat se retoma varias veces al día, repartido (no 5 horas callado y luego todo junto): más a la pareja que lleva
+		// más rato sin escribirse respecto a lo normal para ella (con más números, cada pareja se escribe menos seguido)
+		const spacing = clamp(13 * 36e5 / Math.max(1, (this.pairCap || PAIR_PER_DAY) * 0.7), 1.5 * 36e5, 8 * 36e5)
 		let w = (0.2 + this.awake(x, hour, wd)) *
-			(last ? clamp((now - last) / DAY, 0.15, 1.5) : 2.5) * // los que hace mucho (o nunca) no platican, más
-			(this.pairToday(st.id, x.id) >= (both1 ? 1 : this.pairCap || PAIR_PER_DAY) ? 0.06 : 1) * // dos nuevos: una charla al día como máximo
+			(last ? clamp((now - last) / spacing, 0.12, 2) : 2.5) * // los que hace rato (o nunca) no platican, más
+			(this.pairToday(st.id, x.id) >= (both1 ? 2 : this.pairCap || PAIR_PER_DAY) ? 0.06 : 1) * // dos nuevos: dos charlas al día como máximo
 			relWeight(relOf(st.id, x.id), hour, wd) * // la familia en la mañana y noche, el trabajo en horario laboral…
 			(1 + Math.min(0.5, x.campaign / 80)) * // si hoy hizo masivos, un poco más de charla «normal»
 			this.pairBoost(st, x)
 		// Todos con todos: más a quien hoy ha platicado con menos de tus números y a quien hoy no ha hablado con este
 		w *= 1 + 1.2 / (1 + this.peersToday(x.id))
-		if (!this.talkedToday(st.id, x.id)) w *= (x.phase ?? 4) <= 2 ? 2.2 : 1.6
+		// (la pareja que hoy no ha cruzado palabra, bastante más; y entre más avanza el día, más urgente: que nadie se quede sin platicar)
+		if (!this.talkedToday(st.id, x.id)) w *= ((x.phase ?? 4) <= 2 ? 2.2 : 1.6) * (1 + 2.5 * (this.dayFrac ?? 0.5))
 		// Número nuevo (fases 1 y 2) que va atrasado con su cupo del día: tus números le escriben más (él casi no inicia)
 		w *= 1 + 3 * this.newbieLag(x)
 		// Ritmo parejo: más a quien lleva rato sin escribir
@@ -1543,8 +1571,8 @@ export class WarmupManager {
 		// Al recién vinculado le escriben varios distintos (no siempre el mismo); al que ya no tiene cupo, poco
 		if (x.grace) w *= this.talkedToday(st.id, x.id) ? 0.15 : 1.4
 		else if (!this.canSpeak(x, false)) w *= 0.35
-		// Un número nuevo no le escribe primero a quien nunca ha platicado con él: que el otro dé el primer paso
-		if ((st.phase ?? 4) <= 1 && !this.met.has(pairKey(st.id, x.id))) w *= 0.15
+		// Un número nuevo le escribe primero menos a quien nunca ha platicado con él (casi siempre el otro da el primer paso)
+		if ((st.phase ?? 4) <= 1 && !this.met.has(pairKey(st.id, x.id))) w *= 0.4
 		// Turnos: si este inició las dos últimas, ahora le toca al otro; si el otro inició la última, este le «regresa» la plática
 		const ini = this.initLog[pairKey(st.id, x.id)] || []
 		if (ini[0] === st.id && ini[1] === st.id) w *= 0.4
@@ -1604,8 +1632,11 @@ export class WarmupManager {
 			else {
 				// Con poco cupo, un solo tema; con mucho, charlas largas de varios temas (como cuando platicas de todo un rato)
 				const room = Math.min(starter.target - this.sentToday(starter.id), partner.target - this.sentToday(partner.id))
-				x.short = opts.short || mo.late || room < 6 || Math.random() < (room > 40 ? 0.2 : 0.4)
-				x.more = clamp(room / 60, 0, 1)
+				// Si lo que le queda no alcanza para platicar con todos los que faltan hoy, charla corta (que alcance para todos)
+				const per = a => (a.target - this.sentToday(a.id)) / Math.max(1, this.uncoveredToday(a))
+				const tight = Math.min(per(starter), per(partner)) < 8
+				x.short = opts.short || mo.late || room < 6 || tight || Math.random() < (room > 40 ? 0.2 : 0.4)
+				x.more = tight ? 0 : clamp(room / 60, 0, 1)
 				r = buildConvo(x)
 			}
 		} catch { r = null }
@@ -1648,7 +1679,8 @@ export class WarmupManager {
 	liveIds() {
 		const now = Date.now()
 		const soon = new Set(this.queue.filter(e => e.kind === 'say' && e.at - now < 5 * MIN).map(e => e.convoId))
-		const live = [...this.convos.values()].filter(c => now - (c.lastAt || 0) < 8 * MIN || soon.has(c.id))
+		// (las charlas de grupo no cuentan: el grupo va aparte y no le quita lugar a sus chats 1 a 1)
+		const live = [...this.convos.values()].filter(c => !c.group && (now - (c.lastAt || 0) < 8 * MIN || soon.has(c.id)))
 		const per = new Map()
 		for (const c of live) for (const id of c.members) per.set(id, (per.get(id) || 0) + 1)
 		return { n: live.length, per }
@@ -1697,7 +1729,8 @@ export class WarmupManager {
 		else if (d > 2) f *= 0.6
 		return f
 	}
-	inConvoWith(a, b) { for (const c of this.convos.values()) if (c.members.includes(a) && c.members.includes(b)) return true; return false }
+	// ¿Ya platican ahorita en su chat 1 a 1? (estar juntos en una charla del grupo no impide escribirse aparte)
+	inConvoWith(a, b) { for (const c of this.convos.values()) if (!c.group && c.members.includes(a) && c.members.includes(b)) return true; return false }
 	pairToday(a, b) {
 		const d = dayKey()
 		if (this.pairDay !== d) { this.pairDay = d; this.pairCount = {} }
@@ -1804,10 +1837,12 @@ export class WarmupManager {
 			return this.startConvo({ members: [fu.from, fu.to], order: lines.map((_, i) => (i % 2 === 0 ? fu.from : fu.to)), lines, followUp: true }, { lines }, force)
 		}
 		const fitOf = sc => (!sc.when ? (mo.night ? 0.4 : 1) : mo[sc.when] ? MOMENT_BOOST[sc.when] : 0)
-		// A veces la charla es en uno de los grupos de tus números (el de trabajo en horario laboral, el de familia mañana y noche…)
-		const gMembers = gg => ready.filter(a => gg.members.includes(a.id) && a.phase >= 2)
-		const g = this.s.groups && (CURVE[hour] >= 0.4 || force) && Math.random() < (this.hot() ? 0.32 : 0.16) + 0.04 * Math.max(0, this.groupsList().length - 1)
-			? weighted(this.groupsList().filter(gg => gMembers(gg).length >= 3 && !this.groupBusy(gg.jid)), gg => groupWeight(this.kindOf(gg), hour, wd)) : null
+		// A veces la charla es en uno de los grupos de tus números (el de trabajo en horario laboral, el de familia mañana y noche…).
+		// Como un grupo de verdad: platican a ratos y es una parte chica de lo que escribe cada quien (lo principal son sus
+		// chats 1 a 1 con todos). Quien ya escribió su parte de hoy en grupos, ya no entra.
+		const gMembers = gg => ready.filter(a => gg.members.includes(a.id) && a.phase >= 2 && this.groupRoom(a) > 0)
+		const g = this.s.groups && (CURVE[hour] >= 0.4 || force) && this.groupShareOk(snap) && Math.random() < (this.hot() ? 0.26 : 0.18)
+			? weighted(this.groupsList().filter(gg => now >= (this.groupNextAt[gg.jid] || 0) && gMembers(gg).length >= 3 && !this.groupBusy(gg.jid)), gg => groupWeight(this.kindOf(gg), hour, wd)) : null
 		if (g) {
 			const kind = this.kindOf(g)
 			const members = gMembers(g)
@@ -1853,7 +1888,8 @@ export class WarmupManager {
 			const ws = (force ? 1 : aw ** 1.5) * left * (kids.length ? 1.5 : 1) *
 				((st.phase ?? 4) <= 1 ? 0.6 : 1) * // en sus primeros días inicia menos: sobre todo le escriben y contesta
 				this.paceFactor(st) * // el que lleva rato sin escribir, más (ritmo parejo todo el día)
-				(campaignRecent(st.id, now - 30 * MIN) ? 1.6 : 1) // si está haciendo masivos, platica entre envíos
+				(campaignRecent(st.id, now - 30 * MIN) ? 1.6 : 1) * // si está haciendo masivos, platica entre envíos
+				(1 + 1.5 * ps.filter(x => !this.talkedToday(st.id, x.id)).length / ps.length) // aún no platica hoy con varios: le toca escribirles
 			if (!(ws > 0)) continue
 			const wps = ps.map(x => [x, this.partnerWeight(st, x, hour, wd)])
 			const tot = wps.reduce((n, [, w]) => n + w, 0)
@@ -1966,6 +2002,8 @@ export class WarmupManager {
 		this.recent = [keyOf(script), ...this.recent].slice(0, 14)
 		const id = ++this.seq
 		this.convos.set(id, { id, ...c, when: c.when || null, follow: script.follow || null, preview: previewOf(c.lines[0]), startedAt: Date.now(), i: 0, n: 0, postponed: 0, lastAt: Date.now() })
+		// El grupo se queda quieto un rato antes de la siguiente plática
+		if (c.group) this.groupNextAt[c.group] = Date.now() + GROUP_GAP * rnd(0.8, 1.6) * (this.hot() ? 0.8 : 1) * MIN
 		this.queue.push({ at: Date.now() + rnd(force ? 0 : 5, force ? 5 : 40) * 1000, kind: 'say', convoId: id })
 		this.dirty = true
 		return 'ok'
