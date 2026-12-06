@@ -99,9 +99,92 @@ public class MainActivity extends Activity {
         root.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         setupWeb();
+        if (!License.ok(this)) {
+            showActivation();
+            return;
+        }
+        startApp();
+    }
+
+    private void startApp() {
         if (!NodeService.running) NodeService.start(this);
         handleIntent(getIntent());
         waitForServer();
+    }
+
+    /** Pide el código de activación de este celular antes de abrir la app. */
+    private void showActivation() {
+        final String device = License.deviceCode(this);
+        int fg = night() ? Color.WHITE : Color.BLACK;
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(bg());
+        scroll.setFillViewport(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(28), dp(40), dp(28), dp(28));
+        scroll.addView(box);
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.mipmap.ic_launcher);
+        box.addView(icon, new LinearLayout.LayoutParams(dp(84), dp(84)));
+        TextView title = new TextView(this);
+        title.setText("Activar MultiWA");
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(fg);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(14), 0, dp(8));
+        box.addView(title);
+        TextView hint = new TextView(this);
+        hint.setText("Envía este código a quien te dio la app. Te responderá con tu código de activación.");
+        hint.setTextSize(15);
+        hint.setTextColor(0xFF8E8E93);
+        hint.setGravity(Gravity.CENTER);
+        box.addView(hint);
+        TextView code = new TextView(this);
+        code.setText(device);
+        code.setTextSize(34);
+        code.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        code.setTextColor(0xFF25D366);
+        code.setGravity(Gravity.CENTER);
+        code.setTextIsSelectable(true);
+        code.setPadding(0, dp(18), 0, dp(10));
+        box.addView(code);
+        Button share = new Button(this);
+        share.setText("Enviar código");
+        share.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "Mi código de MultiWA: " + device);
+            try {
+                startActivity(Intent.createChooser(i, "Enviar código"));
+            } catch (Exception ignored) {
+            }
+        });
+        box.addView(share, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setHint("Código de activación");
+        input.setTextSize(22);
+        input.setGravity(Gravity.CENTER);
+        input.setSingleLine(true);
+        input.setTextColor(fg);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        il.topMargin = dp(30);
+        box.addView(input, il);
+        Button ok = new Button(this);
+        ok.setText("Activar");
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ol.topMargin = dp(12);
+        box.addView(ok, ol);
+        ok.setOnClickListener(v -> {
+            if (License.activate(this, input.getText().toString())) {
+                root.removeView(scroll);
+                startApp();
+            } else {
+                Toast.makeText(this, "Código incorrecto para este celular", Toast.LENGTH_LONG).show();
+            }
+        });
+        root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private boolean night() {

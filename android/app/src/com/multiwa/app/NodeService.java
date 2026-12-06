@@ -536,6 +536,7 @@ public class NodeService extends Service {
     }
 
     static void start(Context c) {
+        if (!License.ok(c)) return;
         Intent i = new Intent(c, NodeService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);

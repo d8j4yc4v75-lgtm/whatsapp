@@ -441,6 +441,7 @@ def build_apk(work, tools, abis, keystore, version_name, version_code, out_apk):
     classes = os.path.join(work, 'classes')
     shutil.rmtree(classes, ignore_errors=True)
     os.makedirs(classes)
+    write_secret(gen, os.path.join(os.path.dirname(os.path.abspath(keystore)), 'activacion.key'))
     sources = glob.glob(os.path.join(HERE, 'app', 'src', '**', '*.java'), recursive=True) + glob.glob(os.path.join(gen, '**', '*.java'), recursive=True)
     run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-nowarn', '-Xlint:-options',
          '-bootclasspath', tools['android_jar'] + os.pathsep + tools['lambda_stubs'], '-d', classes] + sources)
@@ -478,6 +479,26 @@ def build_apk(work, tools, abis, keystore, version_name, version_code, out_apk):
          '--out', out_apk, aligned])
     run(['java', '-jar', tools['apksigner'], 'verify', '--min-sdk-version', MIN_SDK, out_apk])
     log('APK listo:', out_apk, f'{os.path.getsize(out_apk) / 1048576:.1f} MB')
+
+
+def write_secret(gen, key_file):
+    """Clave de los códigos de activación: queda fuera del repo, junto a la firma (activacion.key).
+    Sin ese archivo la app no pide activación (MULTIWA_ACTIVACION=0 también la quita)."""
+    enabled = os.environ.get('MULTIWA_ACTIVACION', '1') != '0'
+    if enabled and not os.path.exists(key_file):
+        with open(key_file, 'w') as f:
+            f.write(secrets.token_hex(32) + '\n')
+        os.chmod(key_file, 0o600)
+    key = bytes.fromhex(open(key_file).read().strip()) if enabled else b'\0'
+    mask = secrets.token_bytes(16)
+    arr = lambda b: ', '.join(str(x - 256 if x > 127 else x) for x in b)
+    d = os.path.join(gen, 'com', 'multiwa', 'app')
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'Secret.java'), 'w') as f:
+        f.write('package com.multiwa.app;\nfinal class Secret {\n'
+                f'    static final boolean ENABLED = {"true" if enabled else "false"};\n'
+                f'    static final byte[] K = {{{arr(bytes(a ^ mask[i % 16] for i, a in enumerate(key)))}}};\n'
+                f'    static final byte[] M = {{{arr(mask)}}};\n}}\n')
 
 
 def main():
