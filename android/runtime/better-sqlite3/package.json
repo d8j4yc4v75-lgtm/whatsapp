@@ -1,0 +1,7 @@
+{
+  "name": "better-sqlite3",
+  "version": "13.0.3-android",
+  "description": "API de better-sqlite3 sobre node:sqlite para la app de Android",
+  "main": "index.js",
+  "license": "MIT"
+}

@@ -43,9 +43,13 @@ export function diskInfo() {
 	return { totalMb: total, freeMb: free, parts }
 }
 
+// En la app de Android el disco se comparte con las fotos y apps del teléfono: ahí se mide en MB libres
+// (LOW_DISK_MB) y no en porcentaje, para no borrar multimedia de la app solo porque el cel anda lleno
+const LOW_MB = Number(process.env.LOW_DISK_MB) || 0
 function freeRatio() {
 	try {
 		const s = fs.statfsSync(DATA_DIR)
+		if (LOW_MB) return (s.bavail * s.bsize) / 1048576 / (LOW_MB * 5)
 		return s.bavail / s.blocks
 	} catch {
 		return 1

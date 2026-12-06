@@ -6,6 +6,8 @@ import { DATA_DIR } from './config.js'
 const free = () => {
 	try {
 		const s = fs.statfsSync(DATA_DIR)
+		const lowMb = Number(process.env.LOW_DISK_MB) || 0
+		if (lowMb) return (s.bavail * s.bsize) / 1048576 / (lowMb * 5)
 		return s.bavail / s.blocks
 	} catch {
 		return 1

@@ -11,6 +11,15 @@ const store = {
 const COLORS = ['#25D366', '#007AFF', '#FF9500', '#AF52DE', '#FF2D55', '#00B8D9', '#E6B800', '#8E8E93']
 const ICONS = { image: '📷 Foto', video: '🎥 Video', audio: '🎤 Audio', document: '📄 Documento', sticker: '🏷️ Sticker' }
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+// App de Android (el servidor corre en el mismo teléfono): notificaciones, batería y descargas nativas
+const AND = window.MultiWAAndroid || null
+if (AND) document.addEventListener('click', e => {
+	const a = e.target.closest?.('a[download]')
+	if (!a) return
+	e.preventDefault()
+	e.stopPropagation()
+	AND.download(new URL(a.getAttribute('href'), location.href).href, a.getAttribute('download') || '')
+}, true)
 
 const S = {
 	token: store.get('token', null),
@@ -2607,8 +2616,11 @@ async function upgradeDevice() {
 
 function renderSettings() {
 	const view = $('#view')
-	const perm = 'Notification' in window ? Notification.permission : 'unsupported'
-	const notif = perm === 'granted'
+	const perm = AND ? (AND.notificationsAllowed() ? 'granted' : 'default') : 'Notification' in window ? Notification.permission : 'unsupported'
+	const notif = AND
+		? (perm === 'granted' ? '<div class="item"><span class="grow">Notificaciones</span><span style="color:var(--accent)">Activadas</span></div>' : '<button class="btn" data-act="push">Activar notificaciones</button>') +
+			(AND.batteryUnrestricted() ? '<div class="item"><span class="grow">Batería</span><span style="color:var(--accent)">Sin restricciones</span></div>' : '<button class="btn" data-act="android-battery">Permitir que funcione con la pantalla apagada</button>')
+		: perm === 'granted'
 		? '<div class="item"><span class="grow">Notificaciones</span><span style="color:var(--accent)">Activadas</span></div><button class="btn" data-act="push">Volver a registrar este dispositivo</button>'
 		: '<button class="btn" data-act="push">Activar notificaciones</button>'
 	const prevLabel = $('#nl-name')?.value || ''
@@ -2617,7 +2629,7 @@ function renderSettings() {
 		<div class="settings" style="min-height:100%">
 			<div class="section">Notificaciones</div>
 			<div class="group">${notif}</div>
-			<p class="hint">${isStandalone() ? 'Recibirás avisos aunque la app esté cerrada.' : 'En iPhone, primero añade la app a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde ese ícono.'}</p>
+			<p class="hint">${AND ? 'Tus números siguen conectados y recibes avisos aunque cierres la app. Deja el teléfono con internet y la batería sin restricciones para MultiWA.' : isStandalone() ? 'Recibirás avisos aunque la app esté cerrada.' : 'En iPhone, primero añade la app a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde ese ícono.'}</p>
 
 			<div class="section">Etiquetas</div>
 			<div class="group">
@@ -3035,6 +3047,7 @@ function b64ToUint8(b64) {
 }
 
 async function enablePush() {
+	if (AND) return AND.requestNotifications()
 	if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
 		return toast('Para recibir notificaciones en iPhone, añade la app a la pantalla de inicio y ábrela desde ahí.', 6000)
 	}
@@ -3737,6 +3750,7 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'push': return enablePush()
+		case 'android-battery': return AND?.openBattery()
 		case 'add-label': {
 			const name = $('#nl-name').value.trim()
 			if (!name) return toast('Escribe un nombre para la etiqueta')

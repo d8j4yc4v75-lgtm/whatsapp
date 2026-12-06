@@ -26,7 +26,15 @@ export function saveSubscription(sub) {
 		.run(sub.endpoint, JSON.stringify(sub), Date.now())
 }
 
+// Avisos para la app de Android (su servicio los muestra como notificación del teléfono)
+const listeners = new Set()
+export function onPush(fn) {
+	listeners.add(fn)
+	return () => listeners.delete(fn)
+}
+
 export function sendPush({ title, body, jid, url, badge }) {
+	for (const fn of listeners) { try { fn({ title, body, jid, url, badge }) } catch {} }
 	const subs = db.prepare('SELECT endpoint, data FROM push_subscriptions').all()
 	const payload = JSON.stringify({ title, body, jid, url, badge })
 	for (const s of subs) {

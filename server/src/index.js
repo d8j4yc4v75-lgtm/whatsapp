@@ -24,6 +24,7 @@ import { correctorStatus, correctorSave, rewrite } from './corrector.js'
 import { assistChat } from './chat-assistant.js'
 import { setupExtras } from './extras.js'
 import { setupLocation } from './location.js'
+import { setupNative } from './native.js'
 import { previewPaymentExcel } from './payment-excel.js'
 import { importClientData, clientDataFor, clientDataStatus, clearClientData } from './client-data.js'
 import { diskInfo, startMaintenance, mediaDays, setMediaDays, chatMonths, setChatMonths } from './maintenance.js'
@@ -60,6 +61,7 @@ app.use(express.static(PUBLIC_DIR, { maxAge: 0, etag: true }))
 // Railway define RAILWAY_VOLUME_MOUNT_PATH solo cuando hay un volumen conectado
 const persistent = () => !process.env.RAILWAY_ENVIRONMENT || Boolean(process.env.RAILWAY_VOLUME_MOUNT_PATH)
 app.get('/health', (req, res) => res.json({ ok: true, volume: process.env.RAILWAY_VOLUME_MOUNT_PATH || null }))
+setupNative({ app })
 
 // Diagnóstico de conexiones (sin datos personales) para depurar desconexiones
 // Memoria del servidor (Railway cobra por la RAM ocupada cada minuto): ahora y una muestra cada 10 min (24 h)
@@ -863,7 +865,7 @@ manager.on('event', evt => {
 	for (const ws of wss.clients) if (ws.readyState === 1) ws.send(payload)
 })
 
-server.listen(PORT, '0.0.0.0', async () => {
+server.listen(PORT, process.env.HOST || '0.0.0.0', async () => {
 	const ips = Object.values(os.networkInterfaces()).flat()
 		.filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address)
 	console.log('\nMultiWA servidor activo')
