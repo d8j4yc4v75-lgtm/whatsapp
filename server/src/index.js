@@ -6,7 +6,7 @@ import multer from 'multer'
 import { WebSocketServer } from 'ws'
 import { db } from './db.js'
 import { API_TOKEN, PORT, DATA_DIR } from './config.js'
-import { SessionManager, diag, note, accountHistory, normalizeProxy } from './sessions.js'
+import { SessionManager, diag, inStats, note, accountHistory, normalizeProxy } from './sessions.js'
 import { proxyState, saveProxyConfig, checkAll, ensureAssigned, startProxyMonitor } from './proxies.js'
 import { protectionStatus, saveProtection, endWave } from './bans.js'
 import { VAPID_PUBLIC_KEY, saveSubscription, sendPush } from './push.js'
@@ -81,6 +81,7 @@ app.get('/diag', (req, res) => res.json({
 	accounts: manager.accounts().map(a => ({ id: a.id, status: a.status })),
 	memory: { now: memNow(), connected: connectedCount(), samples: memSamples },
 	disk: diskInfo(),
+	incoming: inStats,
 	events: diag
 }))
 

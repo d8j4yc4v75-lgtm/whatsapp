@@ -95,6 +95,7 @@ const EXT = {
 }
 
 // Registro de diagnóstico en memoria (sin números ni contenido de mensajes)
+export const inStats = {}
 export const diag = []
 export function note(accountId, event, detail) {
 	const clean = detail === undefined ? undefined : String(detail).replace(/\d{5,}/g, '###').slice(0, 300)
@@ -452,7 +453,16 @@ export class Session {
 			}
 		})
 		sock.ev.on('messages.upsert', ({ messages, type }) => {
-			for (const m of messages) this.saveMessage(m, type === 'notify')
+			for (const m of messages) {
+				// Diagnóstico: contar mensajes entrantes en vivo por número (y los que llegan sin poder descifrarse)
+				if (type === 'notify' && m?.key && !m.key.fromMe) {
+					const s = (inStats[this.accountId] = inStats[this.accountId] || { rx: 0, empty: 0, lastAt: null })
+					s.rx++
+					s.lastAt = new Date().toISOString()
+					if (!m.message) { s.empty++; note(this.accountId, 'rx-vacio', getContentType(m.message || {}) || 'sin-contenido') }
+				}
+				this.saveMessage(m, type === 'notify')
+			}
 		})
 		sock.ev.on('messages.update', updates => {
 			for (const { key, update } of updates) {
