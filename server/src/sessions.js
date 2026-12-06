@@ -9,6 +9,7 @@ import makeWASocket, {
 	DisconnectReason,
 	downloadMediaMessage,
 	fetchLatestBaileysVersion,
+	fetchLatestWaWebVersion,
 	generateWAMessageFromContent,
 	generateMessageIDV2,
 	getContentType,
@@ -181,6 +182,20 @@ export function isOwnJid(jid) {
 		own = { at: Date.now(), set }
 	}
 	return own.set.has(jid)
+}
+
+// Versión de WhatsApp Web con la que se conecta. Se pregunta a web.whatsapp.com (la fuente de Baileys dejó de
+// existir y se quedaba con una versión vieja: WhatsApp la rechaza con «405» al reconectar). Se guarda 6 horas.
+let waVer = { at: 0, v: null }
+async function waVersion() {
+	if (waVer.v && Date.now() - waVer.at < 6 * 3600000) return waVer.v
+	for (const f of [fetchLatestWaWebVersion, fetchLatestBaileysVersion]) {
+		try {
+			const r = await f()
+			if (r?.version && !r.error) { waVer = { at: Date.now(), v: r.version }; note(null, 'wa-version', r.version.join('.')); return r.version }
+		} catch {}
+	}
+	return waVer.v || undefined
 }
 
 function rememberLid(lid, pn) {
@@ -358,7 +373,7 @@ export class Session {
 		this.stopped = false
 		this.userLogout = false
 		const { state, saveCreds } = useSqliteAuthState(this.accountId, this.authDir)
-		const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }))
+		const version = await waVersion()
 		// Proxies automáticos: si el número no tiene proxy aún, se le asigna uno antes de conectar (también antes de vincular)
 		try { ensureAssigned(this.accountId) } catch {}
 		// Dispositivo: los ya vinculados conservan el suyo; los que se van a vincular reciben uno distinto
