@@ -22,6 +22,8 @@ import android.os.SystemClock;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -263,7 +265,16 @@ public class NodeService extends Service {
         if (!tmp.mkdirs()) throw new IOException("No se pudo crear " + tmp);
         String root = tmp.getCanonicalPath() + File.separator;
         byte[] buf = new byte[65536];
-        try (ZipInputStream zin = new ZipInputStream(getAssets().open("app.zip"))) {
+        InputStream src;
+        if (License.enabled()) {
+            byte[] k = License.key(this);
+            if (k == null) throw new IOException("Falta la activación");
+            byte[] enc = readAsset("app.enc");
+            src = new ByteArrayInputStream(Crypto.gcmDecrypt(k, enc));
+        } else {
+            src = getAssets().open("app.zip");
+        }
+        try (ZipInputStream zin = new ZipInputStream(src)) {
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
                 File out = new File(tmp, e.getName());
@@ -500,6 +511,16 @@ public class NodeService extends Service {
     }
 
     // ---------- Utilidades ----------
+
+    private byte[] readAsset(String name) throws IOException {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[65536];
+            int n;
+            while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            return out.toByteArray();
+        }
+    }
 
     static String readText(File f) throws IOException {
         try (InputStream in = new FileInputStream(f)) {

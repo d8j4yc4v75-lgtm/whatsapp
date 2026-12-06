@@ -3,81 +3,73 @@ package com.multiwa.app;
 import android.content.Context;
 import android.provider.Settings;
 
-import java.security.MessageDigest;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-
 /**
- * Activación por celular: cada teléfono muestra su código y solo funciona con el código de activación
- * que le corresponde (lo crea el dueño con su generador). Pasar el APK a otro celular no basta.
+ * Activación por teléfono. Cada celular muestra su código; con él, el dueño genera un código de
+ * activación que trae (cifrada y atada a ese celular) la llave del servidor. Sin un código válido,
+ * el servidor no se puede descifrar: no funciona ni se puede leer el código fuente.
  */
 final class License {
-    private static final String ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private License() {
     }
 
+    static boolean enabled() {
+        return Secret.ENABLED;
+    }
+
     static String deviceCode(Context c) {
         String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
-        if (id == null) id = "0";
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return group(enc(md.digest(("multiwa-dev|" + id).getBytes("UTF-8"))));
-        } catch (Exception e) {
-            return "AAAA-AAAA";
-        }
+        return deviceCode(id == null ? "0" : id);
+    }
+
+    static String deviceCode(String androidId) {
+        byte[] h = Crypto.sha256(("multiwa-dev|" + androidId).getBytes(Crypto.UTF8));
+        byte[] first = new byte[5];
+        System.arraycopy(h, 0, first, 0, 5);
+        return Crypto.group(Crypto.b32enc(first));
     }
 
     static boolean ok(Context c) {
         if (!Secret.ENABLED) return true;
-        return matches(c, c.getSharedPreferences("app", 0).getString("lic", ""));
+        return key(c) != null;
     }
 
-    static boolean activate(Context c, String code) {
-        if (!matches(c, code)) return false;
-        c.getSharedPreferences("app", 0).edit().putString("lic", norm(code)).apply();
+    /** Devuelve la llave del servidor si hay un código de activación válido guardado, o null. */
+    static byte[] key(Context c) {
+        if (!Secret.ENABLED) return null;
+        String tok = c.getSharedPreferences("app", 0).getString("tok", "");
+        return tok.isEmpty() ? null : keyIfValid(c, tok);
+    }
+
+    static boolean activate(Context c, String token) {
+        byte[] k = keyIfValid(c, token);
+        if (k == null) return false;
+        c.getSharedPreferences("app", 0).edit().putString("tok", Crypto.norm(token)).apply();
         return true;
     }
 
-    private static boolean matches(Context c, String code) {
-        String want = expected(deviceCode(c));
-        return want != null && !norm(code).isEmpty() && MessageDigest.isEqual(norm(code).getBytes(), want.getBytes());
-    }
-
-    private static String expected(String device) {
+    /** Comprueba el código contra un bloque de prueba (assets/app.chk). Rápido, no descifra todo el servidor. */
+    private static byte[] keyIfValid(Context c, String token) {
         try {
-            byte[] k = new byte[Secret.K.length];
-            for (int i = 0; i < k.length; i++) k[i] = (byte) (Secret.K[i] ^ Secret.M[i % Secret.M.length]);
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(k, "HmacSHA256"));
-            return enc(mac.doFinal(norm(device).getBytes("UTF-8")));
+            byte[] k = Crypto.keyFromToken(token, deviceCode(c));
+            byte[] chk = readAsset(c, "app.chk");
+            if (chk == null) return null;
+            byte[] plain = Crypto.gcmDecrypt(k, chk);
+            return "multiwa-ok".equals(new String(plain, Crypto.UTF8)) ? k : null;
         } catch (Exception e) {
             return null;
         }
     }
 
-    static String norm(String s) {
-        StringBuilder b = new StringBuilder();
-        for (char ch : String.valueOf(s).toUpperCase().toCharArray()) {
-            if (ABC.indexOf(ch) >= 0) b.append(ch);
+    private static byte[] readAsset(Context c, String name) {
+        try (java.io.InputStream in = c.getAssets().open(name)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            return out.toByteArray();
+        } catch (Exception e) {
+            return null;
         }
-        return b.toString();
-    }
-
-    /** Primeros 40 bits como 8 letras. */
-    private static String enc(byte[] h) {
-        long v = 0;
-        for (int i = 0; i < 5; i++) v = (v << 8) | (h[i] & 0xff);
-        char[] out = new char[8];
-        for (int i = 7; i >= 0; i--) {
-            out[i] = ABC.charAt((int) (v & 31));
-            v >>= 5;
-        }
-        return new String(out);
-    }
-
-    static String group(String s) {
-        return s.length() == 8 ? s.substring(0, 4) + "-" + s.substring(4) : s;
     }
 }

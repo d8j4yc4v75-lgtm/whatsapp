@@ -162,12 +162,12 @@ public class MainActivity extends Activity {
         });
         box.addView(share, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final android.widget.EditText input = new android.widget.EditText(this);
-        input.setHint("Código de activación");
-        input.setTextSize(22);
+        input.setHint("Pega aquí el código de activación");
+        input.setTextSize(18);
         input.setGravity(Gravity.CENTER);
-        input.setSingleLine(true);
         input.setTextColor(fg);
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setMinLines(2);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         il.topMargin = dp(30);
         box.addView(input, il);

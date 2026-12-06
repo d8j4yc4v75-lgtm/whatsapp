@@ -441,15 +441,28 @@ def build_apk(work, tools, abis, keystore, version_name, version_code, out_apk):
     classes = os.path.join(work, 'classes')
     shutil.rmtree(classes, ignore_errors=True)
     os.makedirs(classes)
-    write_secret(gen, os.path.join(os.path.dirname(os.path.abspath(keystore)), 'activacion.key'))
+    encrypted = cipher_setup(work, gen, keystore)
     sources = glob.glob(os.path.join(HERE, 'app', 'src', '**', '*.java'), recursive=True) + glob.glob(os.path.join(gen, '**', '*.java'), recursive=True)
     run(['javac', '-source', '8', '-target', '8', '-encoding', 'UTF-8', '-nowarn', '-Xlint:-options',
          '-bootclasspath', tools['android_jar'] + os.pathsep + tools['lambda_stubs'], '-d', classes] + sources)
     dex = os.path.join(work, 'dex')
     shutil.rmtree(dex, ignore_errors=True)
     os.makedirs(dex)
-    run(['java', '-cp', tools['d8'], 'com.android.tools.r8.D8', '--release', '--min-api', MIN_SDK,
-         '--lib', tools['android_jar'], '--output', dex] + glob.glob(os.path.join(classes, '**', '*.class'), recursive=True))
+    class_files = glob.glob(os.path.join(classes, '**', '*.class'), recursive=True)
+    if os.environ.get('MULTIWA_R8', '1') != '0':
+        # R8: ofusca (renombra) y encoge el código Java para que no se entienda al desmontar el APK
+        pg = os.path.join(work, 'reglas.pro')
+        with open(pg, 'w') as f:
+            f.write('-dontwarn **\n-dontoptimize\n-keepattributes *Annotation*\n'
+                    '-keep class com.multiwa.app.MainActivity { public <init>(); }\n'
+                    '-keep class com.multiwa.app.NodeService { public <init>(); }\n'
+                    '-keep class com.multiwa.app.BootReceiver { public <init>(); }\n'
+                    '-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }\n')
+        run(['java', '-cp', tools['d8'], 'com.android.tools.r8.R8', '--release', '--min-api', MIN_SDK,
+             '--pg-conf', pg, '--lib', tools['android_jar'], '--output', dex] + class_files)
+    else:
+        run(['java', '-cp', tools['d8'], 'com.android.tools.r8.D8', '--release', '--min-api', MIN_SDK,
+             '--lib', tools['android_jar'], '--output', dex] + class_files)
     unsigned = os.path.join(work, 'unsigned.apk')
     shutil.copyfile(base, unsigned)
     with zipfile.ZipFile(unsigned, 'a', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -458,7 +471,11 @@ def build_apk(work, tools, abis, keystore, version_name, version_code, out_apk):
             d = os.path.join(work, 'lib', abi)
             for f in sorted(os.listdir(d)):
                 z.write(os.path.join(d, f), f'lib/{abi}/{f}')
-        z.write(os.path.join(work, 'assets', 'app.zip'), 'assets/app.zip', compress_type=zipfile.ZIP_STORED)
+        if encrypted:
+            z.write(os.path.join(work, 'assets', 'app.enc'), 'assets/app.enc', compress_type=zipfile.ZIP_STORED)
+            z.write(os.path.join(work, 'assets', 'app.chk'), 'assets/app.chk')
+        else:
+            z.write(os.path.join(work, 'assets', 'app.zip'), 'assets/app.zip', compress_type=zipfile.ZIP_STORED)
     aligned = os.path.join(work, 'aligned.apk')
     run([tools['zipalign'], '-f', '-P', '16', '4', unsigned, aligned])
     pass_file = keystore + '.pass'
@@ -481,24 +498,93 @@ def build_apk(work, tools, abis, keystore, version_name, version_code, out_apk):
     log('APK listo:', out_apk, f'{os.path.getsize(out_apk) / 1048576:.1f} MB')
 
 
-def write_secret(gen, key_file):
-    """Clave de los códigos de activación: queda fuera del repo, junto a la firma (activacion.key).
-    Sin ese archivo la app no pide activación (MULTIWA_ACTIVACION=0 también la quita)."""
+CRYPTO_JS = r'''
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const b32enc=buf=>{let out='';for(let i=0;i<buf.length;i+=5){let v=0n;for(let j=0;j<5;j++)v=(v<<8n)|BigInt(buf[i+j]||0);let s='';for(let k=0;k<8;k++){s=ABC[Number(v&31n)]+s;v>>=5n}out+=s}return out}
+const sha=m=>crypto.createHash('sha256').update(m).digest()
+const hmac=(k,m)=>crypto.createHmac('sha256',k).update(m).digest()
+const enc=(key,pt)=>{const iv=crypto.randomBytes(12);const c=crypto.createCipheriv('aes-256-gcm',key,iv);const ct=Buffer.concat([c.update(pt),c.final()]);return Buffer.concat([iv,ct,c.getAuthTag()])}
+const M=Buffer.from(process.argv[2],'hex')
+const [,, , zip, outEnc, outChk]=process.argv
+const K=hmac(M,'multiwa-payload-v1')
+fs.writeFileSync(outEnc,enc(K,fs.readFileSync(zip)))
+fs.writeFileSync(outChk,enc(K,Buffer.from('multiwa-ok')))
+'''
+
+GENERATOR_JS = r'''const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const b32enc=buf=>{let out='';for(let i=0;i<buf.length;i+=5){let v=0n;for(let j=0;j<5;j++)v=(v<<8n)|BigInt(buf[i+j]||0);let s='';for(let k=0;k<8;k++){s=ABC[Number(v&31n)]+s;v>>=5n}out+=s}return out}
+const norm=s=>[...String(s).toUpperCase()].filter(c=>ABC.includes(c)).join('')
+const hex2b=h=>new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)))
+async function hmac(k,m){const key=await crypto.subtle.importKey('raw',k,{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(m)))}
+async function sha(bytes){return new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))}
+function cat(a,b){const r=new Uint8Array(a.length+b.length);r.set(a);r.set(b,a.length);return r}
+async function token(M,dev){
+ const K=await hmac(M,'multiwa-payload-v1')
+ const U=await sha(cat(new TextEncoder().encode('multiwa-unlock-v1'),new TextEncoder().encode(norm(dev))))
+ const key=await crypto.subtle.importKey('raw',U,{name:'AES-GCM'},false,['encrypt'])
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,K))
+ return b32enc(cat(iv,ct))
+}
+const M=hex2b(MASTER_HEX)
+const d=document.getElementById('d'),o=document.getElementById('o'),e=document.getElementById('e'),b=document.getElementById('b')
+d.oninput=async()=>{const n=norm(d.value);e.textContent='';o.textContent='';b.style.display='none'
+ if(n.length===8){const t=await token(M,n);o.textContent=t.replace(/(.{4})/g,'$1 ').trim();b.style.display='block'}
+ else if(n.length>8)e.textContent='El código del teléfono tiene 8 letras (ej. ABCD-EFGH)'}
+b.onclick=()=>{navigator.clipboard?.writeText(norm(o.textContent)).then(()=>{b.textContent='Copiado ✓';setTimeout(()=>b.textContent='Copiar código de activación',1500)}).catch(()=>{})}'''
+
+
+def cipher_setup(work, gen, keystore):
+    """Cifra el servidor con una llave que NO queda en el APK. La llave maestra vive solo junto a la
+    firma (cifrado.key) y dentro del generador de códigos; el APK lleva el servidor cifrado (app.enc)."""
     enabled = os.environ.get('MULTIWA_ACTIVACION', '1') != '0'
-    if enabled and not os.path.exists(key_file):
-        with open(key_file, 'w') as f:
-            f.write(secrets.token_hex(32) + '\n')
-        os.chmod(key_file, 0o600)
-    key = bytes.fromhex(open(key_file).read().strip()) if enabled else b'\0'
-    mask = secrets.token_bytes(16)
-    arr = lambda b: ', '.join(str(x - 256 if x > 127 else x) for x in b)
     d = os.path.join(gen, 'com', 'multiwa', 'app')
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, 'Secret.java'), 'w') as f:
         f.write('package com.multiwa.app;\nfinal class Secret {\n'
-                f'    static final boolean ENABLED = {"true" if enabled else "false"};\n'
-                f'    static final byte[] K = {{{arr(bytes(a ^ mask[i % 16] for i, a in enumerate(key)))}}};\n'
-                f'    static final byte[] M = {{{arr(mask)}}};\n}}\n')
+                f'    static final boolean ENABLED = {"true" if enabled else "false"};\n}}\n'.replace('}}', '}'))
+    if not enabled:
+        return False
+    master_file = os.path.join(os.path.dirname(os.path.abspath(keystore)), 'cifrado.key')
+    if not os.path.exists(master_file):
+        os.makedirs(os.path.dirname(master_file), exist_ok=True)
+        with open(master_file, 'w') as f:
+            f.write(secrets.token_hex(32) + '\n')
+        os.chmod(master_file, 0o600)
+    master = open(master_file).read().strip()
+    assets = os.path.join(work, 'assets')
+    js = os.path.join(work, 'cipher.mjs')
+    with open(js, 'w') as f:
+        f.write(CRYPTO_JS)
+    run(['node', js, master, os.path.join(assets, 'app.zip'),
+         os.path.join(assets, 'app.enc'), os.path.join(assets, 'app.chk')])
+    os.remove(os.path.join(assets, 'app.zip'))
+    # Generador de códigos de activación (queda junto a la firma, NUNCA dentro del APK)
+    html = GENERATOR_HTML.replace('__GEN_JS__', GENERATOR_JS.replace('MASTER_HEX', repr(master)))
+    out_html = os.path.join(os.path.dirname(os.path.abspath(keystore)), 'generador.html')
+    with open(out_html, 'w') as f:
+        f.write(html)
+    log('servidor cifrado: app.enc', os.path.getsize(os.path.join(assets, 'app.enc')) // 1048576, 'MB; generador:', out_html)
+    return True
+
+
+GENERATOR_HTML = '''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Activar MultiWA</title>
+<style>:root{--bg:#f2f2f7;--card:#fff;--fg:#111;--mut:#8e8e93}@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--fg:#fff;--mut:#98989f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;padding:24px 16px}
+.c{max-width:460px;margin:0 auto;background:var(--card);border-radius:22px;padding:26px 22px;text-align:center}
+h1{font-size:24px;margin:6px 0 4px}p{color:var(--mut);font-size:15px;line-height:1.4;margin:6px 0 16px}
+input{width:100%;font-size:26px;text-align:center;padding:14px;border-radius:14px;border:2px solid #25D36655;background:transparent;color:var(--fg);letter-spacing:3px;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.out{font:700 18px ui-monospace,Menlo,monospace;color:#25D366;margin:20px 0 10px;min-height:46px;word-break:break-all;line-height:1.5}
+button{background:#25D366;color:#fff;border:0;border-radius:14px;font-size:17px;font-weight:600;padding:13px 20px;width:100%;margin-top:6px}
+.err{color:#ff3b30;font-size:15px;min-height:20px}</style></head><body><div class="c">
+<h1>Activar MultiWA</h1><p>Escribe el código que aparece en el celular de la persona (8 letras). Te dará su código de activación, que solo sirve en ese celular.</p>
+<input id="d" placeholder="ABCD-EFGH" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+<div class="out" id="o"></div><div class="err" id="e"></div>
+<button id="b" style="display:none">Copiar código de activación</button>
+<p style="margin-top:16px;font-size:13px">Guarda este archivo y no lo compartas: contiene la llave maestra.</p>
+</div><script>__GEN_JS__</script></body></html>'''
 
 
 def main():
