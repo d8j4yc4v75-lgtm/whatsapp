@@ -238,6 +238,69 @@ def build_runtime(cache, work, abi):
     return version, cert
 
 
+# ---------------------------------------------------------------- Túnel a internet (cloudflared)
+
+CF_VERSION = '2024.12.2'
+CF_REPO = 'https://github.com/cloudflare/cloudflared'
+
+
+def patch_interp(path, new):
+    """Cambia el intérprete ELF al enlazador de Android (/system/bin/linker64) sin tocar nada más."""
+    with open(path, 'r+b') as f:
+        data = f.read()
+        if data[:4] != b'\x7fELF' or data[4] != 2:
+            raise SystemExit('no es un ELF de 64 bits')
+        e_phoff = struct.unpack_from('<Q', data, 0x20)[0]
+        e_phentsize = struct.unpack_from('<H', data, 0x36)[0]
+        e_phnum = struct.unpack_from('<H', data, 0x38)[0]
+        for i in range(e_phnum):
+            off = e_phoff + i * e_phentsize
+            if struct.unpack_from('<I', data, off)[0] != 3:  # PT_INTERP
+                continue
+            p_offset = struct.unpack_from('<Q', data, off + 8)[0]
+            p_filesz = struct.unpack_from('<Q', data, off + 32)[0]
+            nb = new.encode() + b'\x00'
+            if len(nb) > p_filesz:
+                raise SystemExit('el intérprete nuevo no cabe')
+            f.seek(p_offset)
+            f.write(nb + b'\x00' * (p_filesz - len(nb)))
+            return
+    raise SystemExit('el binario no tiene PT_INTERP')
+
+
+def build_tunnel(cache, work, abi):
+    """cloudflared para el modo «Desde internet». Solo arm64: se compila como PIE estático
+    (sin cgo, enlazado interno) y se le pone el enlazador de Android, así corre sin dependencias.
+    Los teléfonos de 32 bits no pueden compilar PIE sin NDK, así que ahí solo queda el modo WiFi.
+    Si no hay Go ni binario en caché, el túnel se omite y la app sigue funcionando sin él."""
+    if abi != 'arm64-v8a':
+        return None
+    cdir = os.path.join(cache, 'cloudflared')
+    os.makedirs(cdir, exist_ok=True)
+    out_bin = os.path.join(cdir, f'libcloudflared-{abi}.so')
+    if not os.path.exists(out_bin):
+        go = shutil.which('go')
+        if not go:
+            log(abi, 'túnel omitido (no hay Go para compilar cloudflared)')
+            return None
+        src = os.path.join(cdir, f'src-{CF_VERSION}')
+        if not os.path.isdir(src):
+            run(['git', 'clone', '--depth', '1', '--branch', CF_VERSION, CF_REPO, src])
+        raw = os.path.join(cdir, 'cfd-raw')
+        env = dict(os.environ, CGO_ENABLED='0', GOOS='linux', GOARCH='arm64', GOFLAGS='-trimpath')
+        run([go, 'build', '-o', raw, '-buildmode=pie',
+             '-ldflags', '-s -w -linkmode=internal -X github.com/cloudflare/cloudflared/cmd/cloudflared/updater.BuiltForPackageManager=multiwa',
+             './cmd/cloudflared'], cwd=src, env=env)
+        patch_interp(raw, '/system/bin/linker64')
+        shutil.move(raw, out_bin)
+    dst = os.path.join(work, 'lib', abi, 'libcloudflared.so')
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(out_bin, dst)
+    os.chmod(dst, 0o755)
+    log(abi, 'túnel cloudflared', CF_VERSION, '·', f'{os.path.getsize(dst) // (1024 * 1024)} MB')
+    return out_bin
+
+
 # ---------------------------------------------------------------- Servidor (JavaScript)
 
 JUNK_DIRS = {'test', 'tests', '__tests__', 'docs', 'doc', 'example', 'examples', '.github', 'benchmark', 'benchmarks', 'coverage', '.vscode', 'man'}
@@ -602,6 +665,7 @@ def main():
     node_version = ''
     for abi in abis:
         node_version, cert = build_runtime(a.cache, a.work, abi)
+        build_tunnel(a.cache, a.work, abi)
     if a.only == 'runtime':
         return
     _, commit = build_server(a.work, cert)

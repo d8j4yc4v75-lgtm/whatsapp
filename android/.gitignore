@@ -2,3 +2,4 @@ build/
 *.jks
 *.pass
 *.apk
+__pycache__/

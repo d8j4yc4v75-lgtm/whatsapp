@@ -65,6 +65,8 @@ public class NodeService extends Service {
 
     private volatile boolean stopping;
     private volatile Process proc;
+    private volatile Process tunnelProc;
+    public static volatile String tunnelUrl = "";
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private String nativeKey;
@@ -109,6 +111,7 @@ public class NodeService extends Service {
         nativeKey = sb.toString();
         new Thread(this::supervise, "servidor").start();
         new Thread(this::listenEvents, "avisos").start();
+        new Thread(this::superviseTunnel, "tunel").start();
     }
 
     @Override
@@ -128,6 +131,11 @@ public class NodeService extends Service {
             new Thread(this::killNode).start();
             return START_STICKY;
         }
+        if (intent != null && "net".equals(intent.getAction())) {
+            // El usuario cambió el modo "Desde internet"; si lo apagó, cierra el túnel ya mismo
+            if (!getSharedPreferences("app", 0).getBoolean("net", false)) new Thread(this::killTunnel).start();
+            return START_STICKY;
+        }
         getSharedPreferences("app", 0).edit().putBoolean("enabled", true).apply();
         return START_STICKY;
     }
@@ -137,6 +145,7 @@ public class NodeService extends Service {
         stopping = true;
         running = false;
         killNode();
+        killTunnel();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         super.onDestroy();
@@ -429,6 +438,91 @@ public class NodeService extends Service {
         p.destroy();
     }
 
+    // ---------- Túnel a internet (Cloudflare, sin instalar nada en la PC) ----------
+
+    /** ¿Este teléfono puede abrir el túnel? Necesita 64 bits y el binario incluido. */
+    boolean tunnelSupported() {
+        if (!android.os.Process.is64Bit()) return false;
+        return new File(new File(getApplicationInfo().nativeLibraryDir), "libcloudflared.so").exists();
+    }
+
+    /** Mantiene el túnel vivo mientras el usuario tenga activado "Desde internet". */
+    private void superviseTunnel() {
+        long backoff = 3000;
+        while (!stopping) {
+            boolean net = getSharedPreferences("app", 0).getBoolean("net", false);
+            if (net && tunnelSupported() && tunnelProc == null) {
+                long started = SystemClock.elapsedRealtime();
+                try {
+                    runTunnel();
+                } catch (Throwable e) {
+                    log("túnel: error " + e);
+                }
+                if (stopping) break;
+                if (SystemClock.elapsedRealtime() - started > 60000) backoff = 3000;
+                SystemClock.sleep(backoff);
+                backoff = Math.min(backoff * 2, 30000);
+            } else {
+                SystemClock.sleep(1500);
+            }
+        }
+        killTunnel();
+    }
+
+    private void runTunnel() throws Exception {
+        File lib = new File(getApplicationInfo().nativeLibraryDir);
+        File bin = new File(lib, "libcloudflared.so");
+        if (!bin.exists()) return;
+        List<String> cmd = new ArrayList<>();
+        cmd.add(bin.getAbsolutePath());
+        cmd.add("tunnel");
+        cmd.add("--no-autoupdate");
+        cmd.add("--url");
+        cmd.add("http://127.0.0.1:" + PORT);
+        cmd.add("--edge-ip-version");
+        cmd.add("auto");
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(getFilesDir()).redirectErrorStream(true);
+        Map<String, String> env = pb.environment();
+        env.put("HOME", getFilesDir().getAbsolutePath());
+        env.put("TMPDIR", getCacheDir().getAbsolutePath());
+        env.put("TUNNEL_METRICS", "127.0.0.1:0");
+        log("túnel: iniciando");
+        tunnelUrl = "";
+        Process p = pb.start();
+        tunnelProc = p;
+        java.util.regex.Pattern pat = java.util.regex.Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com");
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (tunnelUrl.isEmpty()) {
+                    java.util.regex.Matcher m = pat.matcher(line);
+                    if (m.find()) {
+                        tunnelUrl = m.group();
+                        log("túnel listo: " + tunnelUrl);
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        p.waitFor();
+        tunnelProc = null;
+        tunnelUrl = "";
+        log("túnel: terminó");
+    }
+
+    private void killTunnel() {
+        tunnelUrl = "";
+        Process p = tunnelProc;
+        if (p == null) return;
+        int pid = pidOf(p);
+        if (pid > 0) android.os.Process.sendSignal(pid, 15);
+        else p.destroy();
+        for (int i = 0; i < 30 && alive(pid); i++) SystemClock.sleep(100);
+        if (alive(pid)) android.os.Process.killProcess(pid);
+        p.destroy();
+        tunnelProc = null;
+    }
+
     // ---------- Avisos del servidor (mensajes nuevos, etc.) ----------
 
     static boolean healthy() {
@@ -604,5 +698,28 @@ public class NodeService extends Service {
         } catch (Exception ignored) {
         }
         return "";
+    }
+
+    /** ¿Este teléfono admite el modo "Desde internet"? (64 bits y binario incluido). */
+    static boolean netSupported(Context c) {
+        if (!android.os.Process.is64Bit()) return false;
+        return new File(new File(c.getApplicationInfo().nativeLibraryDir), "libcloudflared.so").exists();
+    }
+
+    /** Enlace público del túnel, o "" si aún no está listo o está apagado. */
+    static String netUrl() {
+        return tunnelUrl;
+    }
+
+    /** Activa o desactiva el modo "Desde internet" y avisa al servicio. */
+    static void setNet(Context c, boolean on) {
+        c.getSharedPreferences("app", 0).edit().putBoolean("net", on).apply();
+        if (!License.ok(c)) return;
+        Intent i = new Intent(c, NodeService.class).setAction("net");
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+            else c.startService(i);
+        } catch (Exception ignored) {
+        }
     }
 }

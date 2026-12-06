@@ -764,6 +764,26 @@ public class MainActivity extends Activity {
             getSharedPreferences("app", 0).edit().putBoolean("lan", on).apply();
             ui.post(() -> NodeService.restart(MainActivity.this));
         }
+
+        @JavascriptInterface
+        public boolean netSupported() {
+            return NodeService.netSupported(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public boolean netEnabled() {
+            return getSharedPreferences("app", 0).getBoolean("net", false);
+        }
+
+        @JavascriptInterface
+        public String netUrl() {
+            return NodeService.netUrl();
+        }
+
+        @JavascriptInterface
+        public void setNet(boolean on) {
+            ui.post(() -> NodeService.setNet(MainActivity.this, on));
+        }
     }
 
     // ---------- Ciclo de vida ----------

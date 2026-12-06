@@ -2628,13 +2628,23 @@ function renderSettings() {
 	if (AND && AND.lanEnabled) {
 		const lanOn = AND.lanEnabled()
 		const url = lanOn ? (AND.lanUrl() || '') : ''
+		const netSupported = AND.netSupported ? AND.netSupported() : false
+		const netOn = netSupported && AND.netEnabled ? AND.netEnabled() : false
+		const netUrl = netOn ? (AND.netUrl() || '') : ''
+		const netRow = !netSupported ? '' : `
+			<div class="item"><span class="grow">Desde internet (datos u otra red)<small>La PC entra desde cualquier lugar, aunque no estén en el mismo WiFi</small></span><label class="switch"><input type="checkbox" data-act="android-net"${netOn ? ' checked' : ''}><i></i></label></div>
+			${netOn ? (netUrl
+				? `<div class="item"><span class="grow">Enlace de internet</span><button class="btn" data-act="android-net-copy" data-val="${esc(netUrl)}">Copiar</button></div>
+				   <div class="item"><span class="muted" style="user-select:all;-webkit-user-select:all;word-break:break-all">${esc(netUrl)}</span></div>`
+				: `<div class="item"><span class="grow muted">Generando enlace…</span><button class="btn" data-act="android-net-refresh">Actualizar</button></div>`) : ''}`
 		pcBlock = `
 			<div class="section">Conectar a una PC</div>
 			<div class="group">
 				<div class="item"><span class="grow">Abrir también en la computadora<small>Entra desde el navegador de una PC en el mismo WiFi</small></span><label class="switch"><input type="checkbox" data-act="android-lan"${lanOn ? ' checked' : ''}><i></i></label></div>
 				${lanOn ? `<div class="item"><span class="grow">Dirección para la PC</span><span class="muted" style="user-select:all;-webkit-user-select:all">${url ? esc(url.replace('http://', '')) : 'Conéctate al WiFi'}</span></div>` : ''}
+				${netRow}
 			</div>
-			<p class="hint">${lanOn ? 'En tu computadora (en el mismo WiFi) abre esa dirección en el navegador e inicia sesión con tu contraseña. Se verá en modo computadora, como WhatsApp Web. Déjalo apagado cuando no lo uses: mientras esté activo, quien esté en tu WiFi y tenga la contraseña puede entrar.' : 'Actívalo para abrir MultiWA en una computadora como WhatsApp Web, por WiFi y sin nube. El servidor se reinicia unos segundos al activarlo.'}</p>`
+			<p class="hint">${lanOn ? 'En tu computadora (en el mismo WiFi) abre esa dirección en el navegador e inicia sesión con tu contraseña. Se verá en modo computadora, como WhatsApp Web. Déjalo apagado cuando no lo uses: mientras esté activo, quien esté en tu WiFi y tenga la contraseña puede entrar.' : 'Actívalo para abrir MultiWA en una computadora como WhatsApp Web, por WiFi y sin nube. El servidor se reinicia unos segundos al activarlo.'}${netSupported ? ' «Desde internet» crea un enlace https que funciona aunque el celular y la PC estén en redes distintas (datos y WiFi). El enlace cambia cada vez que lo activas; el tráfico pasa por Cloudflare. Protégelo siempre con tu contraseña y apágalo cuando no lo uses.' : ''}</p>`
 	}
 	view.innerHTML = `
 		${largeBar('Ajustes')}
@@ -3769,6 +3779,26 @@ document.addEventListener('click', async e => {
 			toast(el.checked ? 'Activando el modo PC… el servidor se reinicia unos segundos' : 'Modo PC desactivado')
 			setTimeout(() => { if (route().name === 'settings') renderSettings() }, 2500)
 			return
+		case 'android-net':
+			AND?.setNet(el.checked)
+			toast(el.checked ? 'Creando el enlace de internet… tarda unos segundos' : 'Enlace de internet desactivado')
+			if (el.checked) {
+				let tries = 0
+				const t = setInterval(() => {
+					if (route().name !== 'settings' || !AND?.netEnabled?.() || ++tries > 15) { clearInterval(t); return }
+					if (AND.netUrl && AND.netUrl()) { clearInterval(t); renderSettings() }
+				}, 1500)
+			} else setTimeout(() => { if (route().name === 'settings') renderSettings() }, 600)
+			return
+		case 'android-net-refresh':
+			if (route().name === 'settings') renderSettings()
+			return
+		case 'android-net-copy': {
+			const u = el.dataset.val || ''
+			try { await navigator.clipboard.writeText(u) ; toast('Enlace copiado') }
+			catch { toast(u) }
+			return
+		}
 		case 'add-label': {
 			const name = $('#nl-name').value.trim()
 			if (!name) return toast('Escribe un nombre para la etiqueta')
