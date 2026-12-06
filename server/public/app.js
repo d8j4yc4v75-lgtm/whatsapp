@@ -2624,12 +2624,25 @@ function renderSettings() {
 		? '<div class="item"><span class="grow">Notificaciones</span><span style="color:var(--accent)">Activadas</span></div><button class="btn" data-act="push">Volver a registrar este dispositivo</button>'
 		: '<button class="btn" data-act="push">Activar notificaciones</button>'
 	const prevLabel = $('#nl-name')?.value || ''
+	let pcBlock = ''
+	if (AND && AND.lanEnabled) {
+		const lanOn = AND.lanEnabled()
+		const url = lanOn ? (AND.lanUrl() || '') : ''
+		pcBlock = `
+			<div class="section">Conectar a una PC</div>
+			<div class="group">
+				<div class="item"><span class="grow">Abrir también en la computadora<small>Entra desde el navegador de una PC en el mismo WiFi</small></span><label class="switch"><input type="checkbox" data-act="android-lan"${lanOn ? ' checked' : ''}><i></i></label></div>
+				${lanOn ? `<div class="item"><span class="grow">Dirección para la PC</span><span class="muted" style="user-select:all;-webkit-user-select:all">${url ? esc(url.replace('http://', '')) : 'Conéctate al WiFi'}</span></div>` : ''}
+			</div>
+			<p class="hint">${lanOn ? 'En tu computadora (en el mismo WiFi) abre esa dirección en el navegador e inicia sesión con tu contraseña. Se verá en modo computadora, como WhatsApp Web. Déjalo apagado cuando no lo uses: mientras esté activo, quien esté en tu WiFi y tenga la contraseña puede entrar.' : 'Actívalo para abrir MultiWA en una computadora como WhatsApp Web, por WiFi y sin nube. El servidor se reinicia unos segundos al activarlo.'}</p>`
+	}
 	view.innerHTML = `
 		${largeBar('Ajustes')}
 		<div class="settings" style="min-height:100%">
 			<div class="section">Notificaciones</div>
 			<div class="group">${notif}</div>
 			<p class="hint">${AND ? 'Tus números siguen conectados y recibes avisos aunque cierres la app. Deja el teléfono con internet y la batería sin restricciones para MultiWA.' : isStandalone() ? 'Recibirás avisos aunque la app esté cerrada.' : 'En iPhone, primero añade la app a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde ese ícono.'}</p>
+			${pcBlock}
 
 			<div class="section">Etiquetas</div>
 			<div class="group">
@@ -3751,6 +3764,11 @@ document.addEventListener('click', async e => {
 		}
 		case 'push': return enablePush()
 		case 'android-battery': return AND?.openBattery()
+		case 'android-lan':
+			AND?.setLan(el.checked)
+			toast(el.checked ? 'Activando el modo PC… el servidor se reinicia unos segundos' : 'Modo PC desactivado')
+			setTimeout(() => { if (route().name === 'settings') renderSettings() }, 2500)
+			return
 		case 'add-label': {
 			const name = $('#nl-name').value.trim()
 			if (!name) return toast('Escribe un nombre para la etiqueta')

@@ -122,6 +122,12 @@ public class NodeService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && "restart".equals(intent.getAction())) {
+            // Reinicia el servidor para que tome el nuevo modo de red (local o PC)
+            status = "Reiniciando…";
+            new Thread(this::killNode).start();
+            return START_STICKY;
+        }
         getSharedPreferences("app", 0).edit().putBoolean("enabled", true).apply();
         return START_STICKY;
     }
@@ -349,7 +355,10 @@ public class NodeService extends Service {
         env.put("TMPDIR", getCacheDir().getAbsolutePath());
         env.put("DATA_DIR", data.getAbsolutePath());
         env.put("PORT", String.valueOf(PORT));
-        env.put("HOST", "127.0.0.1");
+        // Normalmente solo escucha dentro del teléfono (127.0.0.1). Si el usuario activa "Conectar a una PC",
+        // escucha en toda la red (0.0.0.0) para poder abrirlo desde la computadora en el mismo WiFi.
+        boolean lan = getSharedPreferences("app", 0).getBoolean("lan", false);
+        env.put("HOST", lan ? "0.0.0.0" : "127.0.0.1");
         env.put("NODE_ENV", "production");
         env.put("SSL_CERT_FILE", new File(app, "cacert.pem").getAbsolutePath());
         env.put("OPENSSL_CONF", new File(app, "openssl.cnf").getAbsolutePath());
@@ -564,5 +573,36 @@ public class NodeService extends Service {
             else c.startService(i);
         } catch (Exception ignored) {
         }
+    }
+
+    /** Reinicia el servidor (para aplicar el cambio de modo local/PC). */
+    static void restart(Context c) {
+        if (!License.ok(c)) return;
+        Intent i = new Intent(c, NodeService.class).setAction("restart");
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
+            else c.startService(i);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Dirección del teléfono en la red WiFi para abrirla desde la PC, o "" si no hay WiFi. */
+    static String lanUrl() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> ifs = java.net.NetworkInterface.getNetworkInterfaces();
+            while (ifs.hasMoreElements()) {
+                java.net.NetworkInterface ni = ifs.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                String nm = ni.getName() == null ? "" : ni.getName().toLowerCase();
+                if (nm.startsWith("rmnet") || nm.startsWith("ccmni")) continue; // datos móviles, no sirve para la PC
+                for (InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
+                    if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                        return "http://" + a.getHostAddress() + ":" + PORT;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
     }
 }

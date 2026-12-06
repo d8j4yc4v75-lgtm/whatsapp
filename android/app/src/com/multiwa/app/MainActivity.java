@@ -748,6 +748,22 @@ public class MainActivity extends Activity {
         public void showLog() {
             ui.post(MainActivity.this::showLog);
         }
+
+        @JavascriptInterface
+        public boolean lanEnabled() {
+            return getSharedPreferences("app", 0).getBoolean("lan", false);
+        }
+
+        @JavascriptInterface
+        public String lanUrl() {
+            return NodeService.lanUrl();
+        }
+
+        @JavascriptInterface
+        public void setLan(boolean on) {
+            getSharedPreferences("app", 0).edit().putBoolean("lan", on).apply();
+            ui.post(() -> NodeService.restart(MainActivity.this));
+        }
     }
 
     // ---------- Ciclo de vida ----------
