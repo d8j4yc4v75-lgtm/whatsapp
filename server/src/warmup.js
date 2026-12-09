@@ -590,6 +590,16 @@ export class WarmupManager {
 		this.fails = st.fails || {}
 		this.follows = (st.follows || []).filter(f => f?.lines?.length && now - f.at < 5 * DAY)
 		if (!GRACE_HOURS) { let k = 0; for (const f of this.follows) if (f.grace && f.at > now) f.at = Math.min(f.at, now + (4 + 6 * k++ + rnd(0, 5)) * MIN) }
+		// Lo que un número nuevo contestó («perdón, apenas vi tu mensaje») y el otro ya no respondió: lo responde ahora, cada quien
+		// a su hora (no todos juntos)
+		for (const h of this.history) {
+			if (h.answered || !h.followUp || h.group || h.n !== 1 || h.members?.length !== 2 || now - h.at > 12 * 36e5 || !/^(Perdón, apenas|¡Gracias!)/.test(h.preview || '')) continue
+			h.answered = true
+			this.historyDirty = true
+			if (this.follows.some(f => f.reply && f.from === h.members[1] && f.to === h.members[0])) continue
+			this.follows.push({ from: h.members[1], to: h.members[0], reply: true, lines: ['{Va|Sale|Va, cuídate|No te preocupes} {😊|👍|🙌}'], at: now + rnd(3, 75) * MIN })
+			this.dirty = true
+		}
 		this.quality = st.quality && typeof st.quality === 'object' ? st.quality : {}
 		this.streak = st.streak && typeof st.streak === 'object' ? st.streak : {}
 		this.initLog = st.initLog && typeof st.initLog === 'object' ? st.initLog : {}
@@ -1092,6 +1102,9 @@ export class WarmupManager {
 		const cap = a.cap ?? Infinity
 		return this.sentToday(a.id) < (continuing ? Math.min(a.target + OVERFLOW + extra, cap) : Math.min(a.target + extra, cap - OVERFLOW))
 	}
+	// Contestar lo que le acaban de escribir aunque ya no le quede cupo del día (nadie se queda sin respuesta). No si está en
+	// su espera, si hoy no debe enviar (rojo, mensajes que no llegan), si está restringido o si ya llegó a su tope por antigüedad
+	canAnswer(a) { return Boolean(a) && !a.grace && a.target > 0 && !a.restricted && a.level !== 'red' && !this.flagged(a.id) && this.sentToday(a.id) < (a.cap ?? Infinity) - 1 }
 	// Solo contesta (no inicia charlas): restringido por WhatsApp o en rojo por rechazos o mensajes que no llegan
 	onlyReplies(a) { return Boolean(a.restricted || (a.level === 'red' && !a.resting)) }
 	// Cuántos mensajes le quedan antes del tope (para no pasarse con burbujas, correcciones o un mensaje equivocado)
@@ -1929,13 +1942,14 @@ export class WarmupManager {
 		}
 		// 3) Seguimiento de una charla de días anteriores («¿cómo te fue en el banco?»)
 		this.follows = this.follows.filter(f => now - f.at < 5 * DAY)
-		const fu = this.follows.find(f => f.at <= now && this.allowedPair(f.from, f.to) && ready.some(a => a.id === f.from) && list.some(x => x.id === f.to && free(x)) && this.awake(snap.byId.get(f.from), hour, wd) >= 0.5)
+		const fromOk = f => { if (ready.some(a => a.id === f.from)) return true; const fa = f.reply && snap.byId.get(f.from); return Boolean(fa && free(fa) && this.canAnswer(fa)) }
+		const fu = this.follows.find(f => f.at <= now && this.allowedPair(f.from, f.to) && fromOk(f) && list.some(x => x.id === f.to && free(x)) && this.awake(snap.byId.get(f.from), hour, wd) >= 0.5)
 		if (fu && Math.random() < 0.7) {
 			this.follows = this.follows.filter(f => f !== fu)
 			const to = snap.byId.get(fu.to)
 			let lines = [...fu.lines]
-			if (to.grace || !this.canSpeak(to, true)) lines = lines.slice(0, 1)
-			return this.startConvo({ members: [fu.from, fu.to], order: lines.map((_, i) => (i % 2 === 0 ? fu.from : fu.to)), lines, followUp: true }, { lines }, force)
+			if (to.grace) lines = lines.slice(0, 1)
+			return this.startConvo({ members: [fu.from, fu.to], order: lines.map((_, i) => (i % 2 === 0 ? fu.from : fu.to)), lines, followUp: true, isReply: Boolean(fu.reply) }, { lines }, force)
 		}
 		// 4) Todos con todos, todos los días: las parejas que hoy aún no platican
 		const cv = this.coverStep(snap, free, hour, wd, mo, force)
@@ -2314,10 +2328,17 @@ export class WarmupManager {
 		if (!c) return
 		const speaker = snap.byId.get(c.order[c.i])
 		const listeners = c.members.filter(id => id !== c.order[c.i]).map(id => snap.byId.get(id)).filter(Boolean)
-		if (!speaker || !listeners.length || !this.live(speaker.id) || this.flagged(speaker.id) || !this.canSpeak(speaker, c.i > 0, c.cover ? COVER_EXTRA : 0)) return this.end(c.id)
-		// Si está atendiendo un chat real o un envío masivo, contesta un poco después
+		if (!speaker || !listeners.length || !this.live(speaker.id) || this.flagged(speaker.id)) return this.end(c.id)
+		// Le acaban de escribir (o es la respuesta pendiente a un mensaje): aunque ya no tenga cupo del día, contesta eso y ahí
+		// queda la charla (nadie se queda sin respuesta; su tope por antigüedad sí se respeta)
+		const replying = !c.group && (c.i > 0 ? c.order[c.i - 1] !== speaker.id : Boolean(c.isReply))
+		if (!this.canSpeak(speaker, c.i > 0, c.cover ? COVER_EXTRA : 0)) {
+			if (!replying || !this.canAnswer(speaker)) return this.end(c.id)
+			c.lastWord = true
+		}
+		// Si está atendiendo un chat real o un envío masivo, contesta un poco después (si le escribieron, aunque tarde)
 		if (this.busyReal(speaker.id)) {
-			if (++c.postponed > 4) return this.end(c.id, 'ocupado')
+			if (++c.postponed > (replying ? 15 : 4)) return this.end(c.id, 'ocupado')
 			this.queue.push({ ...ev, at: Date.now() + rnd(2, 6) * MIN })
 			return
 		}
@@ -2394,6 +2415,7 @@ export class WarmupManager {
 			if (!c.group || Math.random() < 0.8) this.queue.push({ at: Date.now() + t.readIn, kind: 'read', readerId: l.id, fromPhone: speaker.phone, group: c.group || undefined, msgId: ids[ids.length - 1], media: typeof line === 'object' })
 			if (c.i < c.lines.length && l.id === c.order[c.i]) next = t
 		}
+		if (c.lastWord) return this.end(c.id, 'completa')
 		// Fin del guion, o a veces se queda "en visto".
 		// Un "buenas noches" a alguien dormido solo se lee en la mañana, no se contesta.
 		// En modo acelerado, a veces la charla sigue con otro tema («Oye, otra cosa…») en vez de terminar
