@@ -274,12 +274,13 @@ const lowReplyOnly = h => Boolean(h && h.level === 'yellow' && /contesta/.test(h
 // Arranque rápido: con cuántos de tus números debe haber platicado para adelantar fase (día 2 y día 5) y en qué día queda listo
 const FAST_PEERS = [6, 10]
 const FAST_READY_DAY = 10
-const GRACE_HOURS = Number(process.env.WARMUP_GRACE_HOURS || 24) // espera tras vincular antes de enviar
+// Espera tras vincular antes de que hable (0 = ninguna: en cuanto lo vinculas platica con todos tus números)
+const GRACE_HOURS = Number(process.env.WARMUP_GRACE_HOURS ?? 0) || 0
 const GRACE_RECEIVE = 30 // mensajes que puede recibir al día un número recién vinculado (de números distintos)
 const GRACE_PER_SENDER = 2 // y cada uno de tus números le manda 2 al día como máximo (aún no contesta: nadie insiste tanto)
 const GRACE_GAP = 3 * 36e5 // con unas horas entre uno y otro
 const SEASONED_DAYS = 14 // un número con historia cuenta como si llevara al menos 14 días
-const SEASONED_GRACE_HOURS = 2 // y solo espera 2 h después de vincularlo
+const SEASONED_GRACE_HOURS = Math.min(2, GRACE_HOURS) // y espera 2 h como máximo después de vincularlo
 const MAX_ACTIVE = 12 // charlas a la vez como máximo (en total; con muchos números sube a 6 por cada 5 números)
 const PER_NUMBER = 3 // charlas a la vez por número (como una persona que platica con tres o cuatro a la vez)
 const PARALLEL = 4 // números escribiendo al mismo tiempo (con muchos números, uno de cada cuatro)
@@ -352,8 +353,8 @@ function moments(h, wd) {
 const MOMENT_BOOST = { morning: 2, lunch: 2, afternoon: 1.5, night: 3, monday: 2, weekend: 1.5, work: 1.5 }
 // Programa por fases de cada número
 const PHASES = [
-	{ label: 'Recién vinculado', desc: 'Le escriben muchos de tus números (cada uno un mensaje) y ve sus estados; todavía no escribe', next: 'Al cumplir 24 h' },
-	{ label: 'Primeros pasos', desc: 'Le escriben muchos de tus números y contesta a todos (casi no inicia charlas); solo texto', next: 'Día 2 si va sano y ya platicó con 6 de tus números (si no, día 3)' },
+	{ label: 'Recién vinculado', desc: 'Sin espera: en cuanto lo vinculas empieza a platicar con todos tus números', next: 'De inmediato' },
+	{ label: 'Primeros pasos', desc: 'Platica con todos tus números desde el primer momento: le escriben, contesta y también escribe; solo texto', next: 'Día 2 si va sano y ya platicó con 6 de tus números (si no, día 3)' },
 	{ label: 'Socializando', desc: 'Habla con todos: fotos, audios, stickers, grupo e historias de varios días', next: 'Día 5 si va sano y ya platicó con 10 de tus números (si no, día 7)' },
 	{ label: 'Activo', desc: 'Estados, encuestas, reenvíos y más volumen', next: 'Día 10 con madurez 70 y en verde (si tuvo problemas, día 14)' },
 	{ label: 'Listo', desc: 'Volumen completo; recomendado para envíos masivos', next: '' }
@@ -524,7 +525,7 @@ export class WarmupManager {
 		const L = snap.list, out = []
 		const n = (f, t) => { const c = L.filter(f).length; if (c) out.push(t(c)) }
 		n(a => a.grace, c => `🆕 ${c} número(s) llevan menos de 24 h vinculados: solo reciben mensajes`)
-		n(a => !a.grace && (a.phase ?? 4) <= 2 && a.fast, c => `🚀 ${c} número(s) en arranque: platican mucho con todos tus números, sobre todo contestando (tope ${capFor(1, true)}–${capFor(3, true)} al día)`)
+		n(a => !a.grace && (a.phase ?? 4) <= 2 && a.fast, c => `🚀 ${c} número(s) en arranque: platican mucho con todos tus números desde que se vinculan (tope ${capFor(1, true)}–${capFor(3, true)} al día)`)
 		{ const f = Math.max(0, ...L.map(a => a.feed || 0)); n(a => a.feed > 0, c => `🤝 ${c} número(s) maduros platican hasta ${f} mensajes más al día para darles conversación a los nuevos`) }
 		n(a => !a.grace && (a.phase ?? 4) <= 1 && !a.fast, c => `🐣 ${c} número(s) tienen menos de 3 días y no van del todo sanos: hablan poco (tope ${capFor(0)}–${capFor(2)} al día) para no quemarlos`)
 		n(a => a.resting, c => `😴 ${c} número(s) en descanso de masivos: platican a ritmo bajo`)
@@ -588,6 +589,7 @@ export class WarmupManager {
 		const now = Date.now()
 		this.fails = st.fails || {}
 		this.follows = (st.follows || []).filter(f => f?.lines?.length && now - f.at < 5 * DAY)
+		if (!GRACE_HOURS) { let k = 0; for (const f of this.follows) if (f.grace && f.at > now) f.at = Math.min(f.at, now + (4 + 6 * k++ + rnd(0, 5)) * MIN) }
 		this.quality = st.quality && typeof st.quality === 'object' ? st.quality : {}
 		this.streak = st.streak && typeof st.streak === 'object' ? st.streak : {}
 		this.initLog = st.initLog && typeof st.initLog === 'object' ? st.initLog : {}
@@ -665,7 +667,7 @@ export class WarmupManager {
 	// Lo de grupo es una parte chica del día (~8% de su cupo): lo principal son sus chats 1 a 1 con todos
 	groupRoom(a) { return Math.max(2, Math.round((a.target || 0) * GROUP_SHARE)) - this.groupSentToday(a.id) }
 	// ¿Hoy le toca escribirles a todos? (el recién vinculado aún no escribe; si su espera terminó ya tarde, solo le escriben)
-	writesToday(a) { return !a.grace && a.target > 0 && !this.flagged(a.id) && (a.dayFrom || 0) < 0.5 }
+	writesToday(a) { return !a.grace && a.target > 0 && !this.flagged(a.id) && (a.dayFrom || 0) < 0.85 }
 	// A cuántos de tus números aún no les escribe hoy (de los que le toca)
 	uncoveredToday(a) {
 		if (!this.writesToday(a)) return 0
@@ -1608,8 +1610,9 @@ export class WarmupManager {
 		// Al recién vinculado le escriben varios distintos (no siempre el mismo); al que ya no tiene cupo, poco
 		if (x.grace) w *= this.talkedToday(st.id, x.id) ? 0.15 : 1.4
 		else if (!this.canSpeak(x, false)) w *= 0.35
-		// Un número nuevo le escribe primero menos a quien nunca ha platicado con él (casi siempre el otro da el primer paso)
-		if ((st.phase ?? 4) <= 1 && !this.met.has(pairKey(st.id, x.id))) w *= 0.4
+		// Un número nuevo que no va del todo sano le escribe primero menos a quien nunca ha platicado con él (el sano, en
+		// arranque, les escribe a todos desde el principio: «este es mi número nuevo»)
+		if ((st.phase ?? 4) <= 1 && !st.fast && !this.met.has(pairKey(st.id, x.id))) w *= 0.4
 		// Turnos: si este inició las dos últimas, ahora le toca al otro; si el otro inició la última, este le «regresa» la plática
 		const ini = this.initLog[pairKey(st.id, x.id)] || []
 		if (ini[0] === st.id && ini[1] === st.id) w *= 0.4
@@ -1990,7 +1993,7 @@ export class WarmupManager {
 			const aw = this.awake(st, hour, wd)
 			if (!force && aw < 0.25) continue // dormido: no empieza charlas (sí contesta cuando despierta)
 			const ws = (force ? 1 : aw ** 1.5) * left * (kids.length ? 1.5 : 1) *
-				((st.phase ?? 4) <= 1 ? 0.6 : 1) * // en sus primeros días inicia menos: sobre todo le escriben y contesta
+				((st.phase ?? 4) <= 1 && !st.fast ? 0.6 : 1) * // en sus primeros días, si no va del todo sano, inicia menos
 				this.paceFactor(st) * // el que lleva rato sin escribir, más (ritmo parejo todo el día)
 				(campaignRecent(st.id, now - 30 * MIN) ? 1.6 : 1) * // si está haciendo masivos, platica entre envíos
 				(1 + 1.5 * ps.filter(x => !this.wroteTo(st.id, x.id)).length / ps.length) // aún no les escribe hoy a varios: le toca
