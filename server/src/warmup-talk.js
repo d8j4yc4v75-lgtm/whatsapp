@@ -291,6 +291,12 @@ export class TalkMemory {
 	rollDay(now) { const d = Math.floor(startOf(now) / DAY); if (this.day !== d) { this.day = d; this.used = {} } }
 	topicAt(a, b, key) { return this.pairs[pk(a, b)]?.[key] || 0 }
 	usedToday(key, now) { this.rollDay(now); return this.used[key] || 0 }
+	// ¿A esa persona ya le llegó ese tema (de cualquiera de tus números) desde «since»?
+	gotRecently(who, key, since) {
+		const id = String(who)
+		for (const [k, v] of Object.entries(this.pairs)) if ((v[key] || 0) > since && k.split(':').includes(id)) return true
+		return false
+	}
 	known(who, sagaId) { return this.kn[`${who}:${sagaId}`]?.[0] ?? -1 }
 	knownAt(who, sagaId) { return this.kn[`${who}:${sagaId}`]?.[1] || 0 }
 	sagasOf(id) { return this.sagas.filter(s => s.o === id && !s.done) }
@@ -548,7 +554,14 @@ export function buildConvo(x) {
 export function buildOneShot(x) {
 	const c = ctxFor(x, x.a.life, x.b.life)
 	const pool = ONE_SHOT.filter(t => (!t.when || t.when.some(w => x.mo[w])) && (!t.not || !t.not.some(w => x.mo[w])) && (!t.season || t.season.some(k => x.season[k])) && (!t.rel || t.rel.includes(x.rel)) && (!t.fresh || x.freshB))
-	const t = pick(pool.length ? pool : ONE_SHOT)
+	// Sin repetir: lo que ya le mandó a esa persona (en dos semanas) casi nunca; lo que otro de tus números ya le mandó estos
+	// días, poco (que no le lleguen dos «abrígate» iguales); y lo que hoy ya se usó con otros, menos
+	const all = pool.length ? pool : ONE_SHOT, m = x.mem
+	const unused = m ? all.filter(t => m.topicAt(x.a.id, x.b.id, t.key) <= x.now - 14 * DAY) : all
+	const list = unused.length ? unused : all
+	const w = t => (m && m.gotRecently(x.b.id, t.key, x.now - 3 * DAY) ? 0.1 : 1) / (1 + 0.5 * (m ? m.usedToday(t.key, x.now) : 0))
+	let r = Math.random() * list.reduce((n, k) => n + w(k), 0), t = list[list.length - 1]
+	for (const k of list) { r -= w(k); if (r <= 0) { t = k; break } }
 	const out = render(t.tree, c).filter(it => it.s === 0).slice(0, 1)
 	if (!out.length) return null
 	return { lines: [finalize(out[0].x, x.a.life, x.b.life)], who: [0], keys: [t.key], effects: [] }

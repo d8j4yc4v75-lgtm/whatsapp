@@ -276,6 +276,8 @@ const FAST_PEERS = [6, 10]
 const FAST_READY_DAY = 10
 const GRACE_HOURS = Number(process.env.WARMUP_GRACE_HOURS || 24) // espera tras vincular antes de enviar
 const GRACE_RECEIVE = 30 // mensajes que puede recibir al día un número recién vinculado (de números distintos)
+const GRACE_PER_SENDER = 2 // y cada uno de tus números le manda 2 al día como máximo (aún no contesta: nadie insiste tanto)
+const GRACE_GAP = 3 * 36e5 // con unas horas entre uno y otro
 const SEASONED_DAYS = 14 // un número con historia cuenta como si llevara al menos 14 días
 const SEASONED_GRACE_HOURS = 2 // y solo espera 2 h después de vincularlo
 const MAX_ACTIVE = 12 // charlas a la vez como máximo (en total; con muchos números sube a 6 por cada 5 números)
@@ -628,6 +630,7 @@ export class WarmupManager {
 		this.peers = new Map()
 		this.wrote = new Map() // a quién le escribió hoy cada uno
 		for (const r of q.pairs.all(since)) { this.addPeer(r.a, r.b); this.addWrote(r.a, r.b) }
+		this.sentPair = new Map(q.pairs7.all(since).map(r => [`${r.a}>${r.b}`, r.n])) // cuántos mensajes le mandó hoy cada uno a cada otro
 		this.snap = null
 		try { q.prune.run(Date.now() - 60 * DAY) } catch {}
 	}
@@ -649,6 +652,14 @@ export class WarmupManager {
 	wroteTo(a, b) { this.loadCounters(); return Boolean(this.wrote.get(a)?.has(b)) }
 	peersToday(id) { this.loadCounters(); return this.peers.get(id)?.size || 0 }
 	talkedToday(a, b) { this.loadCounters(); return Boolean(this.peers.get(a)?.has(b)) }
+	// Mensajes que «a» le ha mandado hoy a «b» (1 a 1)
+	sentPairToday(a, b) { this.loadCounters(); return this.sentPair?.get(`${a}>${b}`) || 0 }
+	// Al recién vinculado (aún no contesta) cada uno de tus números le escribe poco, como la gente: 2 mensajes al día como máximo
+	// y con unas horas de por medio (nadie le manda 7 mensajes seguidos a quien no le contesta)
+	graceRoom(st, x) {
+		if (!x.grace) return true
+		return this.recvToday(x.id) < GRACE_RECEIVE && this.sentPairToday(st.id, x.id) < GRACE_PER_SENDER && Date.now() - this.lastPair(st.id, x.id) >= GRACE_GAP
+	}
 	sentToday(id) { this.loadCounters(); return this.sent.get(id) || 0 }
 	groupSentToday(id) { this.loadCounters(); return this.gsent?.get(id) || 0 }
 	// Lo de grupo es una parte chica del día (~8% de su cupo): lo principal son sus chats 1 a 1 con todos
@@ -677,6 +688,7 @@ export class WarmupManager {
 		if (to != null) {
 			this.recv.set(to, (this.recv.get(to) || 0) + 1)
 			this.pairs.set(from < to ? `${from}:${to}` : `${to}:${from}`, now)
+			this.sentPair?.set(`${from}>${to}`, (this.sentPair.get(`${from}>${to}`) || 0) + 1)
 			this.addPeer(from, to)
 			this.addWrote(from, to)
 			this.met.add(pairKey(from, to))
@@ -1801,7 +1813,7 @@ export class WarmupManager {
 			for (const [st, x] of [[A, B], [B, A]]) {
 				if (this.wroteTo(st.id, x.id)) continue // este ya le escribió: le toca al otro
 				if (st.grace || (st.restricted && !this.wroteTo(x.id, st.id)) || !this.canSpeak(st, false, COVER_EXTRA)) continue
-				if (x.grace && this.recvToday(x.id) >= GRACE_RECEIVE) continue
+				if (!this.graceRoom(st, x)) continue // al recién vinculado, poquito y espaciado
 				const aw = this.awake(st, hour, wd)
 				if (!force && aw < 0.25) continue
 				const ini = this.initLog[pairKey(st.id, x.id)] || []
@@ -1961,7 +1973,7 @@ export class WarmupManager {
 			}
 		}
 		// Con quién puede hablar cada uno (respeta a los padrinos mientras el número está en sus primeros días)
-		const partnersOf = st => list.filter(x => x.id !== st.id && free(x) && !this.inConvoWith(st.id, x.id) && this.allowedPair(st.id, x.id) && (!x.grace || this.recvToday(x.id) < GRACE_RECEIVE))
+		const partnersOf = st => list.filter(x => x.id !== st.id && free(x) && !this.inConvoWith(st.id, x.id) && this.allowedPair(st.id, x.id) && this.graceRoom(st, x))
 		// Quién empieza: el que está despierto y aún tiene cupo (los padrinos con su ahijado libre, más).
 		// Con quién: todos con todos. Más a quien hoy ha platicado con menos de tus números, a quien no ha hablado con él hoy,
 		// a quien hace mucho (o nunca) no le escribe y a quien le toca por turno; los maduros un poco más con los nuevos.
@@ -1974,7 +1986,7 @@ export class WarmupManager {
 			if (left <= 0) continue
 			const ps = partnersOf(st)
 			if (!ps.length) continue
-			const kids = (this.mentorOk(st.id) ? this.godchildrenOf(st.id) : []).filter(k => { const x = snap.byId.get(k); return x && free(x) && (!x.grace || this.recvToday(x.id) < GRACE_RECEIVE) })
+			const kids = (this.mentorOk(st.id) ? this.godchildrenOf(st.id) : []).filter(k => { const x = snap.byId.get(k); return x && free(x) && this.graceRoom(st, x) })
 			const aw = this.awake(st, hour, wd)
 			if (!force && aw < 0.25) continue // dormido: no empieza charlas (sí contesta cuando despierta)
 			const ws = (force ? 1 : aw ** 1.5) * left * (kids.length ? 1.5 : 1) *

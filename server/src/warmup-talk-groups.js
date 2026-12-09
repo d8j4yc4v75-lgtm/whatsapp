@@ -167,7 +167,23 @@ export const ONE_SHOT = [
 	{ key: 'one:receta', rel: ['familia', 'amigos'], tree: c => ['{Luego te paso la receta que te dije|Luego te cuento lo que te dije} {😉|}'] },
 	{ key: 'one:frio', season: ['frio'], tree: c => ['{Abrígate que está haciendo mucho frío|Cuídate del frío} {🥶|🧣|}'] },
 	{ key: 'one:fin', when: ['weekend'], tree: c => [{ m: 'card', card: 'weekend', fb: '{Feliz fin de semana|Disfruta el fin} {🙌|😎}' }] },
-	{ key: 'one:navidad', season: ['navidad'], tree: c => ['{Ya se siente la Navidad|Ya huele a diciembre} {🎄|✨|}'] }
+	{ key: 'one:navidad', season: ['navidad'], tree: c => ['{Ya se siente la Navidad|Ya huele a diciembre} {🎄|✨|}'] },
+	{ key: 'one:numero-viejo', fresh: true, tree: c => ['{Ya borré tu número viejo|Ya actualicé tu número en mis contactos|Listo, ya cambié tu número} {👍|😊|}'] },
+	{ key: 'one:cuidate', rel: ['familia', 'amigos'], tree: c => [`{Cuídate mucho|Cuídate, eh} ${c.addrB || ''} {🙏|❤️|😊}`] },
+	{ key: 'one:bendiciones', rel: ['familia'], tree: c => [`{Que Dios te bendiga|Bendiciones} ${c.addrB || ''} {🙏|❤️}`] },
+	{ key: 'one:saludos', rel: ['familia', 'amigos'], tree: c => ['{Mándale saludos a todos|Saludos a todos por allá|Salúdame a tu familia} {❤️|🙏|😊}'] },
+	{ key: 'one:marco', not: ['night'], tree: c => ['{Al rato te marco|Luego te marco para platicar|Al rato te hablo} {📞|😊|}'] },
+	{ key: 'one:trabajo', when: ['work'], tree: c => ['{Hoy no paro de trabajar|Ando con mucho trabajo hoy} {😩|😅|}, {luego platicamos|al rato te escribo bien}'] },
+	{ key: 'one:fotos', tree: c => ['{Luego te paso las fotos|Al rato te mando las fotos} {📸|😊|}'] },
+	{ key: 'one:avisame', tree: c => ['{Cualquier cosa me avisas|Lo que se te ofrezca, me dices} {🙌|😊|👍}'] },
+	{ key: 'one:gracias', tree: c => ['{Gracias por todo|Mil gracias por el favor|Gracias por lo del otro día} {🙏|😊|}'] },
+	{ key: 'one:cafe', when: ['morning'], tree: c => ['{Ya con mi cafecito|Empezando el día con un cafecito} {☕|😊|}'] },
+	{ key: 'one:comer', when: ['lunch'], rel: ['familia'], tree: c => ['{No se te olvide comer|Come bien, eh} {😋|🍲|}'] },
+	{ key: 'one:lunes', when: ['monday'], tree: c => ['{Ánimo con el lunes|Feliz lunes} {💪|☕|😅}'] },
+	{ key: 'one:pendiente', rel: ['trabajo'], when: ['work'], tree: c => ['{Mañana vemos lo pendiente|Luego vemos lo que quedó pendiente} {👍|}'] },
+	{ key: 'one:aguinaldo', season: ['aguinaldo'], tree: c => ['{Ya merito el aguinaldo|Ya quiero que caiga el aguinaldo} {🙌|💸|😂}'] },
+	{ key: 'one:posada', season: ['posadas'], rel: ['familia', 'amigos', 'trabajo'], tree: c => ['{No faltes a la posada|Ya mero la posada, no vayas a faltar} {🎄|🎉|😉}'] },
+	{ key: 'one:quincena', season: ['quincena'], not: ['night'], tree: c => ['{Por fin quincena|Ya cayó la quincena} {🙌|💸|😂}'] }
 ]
 
 // Lo que contesta un número nuevo, ya que puede escribir, a lo que le mandaron en sus primeras 24 h
@@ -178,10 +194,20 @@ const GRACE_REPLIES = {
 	domingo: ['{Perdón, apenas vi tu mensaje|Hasta ahorita lo vi} {😅|}, {sí, ahí estaré|va, no se me olvida} {😊|👍|}', '{Va, te esperamos|Sale} {❤️|👍|}'],
 	receta: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {va, gracias|sí, porfa} {😊|🙏|}', '{Sale, al rato te la paso|Va, luego te digo} {👍|😊|}'],
 	frio: ['{Perdón, apenas vi tu mensaje|Hasta ahorita lo vi} {😅|}, {gracias, tú también cuídate|sí, está durísimo el frío} {🥶|🙏|}', '{Igual tú|Sí, abrígate} {🧣|😊|}'],
-	navidad: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {sí, ya se siente|ya mero las posadas} {🎄|😊|}', '{Jaja sí|Ya mero} {🎄|✨|}']
+	navidad: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {sí, ya se siente|ya mero las posadas} {🎄|😊|}', '{Jaja sí|Ya mero} {🎄|✨|}'],
+	ok: ['{Perdón, apenas vi tu mensaje|Hasta ahorita lo vi|Ay, perdón, no lo había visto} {😅|}, {va, gracias|sale, gracias} {😊|👍|}', '{Va|Sale|No te preocupes} {😊|👍|}'],
+	later: ['{Perdón, apenas vi tu mensaje|Hasta ahorita lo vi} {😅|}, {va, cuando puedas|sale, aquí ando} {😊|👍|}', '{Va|Sale} {👍|😊|}'],
+	gracias: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {de nada|no hay de qué|para eso estamos} {😊|🙏|}', '{🙏|😊|❤️}'],
+	cafe: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {qué rico|se me antojó} {☕|😋|}', '{Jaja sí|Bien rico} {☕|😊|}'],
+	dinero: ['{Perdón, apenas lo vi|Hasta ahorita lo vi} {😅|}, {jaja sí, ya urge|ya merito} {🙌|💸|}', '{Jaja sí|Ya merito} {🙌|😂|}']
+}
+// Qué respuesta va con cada mensaje suelto (lo que no está aquí se contesta como saludo: «gracias, igualmente»)
+const GRACE_KIND = {
+	guardado: 'fresh', bienvenido: 'fresh', 'numero-viejo': 'fresh', domingo: 'domingo', receta: 'receta', frio: 'frio', navidad: 'navidad', posada: 'navidad',
+	marco: 'later', trabajo: 'later', fotos: 'later', pendiente: 'later', avisame: 'ok', gracias: 'gracias', cafe: 'cafe', aguinaldo: 'dinero', quincena: 'dinero'
 }
 export function graceReply(key) {
-	const k = /guardado|bienvenido/.test(key || '') ? 'fresh' : /domingo|receta|frio|navidad/.exec(key || '')?.[0] || 'greet'
+	const k = GRACE_KIND[/one:([\w-]+)/.exec(key || '')?.[1]] || 'greet'
 	return [...GRACE_REPLIES[k]]
 }
 
