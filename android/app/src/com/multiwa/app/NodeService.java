@@ -270,15 +270,29 @@ public class NodeService extends Service {
         return pi.versionName + "-" + pi.lastUpdateTime;
     }
 
+    private static final Object INSTALL_LOCK = new Object();
+
     /** Copia el servidor (assets/app.zip) a la memoria de la app la primera vez y en cada actualización */
     private File prepareFiles() throws Exception {
-        File app = new File(getFilesDir(), "app");
+        synchronized (INSTALL_LOCK) {
+            return installServer();
+        }
+    }
+
+    private File installServer() throws Exception {
+        File dir = getFilesDir();
+        File app = new File(dir, "app");
         File marker = new File(app, ".instalado");
         String want = versionTag();
         if (marker.exists() && want.equals(readText(marker).trim())) return app;
         status = "Preparando la app (solo la primera vez, tarda unos segundos)…";
-        File tmp = new File(getFilesDir(), "app.tmp");
-        deleteTree(tmp);
+        // Restos de instalaciones que no terminaron
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) {
+            if (f.getName().startsWith("app.tmp") || f.getName().startsWith("app.old")) deleteTree(f);
+        }
+        File tmp = new File(dir, "app.tmp");
+        if (tmp.exists()) tmp = new File(dir, "app.tmp" + System.currentTimeMillis());
         if (!tmp.mkdirs()) throw new IOException("No se pudo crear " + tmp);
         String root = tmp.getCanonicalPath() + File.separator;
         byte[] buf = new byte[65536];
@@ -309,6 +323,10 @@ public class NodeService extends Service {
             }
         }
         deleteTree(app);
+        // Si algo de la versión anterior no se dejó borrar, se aparta para que no estorbe
+        if (app.exists() && !app.renameTo(new File(dir, "app.old" + System.currentTimeMillis()))) {
+            throw new IOException("No se pudo quitar la versión anterior del servidor");
+        }
         if (!tmp.renameTo(app)) throw new IOException("No se pudo instalar el servidor");
         writeText(marker, want);
         return app;
@@ -510,6 +528,11 @@ public class NodeService extends Service {
         env.put("HOME", getFilesDir().getAbsolutePath());
         env.put("TMPDIR", getCacheDir().getAbsolutePath());
         env.put("TUNNEL_METRICS", "127.0.0.1:0");
+        // Android no tiene /etc/resolv.conf ni los certificados donde los busca cloudflared:
+        // se le pasan los DNS de la red y los certificados (los del servidor y los del sistema).
+        env.put("MULTIWA_DNS", dnsServers());
+        env.put("SSL_CERT_FILE", new File(new File(getFilesDir(), "app"), "cacert.pem").getAbsolutePath());
+        env.put("SSL_CERT_DIR", "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts");
         log("túnel: iniciando (" + proto + ")");
         tunnelUrl = "";
         tunnelError = "";
@@ -688,19 +711,18 @@ public class NodeService extends Service {
     }
 
     static void deleteTree(File f) {
-        if (!f.exists()) return;
-        File[] kids = f.isDirectory() ? f.listFiles() : null;
-        if (kids != null) for (File k : kids) {
-            if (k.isDirectory() && !isSymlink(k)) deleteTree(k);
-            else k.delete();
-        }
+        if (!f.exists() && !isSymlink(f)) return;
+        File[] kids = f.isDirectory() && !isSymlink(f) ? f.listFiles() : null;
+        if (kids != null) for (File k : kids) deleteTree(k);
         f.delete();
     }
 
+    // Revisa el archivo mismo (lstat). Comparar rutas canónicas fallaba siempre: /data/user/0 es un
+    // enlace a /data/data, así que todo parecía enlace, no se borraban las carpetas y la app no se actualizaba.
     private static boolean isSymlink(File f) {
         try {
-            return !f.getCanonicalFile().equals(f.getAbsoluteFile());
-        } catch (IOException e) {
+            return android.system.OsConstants.S_ISLNK(android.system.Os.lstat(f.getPath()).st_mode);
+        } catch (Exception e) {
             return false;
         }
     }

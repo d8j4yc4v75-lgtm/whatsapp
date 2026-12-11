@@ -240,44 +240,107 @@ def build_runtime(cache, work, abi):
 
 # ---------------------------------------------------------------- Túnel a internet (cloudflared)
 
-CF_VERSION = '2024.12.2'
+CF_VERSION = '2026.12.0'
 CF_REPO = 'https://github.com/cloudflare/cloudflared'
 
+# Se agrega a cmd/cloudflared antes de compilar (el nombre NO debe terminar en _android.go: Go lo ignoraría)
+CF_ANDROID_GO = r'''// Agregado por MultiWA (android/build.py) para que cloudflared funcione dentro de la app de Android.
+package main
 
-def patch_interp(path, new):
-    """Cambia el intérprete ELF al enlazador de Android (/system/bin/linker64) sin tocar nada más."""
-    with open(path, 'r+b') as f:
-        data = f.read()
-        if data[:4] != b'\x7fELF' or data[4] != 2:
-            raise SystemExit('no es un ELF de 64 bits')
-        e_phoff = struct.unpack_from('<Q', data, 0x20)[0]
-        e_phentsize = struct.unpack_from('<H', data, 0x36)[0]
-        e_phnum = struct.unpack_from('<H', data, 0x38)[0]
-        for i in range(e_phnum):
-            off = e_phoff + i * e_phentsize
-            if struct.unpack_from('<I', data, off)[0] != 3:  # PT_INTERP
-                continue
-            p_offset = struct.unpack_from('<Q', data, off + 8)[0]
-            p_filesz = struct.unpack_from('<Q', data, off + 32)[0]
-            nb = new.encode() + b'\x00'
-            if len(nb) > p_filesz:
-                raise SystemExit('el intérprete nuevo no cabe')
-            f.seek(p_offset)
-            f.write(nb + b'\x00' * (p_filesz - len(nb)))
-            return
-    raise SystemExit('el binario no tiene PT_INTERP')
+import (
+	"context"
+	"net"
+	"os"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+var (
+	multiwaDNS []string
+	multiwaCur atomic.Int32
+)
+
+func init() {
+	if _, err := os.Stat("/etc/resolv.conf"); err == nil && os.Getenv("MULTIWA_DNS") == "" {
+		return // Linux normal: no cambia nada
+	}
+	// Android no tiene /etc/resolv.conf: Go le preguntaría a 127.0.0.1:53 y ningún nombre resolvería.
+	// Usa los DNS de la red que pasa la app (MULTIWA_DNS, separados por coma) y después los públicos.
+	for _, s := range strings.Split(os.Getenv("MULTIWA_DNS")+",1.1.1.1,8.8.8.8,2606:4700:4700::1111,2001:4860:4860::8888", ",") {
+		if s = strings.Trim(strings.TrimSpace(s), "[]"); s != "" {
+			multiwaDNS = append(multiwaDNS, net.JoinHostPort(s, "53"))
+		}
+	}
+	dialer := net.Dialer{Timeout: 4 * time.Second}
+	net.DefaultResolver.PreferGo = true
+	net.DefaultResolver.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		var err error
+		for range multiwaDNS {
+			i := int(multiwaCur.Load())
+			var c net.Conn
+			if c, err = dialer.DialContext(ctx, network, multiwaDNS[i]); err == nil {
+				if u, ok := c.(*net.UDPConn); ok {
+					return multiwaUDP{u, i}, nil
+				}
+				return c, nil
+			}
+			multiwaNext(i)
+		}
+		return nil, err
+	}
+	// Go busca los certificados raíz en rutas de Linux que Android no tiene
+	if os.Getenv("SSL_CERT_FILE") == "" && os.Getenv("SSL_CERT_DIR") == "" {
+		os.Setenv("SSL_CERT_DIR", "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts")
+	}
+}
+
+// Si un servidor no contesta a tiempo, las siguientes consultas van al que sigue (y ahí se quedan).
+func multiwaNext(i int) {
+	multiwaCur.CompareAndSwap(int32(i), int32((i+1)%len(multiwaDNS)))
+}
+
+type multiwaUDP struct {
+	*net.UDPConn
+	i int
+}
+
+func (c multiwaUDP) Read(b []byte) (int, error) {
+	n, err := c.UDPConn.Read(b)
+	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+		multiwaNext(c.i)
+	}
+	return n, err
+}
+'''
+
+
+def check_static(path):
+    """El túnel debe ser un ejecutable estático: sin intérprete ni sección dinámica."""
+    with open(path, 'rb') as f:
+        data = f.read(1 << 16)
+    if data[:4] != b'\x7fELF' or data[4] != 2:
+        raise SystemExit('cloudflared: no es un ELF de 64 bits')
+    e_phoff = struct.unpack_from('<Q', data, 0x20)[0]
+    e_phentsize = struct.unpack_from('<H', data, 0x36)[0]
+    e_phnum = struct.unpack_from('<H', data, 0x38)[0]
+    for i in range(e_phnum):
+        if struct.unpack_from('<I', data, e_phoff + i * e_phentsize)[0] in (2, 3):  # PT_DYNAMIC, PT_INTERP
+            raise SystemExit('cloudflared salió dinámico; debe ser estático (CGO_ENABLED=0, sin -buildmode=pie)')
 
 
 def build_tunnel(cache, work, abi):
-    """cloudflared para el modo «Desde internet». Solo arm64: se compila como PIE estático
-    (sin cgo, enlazado interno) y se le pone el enlazador de Android, así corre sin dependencias.
-    Los teléfonos de 32 bits no pueden compilar PIE sin NDK, así que ahí solo queda el modo WiFi.
+    """cloudflared para el modo «Desde internet». Solo arm64. Se compila ESTÁTICO (sin cgo y sin intérprete):
+    el kernel lo carga directo. Con el enlazador de Android (/system/bin/linker64) no arranca en Android 10+,
+    que rechaza la alineación del TLS de Go («executable's TLS segment is underaligned»).
+    Android tampoco tiene /etc/resolv.conf ni certificados donde Go los busca: CF_ANDROID_GO toma los DNS
+    que le pasa la app (MULTIWA_DNS) y la app le pasa SSL_CERT_FILE/SSL_CERT_DIR.
     Si no hay Go ni binario en caché, el túnel se omite y la app sigue funcionando sin él."""
     if abi != 'arm64-v8a':
         return None
     cdir = os.path.join(cache, 'cloudflared')
     os.makedirs(cdir, exist_ok=True)
-    out_bin = os.path.join(cdir, f'libcloudflared-{abi}.so')
+    out_bin = os.path.join(cdir, f'libcloudflared-{CF_VERSION}-estatico-{abi}.so')
     if not os.path.exists(out_bin):
         go = shutil.which('go')
         if not go:
@@ -286,12 +349,15 @@ def build_tunnel(cache, work, abi):
         src = os.path.join(cdir, f'src-{CF_VERSION}')
         if not os.path.isdir(src):
             run(['git', 'clone', '--depth', '1', '--branch', CF_VERSION, CF_REPO, src])
+        with open(os.path.join(src, 'cmd', 'cloudflared', 'zz_multiwa_movil.go'), 'w') as f:
+            f.write(CF_ANDROID_GO)
         raw = os.path.join(cdir, 'cfd-raw')
-        env = dict(os.environ, CGO_ENABLED='0', GOOS='linux', GOARCH='arm64', GOFLAGS='-trimpath')
-        run([go, 'build', '-o', raw, '-buildmode=pie',
-             '-ldflags', '-s -w -linkmode=internal -X github.com/cloudflare/cloudflared/cmd/cloudflared/updater.BuiltForPackageManager=multiwa',
+        # GOTOOLCHAIN=auto: si el Go instalado es más viejo que el que pide cloudflared, Go baja el correcto
+        env = dict(os.environ, CGO_ENABLED='0', GOOS='linux', GOARCH='arm64', GOFLAGS='-trimpath', GOTOOLCHAIN='auto')
+        run([go, 'build', '-o', raw,
+             '-ldflags', f'-s -w -X main.Version={CF_VERSION} -X github.com/cloudflare/cloudflared/cmd/cloudflared/updater.BuiltForPackageManager=multiwa',
              './cmd/cloudflared'], cwd=src, env=env)
-        patch_interp(raw, '/system/bin/linker64')
+        check_static(raw)
         shutil.move(raw, out_bin)
     dst = os.path.join(work, 'lib', abi, 'libcloudflared.so')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
