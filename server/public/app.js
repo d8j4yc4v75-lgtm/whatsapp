@@ -13,6 +13,17 @@ const ICONS = { image: '📷 Foto', video: '🎥 Video', audio: '🎤 Audio', do
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
 // App de Android (el servidor corre en el mismo teléfono): notificaciones, batería y descargas nativas
 const AND = window.MultiWAAndroid || null
+let netPollTimer = null
+// Espera a que el túnel entregue el enlace (o falle tras probar sus dos vías) y refresca Ajustes.
+function pollNetLink() {
+	if (!AND || !AND.netEnabled) return
+	clearInterval(netPollTimer)
+	let tries = 0
+	netPollTimer = setInterval(() => {
+		if (route().name !== 'settings' || !AND.netEnabled() || ++tries > 60) { clearInterval(netPollTimer); return }
+		if ((AND.netUrl && AND.netUrl()) || (AND.netError && AND.netError())) { clearInterval(netPollTimer); renderSettings() }
+	}, 1500)
+}
 if (AND) document.addEventListener('click', e => {
 	const a = e.target.closest?.('a[download]')
 	if (!a) return
@@ -3784,16 +3795,12 @@ document.addEventListener('click', async e => {
 			return
 		case 'android-net':
 			AND?.setNet(el.checked)
-			toast(el.checked ? 'Creando el enlace de internet… tarda unos segundos' : 'Enlace de internet desactivado')
-			if (el.checked) {
-				let tries = 0
-				const t = setInterval(() => {
-					if (route().name !== 'settings' || !AND?.netEnabled?.() || ++tries > 40) { clearInterval(t); return }
-					if ((AND.netUrl && AND.netUrl()) || (AND.netError && AND.netError())) { clearInterval(t); renderSettings() }
-				}, 1500)
-			} else setTimeout(() => { if (route().name === 'settings') renderSettings() }, 600)
+			toast(el.checked ? 'Creando el enlace de internet… puede tardar hasta 1 min' : 'Enlace de internet desactivado')
+			if (el.checked) pollNetLink()
+			else setTimeout(() => { if (route().name === 'settings') renderSettings() }, 600)
 			return
 		case 'android-net-refresh':
+			pollNetLink()
 			if (route().name === 'settings') renderSettings()
 			return
 		case 'android-net-copy': {

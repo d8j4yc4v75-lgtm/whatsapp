@@ -68,6 +68,7 @@ public class NodeService extends Service {
     private volatile Process tunnelProc;
     public static volatile String tunnelUrl = "";
     public static volatile String tunnelError = "";
+    public static volatile int tunnelFails;
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private String nativeKey;
@@ -447,30 +448,49 @@ public class NodeService extends Service {
         return new File(new File(getApplicationInfo().nativeLibraryDir), "libcloudflared.so").exists();
     }
 
+    // Cloudflare usa QUIC (UDP 7844) por defecto en túneles rápidos; muchas redes móviles lo bloquean.
+    // Probamos http2 (TCP) primero —el que funciona en esas redes— y, si no logra enlace, alternamos a quic.
+    private static final String[] TUNNEL_PROTOS = {"http2", "quic"};
+    private volatile boolean tunnelGotUrl;
+
     /** Mantiene el túnel vivo mientras el usuario tenga activado "Desde internet". */
     private void superviseTunnel() {
-        long backoff = 3000;
+        long backoff = 2000;
+        int attempt = 0;
         while (!stopping) {
             boolean net = getSharedPreferences("app", 0).getBoolean("net", false);
             if (net && tunnelSupported() && tunnelProc == null) {
+                String proto = TUNNEL_PROTOS[attempt % TUNNEL_PROTOS.length];
                 long started = SystemClock.elapsedRealtime();
+                tunnelGotUrl = false;
                 try {
-                    runTunnel();
+                    runTunnel(proto);
                 } catch (Throwable e) {
                     log("túnel: error " + e);
                 }
                 if (stopping) break;
-                if (SystemClock.elapsedRealtime() - started > 60000) backoff = 3000;
+                // Si esta vuelta logró enlace y aguantó un rato, iba bien: reinicia (vuelve a http2) sin castigo.
+                if (tunnelGotUrl && SystemClock.elapsedRealtime() - started > 60000) {
+                    attempt = 0;
+                    backoff = 2000;
+                    tunnelFails = 0;
+                } else {
+                    attempt++;                 // no logró enlace (o se cayó pronto): prueba la otra vía
+                    if (!tunnelGotUrl) tunnelFails++;
+                    backoff = Math.min(backoff + 1000, 8000);
+                }
                 SystemClock.sleep(backoff);
-                backoff = Math.min(backoff * 2, 30000);
             } else {
                 SystemClock.sleep(1500);
+                attempt = 0;
+                backoff = 2000;
+                tunnelFails = 0;
             }
         }
         killTunnel();
     }
 
-    private void runTunnel() throws Exception {
+    private void runTunnel(String proto) throws Exception {
         File lib = new File(getApplicationInfo().nativeLibraryDir);
         File bin = new File(lib, "libcloudflared.so");
         if (!bin.exists()) return;
@@ -478,13 +498,11 @@ public class NodeService extends Service {
         cmd.add(bin.getAbsolutePath());
         cmd.add("tunnel");
         cmd.add("--no-autoupdate");
-        // En redes móviles suele estar bloqueado QUIC (UDP 7844), el protocolo rápido de Cloudflare:
-        // forzamos http2 (TCP 443) para que conecte aunque tarde un poco más en arrancar.
         cmd.add("--protocol");
-        cmd.add("http2");
-        // Algunas redes móviles tienen IPv6 roto; usar solo IPv4 evita esperas largas.
+        cmd.add(proto);
+        // auto: sirve en redes IPv4, IPv6 o mixtas (algunas operadoras móviles son solo IPv6).
         cmd.add("--edge-ip-version");
-        cmd.add("4");
+        cmd.add("auto");
         cmd.add("--url");
         cmd.add("http://127.0.0.1:" + PORT);
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(getFilesDir()).redirectErrorStream(true);
@@ -492,11 +510,24 @@ public class NodeService extends Service {
         env.put("HOME", getFilesDir().getAbsolutePath());
         env.put("TMPDIR", getCacheDir().getAbsolutePath());
         env.put("TUNNEL_METRICS", "127.0.0.1:0");
-        log("túnel: iniciando");
+        log("túnel: iniciando (" + proto + ")");
         tunnelUrl = "";
         tunnelError = "";
         Process p = pb.start();
         tunnelProc = p;
+        // Vigilante: si en 30 s no hay enlace con esta vía, corta para probar la otra.
+        final Process fp = p;
+        Thread watch = new Thread(() -> {
+            for (int i = 0; i < 300 && tunnelUrl.isEmpty() && !stopping && tunnelProc == fp; i++) SystemClock.sleep(100);
+            if (tunnelUrl.isEmpty() && !stopping && tunnelProc == fp) {
+                log("túnel: sin enlace con " + proto + ", probando otra vía");
+                int pid = pidOf(fp);
+                if (pid > 0) android.os.Process.sendSignal(pid, 15);
+                else fp.destroy();
+            }
+        }, "tunel-watch");
+        watch.setDaemon(true);
+        watch.start();
         String lastLine = "";
         java.util.regex.Pattern pat = java.util.regex.Pattern.compile("https://[a-z0-9-]+\\.trycloudflare\\.com");
         try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
@@ -508,6 +539,7 @@ public class NodeService extends Service {
                     if (m.find()) {
                         tunnelUrl = m.group();
                         tunnelError = "";
+                        tunnelGotUrl = true;
                         log("túnel listo: " + tunnelUrl);
                     }
                 }
@@ -519,12 +551,13 @@ public class NodeService extends Service {
         // Si terminó sin dar enlace, guardamos una pista del porqué para mostrarla en la app
         if (tunnelUrl.isEmpty()) tunnelError = lastLine.isEmpty() ? "No se pudo crear el enlace. Revisa tu internet e inténtalo de nuevo." : lastLine;
         tunnelUrl = "";
-        log("túnel: terminó" + (tunnelError.isEmpty() ? "" : " · " + tunnelError));
+        log("túnel: terminó (" + proto + ")" + (tunnelError.isEmpty() ? "" : " · " + tunnelError));
     }
 
     private void killTunnel() {
         tunnelUrl = "";
         tunnelError = "";
+        tunnelFails = 0;
         Process p = tunnelProc;
         if (p == null) return;
         int pid = pidOf(p);
@@ -724,9 +757,9 @@ public class NodeService extends Service {
         return tunnelUrl;
     }
 
-    /** Motivo por el que no se pudo crear el enlace, o "" si no hay error. */
+    /** Motivo por el que no se pudo crear el enlace, o "" si todavía está intentando (ambas vías). */
     static String netError() {
-        return tunnelError;
+        return tunnelFails >= TUNNEL_PROTOS.length && tunnelUrl.isEmpty() ? tunnelError : "";
     }
 
     /** Activa o desactiva el modo "Desde internet" y avisa al servicio. */
