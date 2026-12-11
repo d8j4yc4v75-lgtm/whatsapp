@@ -2631,12 +2631,15 @@ function renderSettings() {
 		const netSupported = AND.netSupported ? AND.netSupported() : false
 		const netOn = netSupported && AND.netEnabled ? AND.netEnabled() : false
 		const netUrl = netOn ? (AND.netUrl() || '') : ''
+		const netErr = netOn && !netUrl && AND.netError ? (AND.netError() || '') : ''
 		const netRow = !netSupported ? '' : `
 			<div class="item"><span class="grow">Desde internet (datos u otra red)<small>La PC entra desde cualquier lugar, aunque no estén en el mismo WiFi</small></span><label class="switch"><input type="checkbox" data-act="android-net"${netOn ? ' checked' : ''}><i></i></label></div>
 			${netOn ? (netUrl
 				? `<div class="item"><span class="grow">Enlace de internet</span><button class="btn" data-act="android-net-copy" data-val="${esc(netUrl)}">Copiar</button></div>
 				   <div class="item"><span class="muted" style="user-select:all;-webkit-user-select:all;word-break:break-all">${esc(netUrl)}</span></div>`
-				: `<div class="item"><span class="grow muted">Generando enlace…</span><button class="btn" data-act="android-net-refresh">Actualizar</button></div>`) : ''}`
+				: netErr
+					? `<div class="item"><span class="grow" style="color:#c4222e">No se pudo crear el enlace</span><button class="btn" data-act="android-net-refresh">Reintentar</button></div>`
+					: `<div class="item"><span class="grow muted">Generando enlace… (puede tardar hasta 1 min con datos)</span><button class="btn" data-act="android-net-refresh">Actualizar</button></div>`) : ''}`
 		pcBlock = `
 			<div class="section">Conectar a una PC</div>
 			<div class="group">
@@ -3785,8 +3788,8 @@ document.addEventListener('click', async e => {
 			if (el.checked) {
 				let tries = 0
 				const t = setInterval(() => {
-					if (route().name !== 'settings' || !AND?.netEnabled?.() || ++tries > 15) { clearInterval(t); return }
-					if (AND.netUrl && AND.netUrl()) { clearInterval(t); renderSettings() }
+					if (route().name !== 'settings' || !AND?.netEnabled?.() || ++tries > 40) { clearInterval(t); return }
+					if ((AND.netUrl && AND.netUrl()) || (AND.netError && AND.netError())) { clearInterval(t); renderSettings() }
 				}, 1500)
 			} else setTimeout(() => { if (route().name === 'settings') renderSettings() }, 600)
 			return

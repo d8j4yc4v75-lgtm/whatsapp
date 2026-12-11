@@ -781,6 +781,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String netError() {
+            return NodeService.netError();
+        }
+
+        @JavascriptInterface
         public void setNet(boolean on) {
             ui.post(() -> NodeService.setNet(MainActivity.this, on));
         }
