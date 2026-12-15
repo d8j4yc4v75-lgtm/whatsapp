@@ -339,10 +339,19 @@ export function zoneFor(phone) {
 	for (const [re, zone] of LADA_TZ) if (re.test(national)) return zone
 	return 'America/Mexico_City'
 }
+// Un formato por zona (crearlo es lo lento; se usa en cada contacto revisado de los envíos)
+const hourFmts = new Map()
+function hourFmt(zone) {
+	let f = hourFmts.get(zone)
+	if (!f) {
+		try { f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }) }
+		catch { f = hourFmt('America/Mexico_City') }
+		hourFmts.set(zone, f)
+	}
+	return f
+}
 export function localHour(phone, now = Date.now()) {
-	const zone = zoneFor(phone) || 'America/Mexico_City'
-	try { return Number(new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(new Date(now))) % 24 }
-	catch { return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now))) % 24 }
+	return Number(hourFmt(zoneFor(phone) || 'America/Mexico_City').format(new Date(now))) % 24
 }
 /** ¿Es buena hora para escribirle a este cliente? Su hora local dentro del horario del envío y del horario legal (7 a 22 h) */
 export function goodLocalTime(phone, startHour, endHour, now = Date.now()) {

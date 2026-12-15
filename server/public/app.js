@@ -1854,7 +1854,9 @@ function renderCampaignList() {
 		const tags = safe
 			? c.accountIds.map(id => { const why = campAccOut(id, c); return why ? `<span class="tag-out" title="${esc(why)}">${accountTag(id)}</span>` : accountTag(id) }).join('')
 			: accountTag(c.accountId)
-		const info = safe
+		const info = safe && c.forced
+			? `Urgente · sin topes ni horario del envío · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · solo de 7:00 a 22:00 (hora de cada cliente)`
+			: safe
 			? `Modo seguro · ${c.autoRamp ? 'sube poco a poco hasta ' : ''}${c.dailyPerNumber} por número al día · ${c.hourlyPerNumber || 8} por hora · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · ${c.startHour}:00–${c.endHour}:00`
 			: `Plantilla ${esc(c.template)} · ${c.perHour}/hora · ${c.startHour}:00–${c.endHour}:00`
 		if (c.startAt && c.status === 'running') why = `⏰ Programado: empieza el ${new Date(c.startAt).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
@@ -1866,7 +1868,7 @@ function renderCampaignList() {
 			${why ? `<small style="color:${waiting ? 'var(--muted)' : 'var(--danger)'}">${esc(why)}</small>` : ''}
 			${c.next && c.status === 'running' ? (c.next.sending
 				? `<div class="next-send" data-at="${c.next.at}" data-sending="1">✍️ <span>Escribiendo un mensaje en</span> ${accountTag(c.next.accountId)}${c.next.typing > 1 ? ` <span>y ${c.next.typing - 1} ${c.next.typing > 2 ? 'números' : 'número'} más</span>` : ''}</div>`
-				: `<div class="next-send" data-at="${c.next.at}">⏱️ <span>Siguiente mensaje <b class="cd">${esc(nextWhen(c.next.at))}</b> desde</span> ${accountTag(c.next.accountId)}</div>`) : ''}
+				: `<div class="next-send" data-at="${c.next.at}">⏱️ <span>Siguiente mensaje <b class="cd">${esc(nextWhen(c.next.at))}</b> desde</span> ${accountTag(c.next.accountId)}</div>${c.next.night ? '<small style="color:var(--muted)">🌙 Ya es tarde para cobrar: por ley solo se escribe de 7:00 a 22:00 en la hora de cada cliente.</small>' : ''}`) : ''}
 			<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
 				${c.status === 'running' ? `<button class="chip" data-act="camp" data-val="${c.id}:pause">Pausar</button>` : ''}
 				${c.status === 'paused' ? `<button class="chip" data-act="camp" data-val="${c.id}:resume">Reanudar</button>` : ''}
@@ -1941,7 +1943,7 @@ function openNewSafeCampaign() {
 		<div class="group">
 			<label class="item"><input type="checkbox" id="sf-ramp" checked><span class="grow"><b>Subir el límite poco a poco</b><small>Recomendado. Cada número manda según su salud: 10 al día los primeros días y hasta el máximo cuando ya está sano. Si WhatsApp le rechaza mensajes, baja o se detiene.</small></span></label>
 			<label class="item"><input type="checkbox" id="sf-skipchats" checked><span class="grow"><b>Enviar desde un número sin chat</b><small>Si el WhatsApp 1 ya tiene chat con ese cliente, se lo manda el 2; si el 2 también, el 3, y así. Si todos los números que marcaste ya tienen chat con él, se brinca.</small></span></label>
-			<label class="item"><input type="checkbox" id="sf-forced"><span class="grow"><b>⚡ Urgente: ignorar los límites</b><small>Para recordatorios obligatorios. Envía aunque los números ya llegaron a su tope del día o de la hora, aunque sea día de descanso o la persona ya haya recibido otro mensaje hoy. Sigue respetando las pausas entre mensajes y nunca usa números a los que WhatsApp les está rechazando mensajes. Úsalo solo cuando sea necesario: sube el riesgo de restricción.</small></span></label>
+			<label class="item"><input type="checkbox" id="sf-forced"><span class="grow"><b>⚡ Urgente: ignorar los límites</b><small>Para recordatorios obligatorios. Envía ya, aunque los números ya llegaron a su tope del día o de la hora, aunque esté fuera del horario del envío, sea día de descanso o la persona ya haya recibido otro mensaje hoy. Solo respeta el horario legal de cobranza (7:00 a 22:00 en la hora de cada cliente) y las pausas entre mensajes, y nunca usa números a los que WhatsApp les está rechazando mensajes. Úsalo solo cuando sea necesario: sube el riesgo de restricción.</small></span></label>
 			<div class="item"><span class="grow">Máximo por número al día</span><input type="number" id="sf-daily" value="30" min="1" max="200" style="text-align:right;max-width:80px"></div>
 			<div class="item"><span class="grow">Máximo por número por hora</span><input type="number" id="sf-hourly" value="8" min="1" max="60" style="text-align:right;max-width:80px"></div>
 			<div class="item"><span class="grow">Pausa mínima (minutos)</span><input type="number" id="sf-min" value="2" min="1" max="60" style="text-align:right;max-width:80px"></div>
@@ -2026,7 +2028,7 @@ function openNewSafeCampaign() {
 			if (reviewMessage(sample).level === 'alto' && !confirm('El revisor marcó el mensaje con riesgo ALTO de reportes o restricción. ¿Enviar de todos modos?')) return
 			const daily = Number($('#sf-daily', el).value) || 30
 			if (daily > 50 && !confirm(`${daily} mensajes por número al día es mucho y aumenta el riesgo de restricción. ¿Continuar?`)) return
-			if ($('#sf-forced', el).checked && !confirm('⚡ Modo urgente: se ignorarán los topes diarios y por hora de tus números. Sube el riesgo de restricción. ¿Continuar?')) return
+			if ($('#sf-forced', el).checked && !confirm('⚡ Modo urgente: se ignorarán los topes diarios y por hora de tus números y el horario del envío (solo se respeta el horario legal: 7:00 a 22:00 en la hora de cada cliente). Sube el riesgo de restricción. ¿Continuar?')) return
 			if (!confirm(`Se enviará a ${rows.length} contactos desde ${accountIds.length} número(s). ¿Iniciar?`)) return
 			try {
 				const res = await api('POST', '/campaigns', {
@@ -3672,7 +3674,7 @@ document.addEventListener('click', async e => {
 		}
 		case 'camp-force': {
 			const c = S.campaigns.find(x => x.id === Number(val)); if (!c) return
-			if (!c.forced && !confirm('⚡ Enviar ya: este envío ignorará los topes diarios y por hora de tus números (y los días de descanso) para terminar los recordatorios. Sube el riesgo de restricción. ¿Continuar?')) return
+			if (!c.forced && !confirm('⚡ Enviar ya: este envío ignorará los topes diarios y por hora de tus números, su horario y los días de descanso para terminar los recordatorios. Solo respeta el horario legal de cobranza: de 7:00 a 22:00 en la hora de cada cliente. Sube el riesgo de restricción. ¿Continuar?')) return
 			try {
 				let upd = await api('POST', `/campaigns/${c.id}/force`, { forced: !c.forced })
 				if (!c.forced && upd.status === 'paused') upd = await api('POST', `/campaigns/${c.id}/resume`)

@@ -3,7 +3,7 @@ import { note } from './sessions.js'
 import { CloudSession, normalizePhone } from './cloud.js'
 import { accountHealth, replyStats } from './health.js'
 import { vary } from './text.js'
-import { goodLocalTime } from './smart.js'
+import { goodLocalTime, zoneFor } from './smart.js'
 import { persona } from './warmup-scripts.js'
 
 // Envíos masivos: con plantillas de la API oficial, o en «modo seguro» con cuentas de WhatsApp normal.
@@ -31,6 +31,19 @@ function windowOpenAt(c, t) {
 		const inHours = c.start_hour <= c.end_hour ? h >= c.start_hour && h < c.end_hour : h >= c.start_hour || h < c.end_hour
 		if (inHours && !rest.includes(WEEKDAYS[dayFmt.format(d)])) return x
 		x = Math.floor(x / 3600000) * 3600000 + 3600000 // siguiente hora en punto (en México no hay medias horas)
+	}
+	return null
+}
+
+/** Horas en que se le puede escribir a un cliente: las del envío, o en urgente solo el horario legal (7 a 22 h, lo pone goodLocalTime) */
+const hoursOf = c => (c.forced ? [0, 24] : [c.start_hour, c.end_hour])
+
+/** Urgente: primer momento (desde t) en que algún pendiente está en horario legal en su zona (un teléfono por zona) */
+function legalOpenAt(phones, t) {
+	let x = t
+	for (let i = 0; i < 48; i++) {
+		if (phones.some(p => goodLocalTime(p, 0, 24, x))) return x
+		x = Math.floor(x / 3600000) * 3600000 + 3600000
 	}
 	return null
 }
@@ -388,8 +401,9 @@ export class CampaignRunner {
 			const restToday = restDays().includes(weekdayNow())
 			for (const c of db.prepare("SELECT * FROM campaigns WHERE status = 'running'").all()) {
 				if (c.start_at && Date.now() < c.start_at) continue // programado: todavía no le toca
-				// Un envío urgente sí sale en días de descanso (solo respeta su horario)
-				const inWindow = (!restToday || c.forced) && (c.start_hour <= c.end_hour ? hour >= c.start_hour && hour < c.end_hour : hour >= c.start_hour || hour < c.end_hour)
+				// Un envío urgente sale ya: sin esperar su horario ni los días de descanso. Solo respeta el horario
+				// legal de cobranza (7 a 22 h en la zona de cada cliente), que se revisa al elegir a quién escribir.
+				const inWindow = c.forced || (!restToday && (c.start_hour <= c.end_hour ? hour >= c.start_hour && hour < c.end_hour : hour >= c.start_hour || hour < c.end_hour))
 				if (c.kind === 'safe') await this.tickSafe(c, inWindow)
 				else if (inWindow) await this.tickCloud(c)
 			}
@@ -411,7 +425,7 @@ export class CampaignRunner {
 		if (this.sentLast24h(c.account_id) >= limit) return this.setNote(c, 'limit')
 		if (!db.prepare("SELECT 1 FROM campaign_items WHERE campaign_id = ? AND status = 'pending' LIMIT 1").get(c.id)) return this.setStatus(c.id, 'done')
 		const pendingItems = this.pendingBatch(c.id)
-		const item = pendingItems.find(it => goodLocalTime(it.phone, c.start_hour, c.end_hour))
+		const item = pendingItems.find(it => goodLocalTime(it.phone, ...hoursOf(c)))
 		if (!item) return this.advance(c.id, pendingItems)
 		this.cursors.delete(c.id)
 		if (c.skip_chats && chatAccounts(item.phone).has(c.account_id)) { this.skipForChat(item); return this.emit(c.id) }
@@ -484,6 +498,16 @@ export class CampaignRunner {
 		if (!db.prepare("SELECT 1 FROM campaign_items WHERE campaign_id = ? AND status = 'pending' LIMIT 1").get(c.id)) return null
 		const start = Math.max(now, c.start_at || 0, this.globalNextAt || 0)
 		const disabled = new Set(JSON.parse(c.disabled || '[]'))
+		// Urgente: espera solo a que algún pendiente esté en horario legal en su zona
+		let zones = null
+		if (c.forced) {
+			zones = new Map()
+			for (const { phone } of db.prepare("SELECT phone FROM campaign_items WHERE campaign_id = ? AND status = 'pending'").all(c.id)) {
+				const z = zoneFor(phone) || ''
+				if (!zones.has(z)) zones.set(z, phone)
+			}
+			zones = [...zones.values()]
+		}
 		let best = null
 		for (const acc of JSON.parse(c.accounts || '[]')) {
 			if (disabled.has(acc)) continue
@@ -508,8 +532,8 @@ export class CampaignRunner {
 				const lastHour = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE sent_by = ? AND status IN ('sent', 'failed', 'sending') AND sent_at > ?").get(acc, now - 3600000).n
 				if (lastHour >= hourly) at = Math.max(at, this.freeAt(acc, lastHour - hourly, 3600000, true))
 			}
-			const open = windowOpenAt(c, at)
-			if (open != null && (!best || open < best.at)) best = { at: open, accountId: acc }
+			const open = zones ? legalOpenAt(zones, at) : windowOpenAt(c, at)
+			if (open != null && (!best || open < best.at)) best = { at: open, accountId: acc, night: Boolean(zones) && open > at }
 		}
 		return best ? { ...best, name: name(best.accountId) } : null
 	}
@@ -746,12 +770,12 @@ export class CampaignRunner {
 				if (senders.length && senders.every(a => withChat.has(a))) { this.skipForChat(it); continue }
 				// Este número ya platicó con él → se lo manda otro número del envío que no tenga chat
 				if (withChat.has(acc)) { why.chat++; continue }
-				if (!goodLocalTime(it.phone, c.start_hour, c.end_hour)) { why.hour++; continue }
+				if (!goodLocalTime(it.phone, ...hoursOf(c))) { why.hour++; continue }
 				if (!c.forced && recent.get(it.phone, since)) { why.recent++; continue }
 				return it
 			}
-			// Solo a buena hora para el cliente: su hora local (según su lada) dentro del horario del envío y de 7 a 22 h
-			if (!goodLocalTime(it.phone, c.start_hour, c.end_hour)) { why.hour++; continue }
+			// Solo a buena hora para el cliente: su hora local (según su lada) dentro del horario del envío (urgente no) y de 7 a 22 h
+			if (!goodLocalTime(it.phone, ...hoursOf(c))) { why.hour++; continue }
 			if (!c.forced && recent.get(it.phone, since)) { why.recent++; continue }
 			const digits = String(it.phone).replace(/\D/g, '')
 			const d = digits.slice(-10)
