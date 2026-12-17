@@ -959,3 +959,118 @@ select option { background: var(--card); color: var(--text); }
 .split .msgs { background: var(--wall-web) repeat, var(--chat-bg); background-size: 1000px 1000px, auto; }
 
 @media (hover: hover) and (pointer: fine) { .chips { cursor: grab; } .chips.dragging { cursor: grabbing; user-select: none; } .chips.dragging .chip { pointer-events: none; } }
+
+/* =========================================================
+   Navegación como en iPhone: pantallas que se deslizan, gesto de regresar,
+   título grande que se encoge y barras de vidrio con el contenido corriendo por debajo
+   ========================================================= */
+:root { --press: rgba(120, 120, 128, 0.2); }
+@media (prefers-color-scheme: dark) { :root { --press: rgba(120, 120, 128, 0.34); } }
+
+/* La barra de pestañas se centra sin «transform» para poder deslizarla junto con su pantalla */
+.tabs { left: 0; right: 0; margin: 0 auto !important; transform: none; }
+
+/* El chat (en celular) es una pantalla encima de la lista; la lista se queda viva debajo */
+#app > .page {
+	position: absolute; inset: 0; z-index: 10; overflow: hidden;
+	display: flex; flex-direction: column; background: var(--chat-bg);
+	box-shadow: -10px 0 30px rgba(0, 0, 0, 0.1);
+}
+#app > .page.leaving { pointer-events: none; }
+#app > .page-dim, #app > .view-dim { position: absolute; inset: 0; z-index: 9; background: rgba(0, 0, 0, 0.1); opacity: 0; pointer-events: none; }
+#app > .view-dim { z-index: 2; }
+@media (prefers-color-scheme: dark) { #app > .page-dim, #app > .view-dim { background: rgba(0, 0, 0, 0.4); } }
+#app.covered > :not(.page) { visibility: hidden; }
+.live-pill { z-index: 10; }
+
+/* Pantallas de detalle (Cuenta, Proxies, Calentamiento) mientras entran o salen */
+#app > .view.view-new { position: absolute; inset: 0; }
+#app > .view.view-old { position: relative; pointer-events: none; }
+#app > .view.nav-top { z-index: 3; box-shadow: -10px 0 30px rgba(0, 0, 0, 0.1); }
+#app > .view.nav-under { z-index: 1; }
+
+/* Renglones: se marcan al tocarlos y la marca se desvanece al regresar */
+.row { transition: background-color 0.45s ease-out; }
+.row:active { background: var(--press); transition: background-color 0s 0.08s; }
+li.tapped > .row { background: var(--press); transition: none; }
+a.item:active, label.item:active, .arch-row:active, .as-btn:active { background: var(--press); }
+
+/* Título grande: al bajar aparece chico y centrado en la barra, que se vuelve de vidrio */
+.bar.large { transition: background-color 0.25s, box-shadow 0.25s; }
+.bar.large .bar-row { position: relative; }
+.bar-title {
+	position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 56%;
+	font-size: 17px; font-weight: 600; letter-spacing: -0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+	opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.bar.large.scrolled .bar-title { opacity: 1; }
+.bar.large.scrolled {
+	background: color-mix(in srgb, var(--bg) 76%, transparent);
+	-webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+	box-shadow: 0 0.5px 0 var(--line);
+}
+.view:has(.settings) .bar.large.scrolled { background: color-mix(in srgb, var(--grouped) 76%, transparent); }
+
+/* Chat en celular: los mensajes pasan por debajo de la barra de arriba y de la de escribir */
+.chat-top { flex-shrink: 0; position: relative; z-index: 5; }
+.chat-page .chat-top {
+	position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+	background: color-mix(in srgb, var(--chat-bg) 72%, transparent);
+	-webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+	box-shadow: 0 0.5px 0 color-mix(in srgb, var(--line) 70%, transparent);
+}
+.chat-page .chat-bar { position: relative; background: transparent !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none !important; }
+.chat-page #c-banners { background: transparent; padding-bottom: 6px; }
+.chat-page .msgs {
+	position: absolute; inset: 0;
+	padding-top: calc(var(--chat-top, 64px) + 6px); padding-bottom: calc(var(--chat-bottom, 110px) + 10px);
+}
+.chat-page .composer {
+	position: absolute; left: 0; right: 0; bottom: 0; z-index: 6;
+	background: color-mix(in srgb, var(--chat-bg) 74%, transparent) !important;
+	-webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+	box-shadow: 0 -0.5px 0 color-mix(in srgb, var(--line) 70%, transparent);
+}
+.msgs .loading { animation: fade 0.25s 0.4s both; }
+
+/* Hojas: suben y bajan con la curva de iOS; se pueden jalar hacia abajo para cerrarlas */
+.sheet-bg { --sheet-a: 0.25; background: rgba(0, 0, 0, calc(var(--sheet-a) * var(--sheet-dim, 1))); animation: sheet-bg-in 0.35s ease-out; }
+.sheet-bg.action { --sheet-a: 0.3; background: rgba(0, 0, 0, calc(var(--sheet-a) * var(--sheet-dim, 1))); }
+.sheet-bg.dim-anim { transition: background-color 0.3s; }
+.sheet, .actions { animation: up 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
+.sheet-bg.closing { animation: sheet-bg-out 0.32s ease forwards; pointer-events: none; }
+.sheet-bg.closing > .sheet, .sheet-bg.closing > .actions { animation: down 0.32s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+@keyframes sheet-bg-in { from { background-color: transparent; } }
+@keyframes sheet-bg-out { to { background-color: transparent; } }
+@keyframes down { from { transform: none; } to { transform: translateY(110%); } }
+@media (min-width: 700px) {
+	.sheet { animation: pop-in 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+	.sheet-bg.closing > .sheet { animation: pop-out 0.22s ease-in forwards; }
+}
+@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) {
+	.sheet, .actions, .sheet-bg { animation-duration: 0.01s !important; }
+}
+
+/* Barra de pestañas: una sola burbuja de vidrio que se desliza a la pestaña que tocas */
+.tabs .tab-lens {
+	position: absolute; z-index: 0; top: 6px; bottom: 6px; left: 6px; pointer-events: none;
+	width: calc((100% - 12px - (var(--n) - 1) * 2px) / var(--n)); border-radius: 999px;
+	background: var(--lens); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
+	transform: translateX(calc(var(--i) * (100% + 2px)));
+	transition: transform 0.5s cubic-bezier(0.3, 1.25, 0.45, 1);
+}
+.tabs .tab-lens { opacity: clamp(0, calc(var(--i) + 1), 1); }
+.tabs a { position: relative; z-index: 1; }
+.tabs a.active { background: none !important; box-shadow: none !important; }
+.tabs a .ic, .tabs a span { transition: color 0.25s; }
+@media (prefers-color-scheme: dark) {
+	.tabs .tab-lens { background: rgba(0, 0, 0, 0.55); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12); }
+}
+@media (prefers-reduced-motion: reduce) { .tabs .tab-lens { transition: none; } }
+
+/* Como app: mantener presionado no abre la vista previa de enlaces de Safari ni selecciona los textos de la interfaz */
+a.row, a.item, .tabs a, button, .chip, .icon-btn { -webkit-touch-callout: none; }
+.row, .tabs, .bar, .chip, .btn, .as-btn, .arch-row, .icon-btn, .large-title, .section, .sheet-bar, .composer .from { -webkit-user-select: none; user-select: none; }
+input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }

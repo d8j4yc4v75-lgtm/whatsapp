@@ -38,7 +38,9 @@ const S = {
 	convs: [],
 	labels: [],
 	msgs: {},
+	msgsAt: {},
 	more: {},
+	scrolls: {},
 	campaigns: [],
 	templates: {},
 	filter: { account: null, label: null, unread: false, waiting: false, reminders: false, archived: false, q: '' },
@@ -217,7 +219,8 @@ const IC = {
 const TICK1 = '<svg class="tick" viewBox="0 0 16 11" aria-hidden="true"><path d="M1.5 5.8 5 9.2l6.5-7.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const TICK2 = '<svg class="tick" viewBox="0 0 16 11" aria-hidden="true"><path d="M1.5 5.8 5 9.2l6.5-7.7M7.6 8.4l.8.8 6.1-7.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 // Encabezado grande estilo iOS ("Chats", "Ajustes"…)
-const largeBar = (title, right = '', left = '') => `<header class="bar large"><div class="bar-row">${left}<span class="grow"></span>${right}</div></header><h1 class="large-title">${title}</h1>`
+// Título grande como en iPhone: al bajar se esconde y aparece chico y centrado en la barra
+const largeBar = (title, right = '', left = '') => `<header class="bar large"><div class="bar-row">${left}<span class="grow"></span><span class="bar-title" aria-hidden="true">${title}</span>${right}</div></header><h1 class="large-title">${title}</h1>`
 // Barra de navegación con regreso (‹ Cuentas) y título centrado
 const navBar = (title, backHash, backText, right = '') => `<header class="bar nav"><button class="icon-btn back" data-act="go" data-val="${backHash}" aria-label="Atrás">${IC.back}<span>${backText}</span></button><h1 id="nav-title">${title}</h1><span class="nav-right">${right}</span></header>`
 
@@ -239,6 +242,8 @@ function updateBadge() {
 // ---------- Acceso ----------
 async function showLogin() {
 	const { hasPassword } = await fetch('/auth/status').then(r => r.json())
+	stopNav()
+	coverBase(false)
 	$('#app').innerHTML = `
 		<form class="login" id="login">
 			<img src="/icons/icon-192.png" alt="">
@@ -431,13 +436,21 @@ function renderSoon() {
 	renderTimer = setTimeout(render, 60)
 }
 
-async function loadMessages(jid, older) {
+// Una sola petición a la vez por chat: si ya se pidió al tocar el renglón, se reutiliza
+const msgLoads = new Map()
+function loadMessages(jid, older) {
+	if (older) return loadMessagePage(jid, true)
+	if (!msgLoads.has(jid)) msgLoads.set(jid, loadMessagePage(jid).finally(() => msgLoads.delete(jid)))
+	return msgLoads.get(jid)
+}
+async function loadMessagePage(jid, older) {
 	const q = new URLSearchParams({ limit: '50' })
 	const list = S.msgs[jid]
 	if (older && list?.length) q.set('before', String(list[0].ts))
 	const page = await api('GET', `/conversations/${enc(jid)}/messages?${q}`)
-	S.msgs[jid] = older ? [...page, ...(list || [])] : page
+	S.msgs[jid] = older ? [...page, ...(S.msgs[jid] || [])] : page
 	S.more[jid] = page.length === 50
+	if (!older) S.msgsAt[jid] = Date.now()
 }
 
 const defaultFrom = key => accOf(key)
@@ -457,6 +470,7 @@ function render() {
 	if (!S.token) return
 	const r = route()
 	const key = r.name + ':' + r.arg
+	const prevKey = lastRoute
 	const changed = key !== lastRoute
 	lastRoute = key
 	if (r.name !== 'chat' && S.active) S.active = null
@@ -464,7 +478,12 @@ function render() {
 	// En computadora: lista de chats a la izquierda y la conversación a la derecha
 	if (isWide() && (r.name === 'chat' || r.name === 'inbox')) {
 		const fresh = !$('#pane')
-		if (fresh) $('#app').innerHTML = `<div class="split"><div class="side"><main class="view" id="view"></main>${tabs('inbox')}</div><section class="pane" id="pane"></section></div>`
+		if (fresh) {
+			stopNav()
+			$('#app').innerHTML = `<div class="split"><div class="side"><main class="view" id="view"></main>${tabs('inbox')}</div><section class="pane" id="pane"></section></div>`
+			coverBase(false)
+			S.baseKey = ''
+		}
 		let p
 		if (r.name === 'chat') p = renderChat(r.arg, changed || fresh)
 		else if (changed || fresh) $('#pane').innerHTML = '<div class="empty pane-empty"><div class="big">💬</div>Elige un chat para verlo aquí</div>'
@@ -473,23 +492,250 @@ function render() {
 		updateBadge()
 		return p
 	}
-	if (r.name === 'chat') return renderChat(r.arg, changed || Boolean($('#pane')))
-	if (changed || !$('#view') || $('#pane')) {
-		$('#app').innerHTML = `<main class="view" id="view"></main>${tabs(r.name)}`
+	// En celular el chat entra deslizándose desde la derecha encima de la pantalla de antes,
+	// que se queda viva debajo: al regresar ya está ahí, sin volver a dibujarse y donde la dejaste
+	if (r.name === 'chat') {
+		if (!$('#view') || $('#pane')) {
+			// Abriste un chat directo (notificación o recargaste la página): debajo queda la lista de chats
+			setBase(tabs('inbox'), 'inbox:null', '#/')
+			renderInbox(true)
+			if (S.inboxScroll) $('#view').scrollTop = S.inboxScroll
+		}
+		let page = $('#chat-page')
+		const entering = !page
+		if (entering) page = newChatPage()
+		const p = renderChat(r.arg, changed || entering)
+		if (entering) {
+			S.chatFromBase = Boolean(prevKey) && prevKey === S.baseKey
+			pushChat(page, !prevKey || sysSwipe())
+		} else if (changed) S.chatFromBase = false
+		updateBadge()
+		return p
+	}
+	const page = $('#chat-page')
+	const view = $('#view')
+	// Regresas del chat a la pantalla que quedó debajo: solo se pone al día
+	const back = Boolean(view) && !$('#pane') && S.baseKey === key && prevKey.startsWith('chat:')
+	const fresh = !back && (changed || !view || Boolean($('#pane')))
+	let slideIn = null
+	if (fresh) {
+		const dir = !page && view && !$('#pane') ? navDir(prevKey, key) : ''
+		if (dir) slideIn = swapView(dir, tabs(r.name), key)
+		else setBase(tabs(r.name), key, location.hash || '#/')
 	}
 	updateBadge()
-	if (r.name === 'campaigns') renderCampaigns(changed)
+	if (r.name === 'campaigns') renderCampaigns(fresh)
 	else if (r.name === 'accounts') renderAccounts()
-	else if (r.name === 'account') renderAccount(Number(r.arg), changed)
-	else if (r.name === 'settings') { if (changed) renderSettings() }
-	else if (r.name === 'warmup') { if (changed) renderWarmupPage() }
-	else if (r.name === 'proxies') { if (changed) renderProxiesPage() }
-	else if (r.name === 'mail') { if (changed) renderMail() }
+	else if (r.name === 'account') renderAccount(Number(r.arg), fresh)
+	else if (r.name === 'settings') { if (fresh) renderSettings() }
+	else if (r.name === 'warmup') { if (fresh) renderWarmupPage() }
+	else if (r.name === 'proxies') { if (fresh) renderProxiesPage() }
+	else if (r.name === 'mail') { if (fresh) renderMail() }
 	else {
-		renderInbox(changed)
-		if (changed && S.inboxScroll) $('#view').scrollTop = S.inboxScroll
+		renderInbox(fresh)
+		if (fresh && S.inboxScroll) $('#view').scrollTop = S.inboxScroll
+	}
+	slideIn?.()
+	if (page) popChat(page, sysSwipe())
+}
+
+// ---------- Pantallas que se deslizan como en iPhone ----------
+// Misma curva y paralaje que iOS: la pantalla nueva entra desde la derecha y la de abajo
+// se corre un poco a la izquierda y se oscurece. Solo se anima «transform», que va por la GPU.
+const NAV = { ease: 'cubic-bezier(0.32, 0.72, 0, 1)', ms: 460, shift: 0.3 }
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+// En Safari (sin instalar) iOS ya trae su propio gesto de «atrás»: ahí no se encima otro
+const nativeBackSwipe = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !isStandalone()
+let edgeTouchAt = 0
+const sysSwipe = () => nativeBackSwipe() && Date.now() - edgeTouchAt < 1500
+// Pantallas de detalle y la pestaña a la que pertenecen
+const NAV_PARENT = { account: 'accounts', proxies: 'accounts', warmup: 'settings' }
+function navDir(prev, next) {
+	const p = prev.split(':')[0], n = next.split(':')[0]
+	if (reduceMotion() || !p) return ''
+	if (NAV_PARENT[n] === p) return 'push'
+	if (NAV_PARENT[p] === n) return 'pop'
+	return ''
+}
+const baseEls = () => [...$('#app').children].filter(el => !el.matches('.page, .page-dim'))
+const coverBase = on => $('#app')?.classList.toggle('covered', on)
+function stopNav() { const n = S.nav; S.nav = null; n?.finish() }
+
+// Pone una pantalla nueva (vacía, para que la dibuje su función) sin tocar el chat que esté encima
+function setBase(tabsHtml, key, hash) {
+	stopNav()
+	const app = $('#app')
+	const keep = [...app.children].filter(el => el.matches('.page, .page-dim'))
+	const bar = reuseTabs(tabsHtml)
+	for (const el of [...app.children]) if (!keep.includes(el) && el !== bar) el.remove()
+	const view = document.createElement('main')
+	view.className = 'view'
+	view.id = 'view'
+	app.insertBefore(view, bar || keep[0] || null)
+	if (!bar) view.insertAdjacentHTML('afterend', tabsHtml)
+	S.baseKey = key
+	S.baseHash = hash
+}
+
+// Anima la pantalla de arriba (top) de la posición «from» a «to»: 0 = fuera, a la derecha; 1 = en su lugar
+function animateNav(top, under, dim, from, to, ms, ease, onEnd) {
+	const W = top.offsetWidth || innerWidth
+	const tx = x => `translate3d(${Math.round(x * 10) / 10}px,0,0)`
+	const opt = { duration: ms, easing: ease, fill: 'both' }
+	const anims = top.animate ? [
+		top.animate([{ transform: tx((1 - from) * W) }, { transform: tx((1 - to) * W) }], opt),
+		dim.animate([{ opacity: from }, { opacity: to }], opt),
+		...under.map(el => el.animate([{ transform: tx(-NAV.shift * W * from) }, { transform: tx(-NAV.shift * W * to) }], opt))
+	] : []
+	let over = false
+	const nav = {
+		top,
+		cancel() { if (over) return; over = true; for (const a of anims) a.cancel(); if (S.nav === nav) S.nav = null },
+		finish() { if (over) return; nav.cancel(); onEnd() }
+	}
+	Promise.all(anims.map(a => a.finished)).then(() => nav.finish(), () => {})
+	return nav
+}
+// Qué tanto se ve la pantalla de arriba ahorita (para seguir una animación desde donde iba)
+function navProgress(top) {
+	const t = getComputedStyle(top).transform
+	if (!t || t === 'none') return 1
+	try { return Math.min(1, Math.max(0, 1 - new DOMMatrixReadOnly(t).m41 / (top.offsetWidth || innerWidth))) } catch { return 1 }
+}
+function pageDim() {
+	let d = $('#app > .page-dim')
+	if (!d) { d = document.createElement('div'); d.className = 'page-dim'; $('#app').appendChild(d) }
+	return d
+}
+
+function newChatPage() {
+	stopNav()
+	for (const p of document.querySelectorAll('#app > .page')) p.remove()
+	const page = document.createElement('section')
+	page.className = 'page chat-page'
+	page.id = 'chat-page'
+	$('#app').appendChild(page)
+	bindEdgeSwipe(page)
+	return page
+}
+function pushChat(page, instant) {
+	stopNav()
+	if (instant || reduceMotion() || !page.animate) { $('#app > .page-dim')?.remove(); coverBase(true); return }
+	coverBase(false)
+	S.nav = animateNav(page, baseEls(), pageDim(), 0, 1, NAV.ms, NAV.ease, () => { $('#app > .page-dim')?.remove(); coverBase(true) })
+}
+function popChat(page, instant) {
+	let from = 1
+	if (S.nav?.top === page) { from = navProgress(page); S.nav.cancel() } else stopNav()
+	page.removeAttribute('id')
+	page.classList.add('leaving')
+	clearTapped()
+	const end = () => dropPage(page)
+	if (instant || reduceMotion() || !page.animate || from < 0.01) return end()
+	coverBase(false)
+	S.nav = animateNav(page, baseEls(), pageDim(), from, 0, Math.max(220, NAV.ms * from), NAV.ease, end)
+}
+function dropPage(page) {
+	page.remove()
+	if (!$('#app > .page')) { $('#app > .page-dim')?.remove(); coverBase(false) }
+}
+// «Atrás» del chat: si llegaste desde la pantalla de abajo se regresa en el historial; si no, se va directo a ella
+function chatBack() {
+	if (route().name !== 'chat' || isWide()) return history.length > 1 ? history.back() : go('#/')
+	if (S.chatFromBase) history.back()
+	else location.replace(S.baseHash || '#/')
+}
+
+// Deslizar desde la orilla izquierda para regresar, siguiendo el dedo (como en iPhone)
+function bindEdgeSwipe(page) {
+	if (nativeBackSwipe()) return
+	let g = null
+	page.addEventListener('touchstart', e => {
+		g = null
+		if (e.touches.length !== 1 || isWide() || S.nav || $('#sheet') || page.classList.contains('leaving')) return
+		const t = e.touches[0]
+		if (t.clientX > 30) return
+		g = { x0: t.clientX, y0: t.clientY, on: false, x: t.clientX, t: e.timeStamp, v: 0 }
+	}, { passive: true })
+	page.addEventListener('touchmove', e => {
+		if (!g) return
+		const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0
+		if (!g.on) {
+			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return }
+			if (Math.abs(dx) > Math.abs(dy) && e.cancelable) e.preventDefault()
+			if (dx < 10) return
+			g.on = true
+			g.x0 = t.clientX
+			coverBase(false)
+			document.activeElement?.blur?.()
+		}
+		if (e.cancelable) e.preventDefault()
+		const W = page.offsetWidth
+		const p = 1 - Math.max(0, t.clientX - g.x0) / W
+		page.style.transform = `translate3d(${(1 - p) * W}px,0,0)`
+		for (const el of baseEls()) el.style.transform = `translate3d(${-NAV.shift * W * p}px,0,0)`
+		pageDim().style.opacity = p
+		const dt = e.timeStamp - g.t
+		if (dt > 0) { g.v = 0.7 * ((t.clientX - g.x) / dt) + 0.3 * g.v; g.x = t.clientX; g.t = e.timeStamp }
+	}, { passive: false })
+	const end = () => {
+		const s = g; g = null
+		if (!s?.on) return
+		const p = navProgress(page)
+		const W = page.offsetWidth
+		const done = s.v > 0.35 || (p < 0.55 && s.v > -0.25)
+		page.style.transform = ''
+		for (const el of baseEls()) el.style.transform = ''
+		pageDim().style.opacity = ''
+		const left = (done ? p : 1 - p) * W
+		const ms = Math.round(Math.max(150, Math.min(380, left / Math.max(Math.abs(s.v), 0.9) * 1.6)))
+		const ease = 'cubic-bezier(0.2, 0.75, 0.3, 1)'
+		if (done) {
+			page.removeAttribute('id')
+			page.classList.add('leaving')
+			clearTapped()
+			S.nav = animateNav(page, baseEls(), pageDim(), p, 0, ms, ease, () => dropPage(page))
+			chatBack()
+		} else {
+			S.nav = animateNav(page, baseEls(), pageDim(), p, 1, ms, ease, () => { $('#app > .page-dim')?.remove(); coverBase(true) })
+		}
+	}
+	page.addEventListener('touchend', end)
+	page.addEventListener('touchcancel', end)
+}
+
+// Entrar o salir de una pantalla de detalle (Cuenta, Proxies, Calentamiento): la nueva se dibuja en su
+// propio contenedor y las dos se deslizan; la de antes se quita al terminar
+function swapView(dir, tabsHtml, key) {
+	stopNav()
+	const app = $('#app'), old = $('#view')
+	S.scrolls[S.baseKey] = old.scrollTop
+	old.removeAttribute('id')
+	old.classList.add('view-old', dir === 'pop' ? 'nav-top' : 'nav-under')
+	const nv = document.createElement('main')
+	nv.className = `view view-new ${dir === 'pop' ? 'nav-under' : 'nav-top'}`
+	nv.id = 'view'
+	old.before(nv)
+	if (!reuseTabs(tabsHtml)) {
+		app.querySelector(':scope > .tabs')?.remove()
+		app.insertAdjacentHTML('beforeend', tabsHtml)
+	}
+	S.baseKey = key
+	S.baseHash = location.hash || '#/'
+	return () => {
+		if (dir === 'pop' && S.scrolls[key]) nv.scrollTop = S.scrolls[key]
+		const dim = document.createElement('div')
+		dim.className = 'view-dim'
+		app.appendChild(dim)
+		const end = () => { old.remove(); dim.remove(); nv.classList.remove('view-new', 'nav-under', 'nav-top') }
+		S.nav = dir === 'pop'
+			? animateNav(old, [nv], dim, 1, 0, NAV.ms, NAV.ease, end)
+			: animateNav(nv, [old], dim, 0, 1, NAV.ms, NAV.ease, end)
 	}
 }
+
+// El renglón que abriste se queda marcado mientras entra el chat y se desvanece al regresar (como en iPhone)
+function clearTapped() { for (const li of document.querySelectorAll('li.tapped')) li.classList.remove('tapped') }
 
 // ---------- Correos: la app de correos dentro de esta misma app ----------
 async function renderMail() {
@@ -515,10 +761,25 @@ async function renderMail() {
 }
 
 function tabs(active) {
-	const t = (name, icon, text, href) =>
-		`<a href="${href}" class="${active === name || (name === 'accounts' && active === 'account') || (name === 'settings' && active === 'warmup') || (name === 'accounts' && active === 'proxies') ? 'active' : ''}">${icon}<span>${text}</span>${name === 'inbox' ? '<i class="badge" id="tab-badge" hidden></i>' : ''}</a>`
-	const sends = S.accounts.length ? t('campaigns', IC.send, 'Envíos', '#/campaigns') : ''
-	return `<nav class="tabs">${t('inbox', IC.chats, 'Chats', '#/')}${sends}${t('mail', IC.mail, 'Correos', '#/mail')}${t('accounts', IC.phone, 'Cuentas', '#/accounts')}${t('settings', IC.gear, 'Ajustes', '#/settings')}</nav>`
+	const list = [['inbox', IC.chats, 'Chats', '#/'], S.accounts.length && ['campaigns', IC.send, 'Envíos', '#/campaigns'], ['mail', IC.mail, 'Correos', '#/mail'], ['accounts', IC.phone, 'Cuentas', '#/accounts'], ['settings', IC.gear, 'Ajustes', '#/settings']].filter(Boolean)
+	const on = name => active === name || NAV_PARENT[active] === name
+	const links = list.map(([name, icon, text, href]) => `<a href="${href}" class="${on(name) ? 'active' : ''}">${icon}<span>${text}</span>${name === 'inbox' ? '<i class="badge" id="tab-badge" hidden></i>' : ''}</a>`).join('')
+	// La burbuja de vidrio de la pestaña activa se desliza a la nueva (como en iOS 26)
+	return `<nav class="tabs" style="--n:${list.length};--i:${list.findIndex(([name]) => on(name))}"><i class="tab-lens" aria-hidden="true"></i>${links}</nav>`
+}
+// Si la barra de pestañas es la misma, se conserva (y solo se mueve la burbuja) en vez de dibujarla otra vez
+function reuseTabs(tabsHtml) {
+	const old = $('#app > .tabs')
+	if (!old) return null
+	const t = document.createElement('template')
+	t.innerHTML = tabsHtml
+	const nu = t.content.firstElementChild
+	const hrefs = el => [...el.querySelectorAll('a')].map(a => a.getAttribute('href')).join()
+	if (!nu || hrefs(old) !== hrefs(nu)) return null
+	const nl = nu.querySelectorAll('a')
+	old.querySelectorAll('a').forEach((a, i) => { a.className = nl[i].className })
+	old.style.setProperty('--i', nu.style.getPropertyValue('--i'))
+	return old
 }
 
 // ---------- Bandeja ----------
@@ -701,15 +962,17 @@ function convRowHtml(c, d) {
 async function renderChat(jid, full) {
 	if (full) {
 		S.active = jid
-		;(isWide() && $('#pane') || $('#app')).innerHTML = `
-			<header class="bar chat-bar">
-				<button class="icon-btn back" data-act="back" aria-label="Atrás">${IC.back}<i class="badge" id="back-badge" hidden></i></button>
-				<span id="c-avatar" class="c-avatar" data-act="contact-info"></span>
-				<div class="title" data-act="contact-info"><b id="c-title"></b><small id="c-sub"></small></div>
-				<button class="icon-btn" data-act="chat-menu" aria-label="Más opciones">${IC.dots}</button>
-			</header>
-			<div id="c-banners"></div>
-			<div class="msgs" id="msgs"><div class="empty">Cargando…</div></div>
+		;(isWide() && $('#pane') || $('#chat-page') || $('#app')).innerHTML = `
+			<div class="chat-top">
+				<header class="bar chat-bar">
+					<button class="icon-btn back" data-act="back" aria-label="Atrás">${IC.back}<i class="badge" id="back-badge" hidden></i></button>
+					<span id="c-avatar" class="c-avatar" data-act="contact-info"></span>
+					<div class="title" data-act="contact-info"><b id="c-title"></b><small id="c-sub"></small></div>
+					<button class="icon-btn" data-act="chat-menu" aria-label="Más opciones">${IC.dots}</button>
+				</header>
+				<div id="c-banners"></div>
+			</div>
+			<div class="msgs" id="msgs"></div>
 			<footer class="composer">
 				<div class="qr-pop" id="qr-pop" hidden></div>
 				<div class="from">Enviando desde <span id="from"></span></div>
@@ -718,6 +981,7 @@ async function renderChat(jid, full) {
 				<div class="compose-row" id="compose-row"></div>
 				<input type="file" id="file" hidden>
 			</footer>`
+		watchChatInsets()
 		renderComposer()
 		bindMsgPress($('#msgs'))
 		$('#file').onchange = e => {
@@ -727,17 +991,40 @@ async function renderChat(jid, full) {
 		}
 		renderChatHeader()
 		renderFrom()
+		// Si ya se tienen sus mensajes se muestran de inmediato (mientras entra el chat) y luego se ponen al día
+		const cached = Boolean(S.msgs[jid])
+		if (cached) { renderMessages(true); markRead(jid) }
+		else $('#msgs').innerHTML = '<div class="empty loading">Cargando…</div>'
 		try {
-			await loadMessages(jid)
+			if (!cached || Date.now() - (S.msgsAt[jid] || 0) > 4000) await loadMessages(jid)
 			if (S.active !== jid) return
-			renderMessages(true)
+			renderMessages(!cached)
 			markRead(jid)
-		} catch (e) { toast(e.message) }
+		} catch (e) { if (!cached) toast(e.message) }
 		return
 	}
 	renderChatHeader()
 	renderFrom()
 	renderMessages(false)
+}
+
+// En celular los mensajes corren por debajo de la barra de arriba y de la de escribir (de vidrio):
+// se les deja ese espacio arriba y abajo, y si estabas hasta abajo te mantiene ahí cuando cambian de alto
+function watchChatInsets() {
+	const page = $('#chat-page')
+	if (!page || !window.ResizeObserver) return
+	page._ro?.disconnect()
+	const top = $('.chat-top', page), comp = $('.composer', page), box = $('#msgs', page)
+	const apply = () => {
+		const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60
+		page.style.setProperty('--chat-top', top.offsetHeight + 'px')
+		page.style.setProperty('--chat-bottom', comp.offsetHeight + 'px')
+		if (atEnd) box.scrollTop = box.scrollHeight
+	}
+	apply()
+	page._ro = new ResizeObserver(apply)
+	page._ro.observe(top)
+	page._ro.observe(comp)
 }
 
 function renderChatHeader() {
@@ -3143,16 +3430,85 @@ function renderPromises() {
 
 // ---------- Hojas modales ----------
 function sheet(title, html, bind) {
-	closeSheet()
+	closeSheet(true)
 	const bg = document.createElement('div')
 	bg.className = 'sheet-bg'
 	bg.id = 'sheet'
 	bg.innerHTML = `<div class="sheet"><div class="grabber"></div><header class="sheet-bar"><span></span><h1>${esc(title)}</h1><button class="link" data-act="close-sheet">Listo</button></header><div class="sheet-body">${html}</div></div>`
 	bg.addEventListener('click', e => { if (e.target === bg) closeSheet() })
 	document.body.appendChild(bg)
+	bindSheetDrag(bg)
 	bind?.(bg)
 }
-function closeSheet() { $('#sheet')?.remove() }
+// Al cerrarse, la hoja baja y el fondo se aclara (como en iPhone); si se abre otra en seguida, la anterior se quita ya
+function closeSheet(instant) {
+	if (instant) for (const el of document.querySelectorAll('.sheet-bg.closing')) el.remove()
+	const bg = $('#sheet')
+	if (!bg) return
+	bg.removeAttribute('id')
+	if (instant || reduceMotion()) return bg.remove()
+	bg.classList.add('closing')
+	setTimeout(() => bg.remove(), 340)
+}
+// Jalar la hoja hacia abajo para cerrarla (desde la barra de arriba, o desde el contenido si ya está hasta arriba)
+function bindSheetDrag(bg) {
+	const sh = bg.querySelector('.sheet')
+	if (!sh) return
+	let g = null
+	sh.addEventListener('touchstart', e => {
+		g = null
+		if (e.touches.length !== 1 || sh.classList.contains('full') || matchMedia('(min-width: 700px)').matches) return
+		const body = sh.querySelector('.sheet-body')
+		const inBody = Boolean(body?.contains(e.target))
+		if (inBody && (body.scrollTop > 0 || e.target.closest('input, textarea, select, [contenteditable], .chips, .loc-pick, .seg'))) return
+		const t = e.touches[0]
+		g = { x0: t.clientX, y0: t.clientY, on: false, inBody, body, y: t.clientY, t: e.timeStamp, v: 0 }
+	}, { passive: true })
+	sh.addEventListener('touchmove', e => {
+		if (!g) return
+		const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0
+		if (!g.on) {
+			if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { g = null; return }
+			if (dy < 0) { if (g.inBody) g = null; return }
+			if (g.inBody && g.body.scrollTop > 0) { g = null; return }
+			if (e.cancelable) e.preventDefault()
+			if (dy < 6) return
+			g.on = true
+			g.y0 = t.clientY
+			sh.style.animation = 'none'
+		}
+		if (e.cancelable) e.preventDefault()
+		const y = Math.max(0, t.clientY - g.y0)
+		sh.style.transform = `translate3d(0,${y}px,0)`
+		bg.style.setProperty('--sheet-dim', String(Math.max(0, 1 - y / (sh.offsetHeight || 1))))
+		const dt = e.timeStamp - g.t
+		if (dt > 0) { g.v = 0.7 * ((t.clientY - g.y) / dt) + 0.3 * g.v; g.y = t.clientY; g.t = e.timeStamp }
+	}, { passive: false })
+	const end = () => {
+		const s = g; g = null
+		if (!s?.on) return
+		const h = sh.offsetHeight || 1
+		const tr = getComputedStyle(sh).transform
+		const y = tr && tr !== 'none' ? Math.max(0, new DOMMatrixReadOnly(tr).m42) : 0
+		const close = s.v > 0.5 || (y > h * 0.3 && s.v > -0.2)
+		sh.style.transform = ''
+		const to = close ? h : 0
+		const ms = Math.round(Math.max(160, Math.min(360, Math.abs(to - y) / Math.max(Math.abs(s.v), 0.8) * 1.5)))
+		const opt = { duration: ms, easing: 'cubic-bezier(0.2, 0.75, 0.3, 1)', fill: 'both' }
+		if (close) bg.removeAttribute('id')
+		const a = sh.animate([{ transform: `translate3d(0,${y}px,0)` }, { transform: `translate3d(0,${to}px,0)` }], opt)
+		bg.classList.add('dim-anim')
+		bg.style.setProperty('--sheet-dim', close ? '0' : '1')
+		a.finished.then(() => {
+			if (close) return bg.remove()
+			a.cancel()
+			bg.classList.remove('dim-anim')
+			bg.style.removeProperty('--sheet-dim')
+		}, () => {})
+	}
+	sh.addEventListener('touchend', end)
+	sh.addEventListener('touchcancel', end)
+}
 
 // ---------- Corrección de texto antes de enviar ----------
 function openChatAssistant(trigger) {
@@ -3330,7 +3686,7 @@ async function aiReview(text, { draftOnly = false } = {}) {
 
 // Menú de acciones que sube desde abajo (como el de iOS)
 function actionSheet(title, actions) {
-	closeSheet()
+	closeSheet(true)
 	const bg = document.createElement('div')
 	bg.className = 'sheet-bg action'
 	bg.id = 'sheet'
@@ -3352,6 +3708,8 @@ document.addEventListener('click', async e => {
 		if (S.sel.has(k)) S.sel.delete(k); else S.sel.add(k)
 		return renderInboxList()
 	}
+	const opened = !isWide() && e.target.closest('#convs a.row, #msg-results a.row')
+	if (opened && !e.defaultPrevented) { clearTapped(); opened.parentElement.classList.add('tapped') }
 	const el = e.target.closest('[data-act]')
 	if (!el) return
 	const act = el.dataset.act
@@ -3495,7 +3853,7 @@ document.addEventListener('click', async e => {
 			{ act: 'f-archived', text: S.filter.archived ? 'Salir de Archivados' : 'Archivados', icon: IC.archive },
 			{ act: 'go', val: '#/settings', text: 'Ajustes', icon: IC.gear }
 		])
-		case 'back': return history.length > 1 ? history.back() : go('#/')
+		case 'back': return chatBack()
 		case 'f-all': { const wasArch = S.filter.archived; S.filter.account = null; S.filter.label = null; S.filter.unread = false; S.filter.waiting = false; S.filter.reminders = false; S.filter.archived = false; return wasArch ? loadConvList() : renderInbox(false) }
 		case 'ac-clear': {
 			const id = Number(route().arg)
@@ -3880,6 +4238,37 @@ document.addEventListener('drop', e => {
 	e.preventDefault()
 	offerFiles(e.dataTransfer.files)
 })
+
+// Toques: se recuerda si empezó en la orilla (gesto de «atrás» del sistema) y, al tocar un chat,
+// sus mensajes se empiezan a pedir desde ya para que al abrirlo ya estén
+document.addEventListener('touchstart', e => {
+	const x = e.touches[0]?.clientX ?? 99
+	edgeTouchAt = x < 25 || x > innerWidth - 25 ? Date.now() : 0
+}, { capture: true, passive: true })
+// (con el dedo se espera un instante: si empiezas a deslizar la lista ya no se pide nada)
+let prefetchTimer = null, prefetchAt = null
+document.addEventListener('pointerdown', e => {
+	clearTimeout(prefetchTimer)
+	const row = e.target.closest?.('a.row[data-key]')
+	if (!row || S.sel || S.msgs[row.dataset.key]) return
+	const key = row.dataset.key
+	prefetchAt = { x: e.clientX, y: e.clientY }
+	prefetchTimer = setTimeout(() => loadMessages(key).catch(() => {}), e.pointerType === 'mouse' ? 0 : 90)
+}, { capture: true, passive: true })
+document.addEventListener('pointermove', e => {
+	if (prefetchAt && Math.hypot(e.clientX - prefetchAt.x, e.clientY - prefetchAt.y) > 10) { clearTimeout(prefetchTimer); prefetchAt = null }
+}, { capture: true, passive: true })
+document.addEventListener('pointercancel', () => { clearTimeout(prefetchTimer); prefetchAt = null }, { capture: true, passive: true })
+// Título grande: al bajar la lista se esconde y queda chico en la barra, que se vuelve de vidrio
+document.addEventListener('scroll', e => {
+	const v = e.target
+	if (!v?.classList?.contains('view')) return
+	const bar = v.firstElementChild
+	if (!bar?.classList.contains('large')) return
+	const title = bar.nextElementSibling
+	const on = v.scrollTop > (title?.offsetHeight || 40) * 0.75
+	if (bar.classList.contains('scrolled') !== on) bar.classList.toggle('scrolled', on)
+}, { capture: true, passive: true })
 
 window.addEventListener('hashchange', () => {
 	if ($('#sheet')) closeSheet()
