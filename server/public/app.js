@@ -710,7 +710,10 @@ function swapView(dir, tabsHtml, key) {
 	stopNav()
 	const app = $('#app'), old = $('#view')
 	S.scrolls[S.baseKey] = old.scrollTop
+	// La vista que sale es solo imagen: sin ids, para que la nueva no lea ni escriba en ella
 	old.removeAttribute('id')
+	for (const el of old.querySelectorAll('[id]')) el.removeAttribute('id')
+	old.inert = true
 	old.classList.add('view-old', dir === 'pop' ? 'nav-top' : 'nav-under')
 	const nv = document.createElement('main')
 	nv.className = `view view-new ${dir === 'pop' ? 'nav-under' : 'nav-top'}`
