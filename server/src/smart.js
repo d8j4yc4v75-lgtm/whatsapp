@@ -2,8 +2,8 @@ import { db } from './db.js'
 import { sendPush } from './push.js'
 
 // Asistente: entiende lo que contesta el cliente y actúa solo.
-// - Queja / amenaza de denuncia → no volver a escribirle en masivos, etiqueta y aviso.
-// - Pide baja o número equivocado → no volver a escribirle en masivos y etiqueta.
+// - Queja / amenaza de denuncia → etiqueta y aviso.
+// - Pide baja o número equivocado → solo etiqueta (sigue en los envíos; la BAJA se pone a mano).
 // - Dice que ya pagó → etiqueta «Pagó» y quita los recordatorios de promesa.
 // - Promete pagar → etiqueta «Promesa de pago» y recordatorio el día que dijo.
 // - Pide datos de pago o quiere negociar → etiqueta para atenderlo pronto.
@@ -201,9 +201,9 @@ const setBotNote = (key, text) => {
 function suggestionFor(intent, text, { date, amount, hist } = {}) {
 	const t = norm(text)
 	switch (intent) {
-		case 'queja': return 'Lamento mucho la molestia. Tomamos nota de su comentario y no volveremos a enviarle mensajes masivos. Si desea revisar su cuenta, con gusto le atiendo por este medio.'
-		case 'baja': return 'Listo, ya no le enviaremos más mensajes. Gracias.'
-		case 'equivocado': return 'Una disculpa por la molestia. Corregimos nuestro registro y no volveremos a escribirle. Que tenga buen día.'
+		case 'queja': return 'Lamento mucho la molestia. Tomamos nota de su comentario. Si desea revisar su cuenta, con gusto le atiendo por este medio.'
+		case 'baja': return 'Tomo nota de su mensaje. Si desea revisar su saldo u opciones de pago, con gusto le atiendo por este medio.'
+		case 'equivocado': return 'Una disculpa por la molestia. Vamos a revisar nuestro registro. Que tenga buen día.'
 		case 'se_niega': return 'Entiendo. Con gusto le explico el detalle del adeudo y las opciones que tenemos para regularizarlo. ¿Le comparto la información?'
 		case 'pagado': return /comprobante|adjunt/.test(t)
 			? '¡Muchas gracias! Recibimos su comprobante; en cuanto se vea reflejado el pago se lo confirmo.'
@@ -222,10 +222,6 @@ function suggestionFor(intent, text, { date, amount, hist } = {}) {
 	}
 	return null
 }
-function optOut(phone) {
-	db.prepare('INSERT OR REPLACE INTO optouts (phone, at) VALUES (?, ?)').run(String(phone).replace(/\D/g, ''), Date.now())
-}
-
 /**
  * Se llama con cada mensaje que escribe un cliente (no grupos). Devuelve la intención detectada.
  * key = "cuenta:jid" de la conversación.
@@ -237,14 +233,12 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 	const key = `${accountId}:${jid}`
 	// «No les debo nada» después de pagar no es negarse a pagar
 	if (intent === 'se_niega' && db.prepare('SELECT 1 FROM conversation_labels c JOIN labels l ON l.id = c.label_id WHERE c.jid = ? AND lower(l.name) = lower(?)').get(key, INTENTS.pagado.label)) return null
-	const phone = jid.split('@')[0]
 	const now = Date.now()
 	const followup = intent === 'seguimiento_pago' ? paymentFollowup(text, messageAt || now, now) : null
 	if (intent === 'seguimiento_pago' && !followup) return null
 	addLabel(key, intent)
 	for (const old of CLEARS[intent] || []) removeLabel(key, old)
 	if (intent !== 'molesto' && isAngry(text)) addLabel(key, 'molesto')
-	if (intent === 'queja' || intent === 'baja' || intent === 'equivocado') optOut(phone)
 	const amount = amountOf(text)
 	let extra = {}
 	if (intent === 'pagado') {

@@ -164,7 +164,6 @@ function reviewMessage(text) {
 	if (emojis > 3) issues.push(['medio', 'Tiene muchos emojis; uno o ninguno es mejor.'])
 	if (t.length > 400) issues.push(['medio', `Es largo (${t.length} caracteres). Los mensajes cortos (menos de 300) se responden más y se reportan menos.`])
 	if (!/\{\{1\}\}|\{nombre\}/i.test(t)) issues.push(['medio', 'No lleva el nombre de la persona ({{1}}). Un mensaje personalizado se reporta mucho menos.'])
-	if (!/baja/i.test(t)) issues.push(['bajo', 'Agrega «Si no deseas recibir mensajes, responde BAJA». Mejor que te pidan baja a que te reporten.'])
 	if (!/\?/.test(t)) issues.push(['bajo', 'Termina con una pregunta (por ejemplo «¿Te comparto opciones?») para que contesten; las respuestas cuidan tu número.'])
 	const level = issues.some(i => i[0] === 'alto') ? 'alto' : issues.some(i => i[0] === 'medio') ? 'medio' : 'bajo'
 	return { level, issues }
@@ -1338,7 +1337,7 @@ async function openContactInfo() {
 
 		<div class="group" style="margin-top:22px">
 			<div class="item"><span class="ci-ic">${IC.bell}</span><span class="grow">Silenciar notificaciones</span><label class="switch"><input type="checkbox" data-act="ci-mute"${cc.muted ? ' checked' : ''}><i></i></label></div>
-			<div class="item"><span class="ci-ic">${IC.ban}</span><span class="grow">No enviarle masivos</span><label class="switch"><input type="checkbox" data-act="ci-optout"${info.optedOut ? ' checked' : ''}><i></i></label></div>
+			<div class="item"><span class="ci-ic">${IC.ban}</span><span class="grow">BAJA (no enviarle masivos)</span><label class="switch"><input type="checkbox" data-act="ci-optout"${info.optedOut ? ' checked' : ''}><i></i></label></div>
 		</div>
 
 		<div class="group" style="margin-top:22px">
@@ -1569,9 +1568,9 @@ function messageItems() {
 
 // ---------- Asistente: qué pidió el cliente y respuesta sugerida ----------
 const INTENT_UI = {
-	queja: { tag: '⚠️ Queja', note: 'Ya no recibirá masivos. Responde con cuidado.' },
-	baja: { tag: '🚫 Pidió baja', note: 'Ya no recibirá masivos.' },
-	equivocado: { tag: '❓ Número equivocado', note: 'Ya no recibirá masivos.', reply: /equivocad/i },
+	queja: { tag: '⚠️ Queja', note: 'Responde con cuidado.' },
+	baja: { tag: '🚫 Pidió baja', note: 'Sigue en los envíos (la BAJA se pone a mano en su info).' },
+	equivocado: { tag: '❓ Número equivocado', note: 'Sigue en los envíos (la BAJA se pone a mano en su info).', reply: /equivocad/i },
 	pagado: { tag: '💰 Dice que ya pagó', reply: /comprobante/i, replyIfProof: /gracias/i },
 	promesa: { tag: '🤝 Prometió pagar', note: 'Se creó un recordatorio para ese día.', reply: /promesa|compromiso/i },
 	seguimiento_pago: { tag: '📅 Seguimiento de pago', note: 'Se creó un recordatorio interno para el mes indicado.' },
@@ -1965,7 +1964,7 @@ async function renderCampaigns(full) {
 			<div class="group"><button class="btn" data-act="payment-excel">Revisar Excel de pagos</button></div>
 			<div id="camp-list"></div>
 			<p class="hint">Los envíos terminados o cancelados se borran solos, con su lista, un día después. Si quieres conservar el resultado, descarga el Excel antes.</p>
-			<p class="hint">Los envíos salen poco a poco y solo en el horario que elijas. En <b>modo seguro</b> cada número manda como máximo su límite diario, con pausas al azar entre mensajes, y deja de usarse si WhatsApp le rechaza mensajes. Quien responda «BAJA» no vuelve a recibir mensajes.</p></div>`
+			<p class="hint">Los envíos salen poco a poco y solo en el horario que elijas. En <b>modo seguro</b> cada número manda como máximo su límite diario, con pausas al azar entre mensajes, y deja de usarse si WhatsApp le rechaza mensajes. Se brincan los contactos con BAJA (se pone a mano en la info del chat), salvo que marques «Enviar también a quienes tienen BAJA».</p></div>`
 		try { S.campaigns = await api('GET', '/campaigns') } catch (e) { toast(e.message) }
 		loadStats()
 	}
@@ -2132,6 +2131,7 @@ function renderCampaignList() {
 	}
 	el.innerHTML = '<div class="section">Tus envíos</div><div class="group">' + S.campaigns.map(c => {
 		const n = c.counts
+		const baja = n.optout ?? Math.max(0, n.skipped - (n.withChat || 0))
 		const total = n.pending + n.sent + n.failed + n.skipped
 		const done = n.sent + n.failed + n.skipped
 		const [st, color] = CAMPAIGN_STATUS[c.status] || [c.status, 'var(--muted)']
@@ -2154,7 +2154,7 @@ function renderCampaignList() {
 			<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="grow">${esc(c.name)}</b>${c.forced ? '<span class="pill warn">⚡ Urgente</span>' : ''}${tags}<span class="status" style="color:${color}">${st}</span></div>
 			<small>${info}</small>
 			<div class="bar-progress"><i style="width:${pct}%"></i></div>
-			<small>✅ ${n.sent} enviados · 👀 ${n.read} leídos · 💬 ${n.replied} respondieron · ⚠︎ ${n.failed} fallidos · ⏳ ${n.pending} pendientes${n.withChat ? ` · 💬 ${n.withChat} brincados (todos tus números ya tenían chat)` : ''}${n.skipped - (n.withChat || 0) > 0 ? ` · 🚫 ${n.skipped - (n.withChat || 0)} con BAJA` : ''}</small>
+			<small>✅ ${n.sent} enviados · 👀 ${n.read} leídos · 💬 ${n.replied} respondieron · ⚠︎ ${n.failed} fallidos · ⏳ ${n.pending} pendientes${n.withChat ? ` · 💬 ${n.withChat} brincados (todos tus números ya tenían chat)` : ''}${baja ? ` · 🚫 ${baja} con BAJA` : ''}</small>
 			${why ? `<small style="color:${waiting ? 'var(--muted)' : 'var(--danger)'}">${esc(why)}</small>` : ''}
 			${c.next && c.status === 'running' ? (c.next.sending
 				? `<div class="next-send" data-at="${c.next.at}" data-sending="1">✍️ <span>Escribiendo un mensaje en</span> ${accountTag(c.next.accountId)}${c.next.typing > 1 ? ` <span>y ${c.next.typing - 1} ${c.next.typing > 2 ? 'números' : 'número'} más</span>` : ''}</div>`
@@ -2169,6 +2169,7 @@ function renderCampaignList() {
 				${n.failed ? `<button class="chip" style="--c:#8E8E93" data-act="camp-failed" data-val="${c.id}">Ver fallidos</button>` : ''}
 				${c.status !== 'running' ? `<button class="chip" style="--c:var(--danger)" data-act="camp-del" data-val="${c.id}">Eliminar</button>` : ''}
 				${n.failed && c.status !== 'cancelled' ? `<button class="chip" data-act="camp-retry" data-val="${c.id}">↻ Reintentar fallidos</button>` : ''}
+				${baja && c.status !== 'cancelled' ? `<button class="chip" data-act="camp-optouts" data-val="${c.id}">🚫 ${baja === 1 ? 'Enviar al 1' : `Enviar a los ${baja}`} con BAJA</button>` : ''}
 				<a class="chip" style="--c:#1D6F42;text-decoration:none" href="/api/campaigns/${c.id}/export?token=${enc(S.token)}" download>📊 Excel</a>
 			</div>
 		</div>`
@@ -2217,7 +2218,7 @@ function openNewSafeCampaign() {
 		<p class="hint">La lista se reparte entre los números marcados. Los números de <b>reserva</b> entran solos si uno de los marcados se restringe, descansa o se desconecta.</p>
 		<div id="sf-msg-wrap">
 		<div class="section">Mensaje</div>
-		<div class="group"><div class="item"><textarea id="sf-msg" rows="5" placeholder="Hola {{1}}, te escribo por tu saldo pendiente de \${{2}}. ¿Te puedo compartir opciones para ponerte al corriente? Si no deseas recibir mensajes, responde BAJA."></textarea></div></div>
+		<div class="group"><div class="item"><textarea id="sf-msg" rows="5" placeholder="Hola {{1}}, te escribo por tu saldo pendiente de \${{2}}. ¿Te puedo compartir opciones para ponerte al corriente?"></textarea></div></div>
 		<div id="sf-review"></div>
 		<p class="hint">{{1}} es la 2.ª columna de tu lista (por ejemplo el nombre), {{2}} la 3.ª (el monto), y así. Mensajes cortos, amables y con el nombre de la persona se bloquean menos.<br>Para que no salga idéntico siempre, usa <b>variantes</b> entre llaves separadas por «|»: <i>{Hola|Qué tal|Buen día} {{1}}</i> manda una al azar en cada envío.</p>
 		</div>
@@ -2233,6 +2234,7 @@ function openNewSafeCampaign() {
 		<div class="group">
 			<label class="item"><input type="checkbox" id="sf-ramp" checked><span class="grow"><b>Subir el límite poco a poco</b><small>Recomendado. Cada número manda según su salud: 10 al día los primeros días y hasta el máximo cuando ya está sano. Si WhatsApp le rechaza mensajes, baja o se detiene.</small></span></label>
 			<label class="item"><input type="checkbox" id="sf-skipchats" checked><span class="grow"><b>Enviar desde un número sin chat</b><small>Si el WhatsApp 1 ya tiene chat con ese cliente, se lo manda el 2; si el 2 también, el 3, y así. Si todos los números que marcaste ya tienen chat con él, se brinca.</small></span></label>
+			<label class="item"><input type="checkbox" id="sf-optouts"${store.get('optoutsIn', false) ? ' checked' : ''}><span class="grow"><b>🚫 Enviar también a quienes tienen BAJA</b><small>Si no lo marcas, se brincan los contactos con BAJA.</small></span></label>
 			<label class="item"><input type="checkbox" id="sf-forced"><span class="grow"><b>⚡ Urgente: ignorar los límites</b><small>Para recordatorios obligatorios. Envía ya, aunque los números ya llegaron a su tope del día o de la hora, aunque esté fuera del horario del envío, sea día de descanso o la persona ya haya recibido otro mensaje hoy. Solo respeta el horario legal de cobranza (7:00 a 22:00 en la hora de cada cliente) y las pausas entre mensajes, y nunca usa números a los que WhatsApp les está rechazando mensajes. Úsalo solo cuando sea necesario: sube el riesgo de restricción.</small></span></label>
 			<div class="item"><span class="grow">Máximo por número al día</span><input type="number" id="sf-daily" value="30" min="1" max="200" style="text-align:right;max-width:80px"></div>
 			<div class="item"><span class="grow">Máximo por número por hora</span><input type="number" id="sf-hourly" value="8" min="1" max="60" style="text-align:right;max-width:80px"></div>
@@ -2320,6 +2322,7 @@ function openNewSafeCampaign() {
 			if (daily > 50 && !confirm(`${daily} mensajes por número al día es mucho y aumenta el riesgo de restricción. ¿Continuar?`)) return
 			if ($('#sf-forced', el).checked && !confirm('⚡ Modo urgente: se ignorarán los topes diarios y por hora de tus números y el horario del envío (solo se respeta el horario legal: 7:00 a 22:00 en la hora de cada cliente). Sube el riesgo de restricción. ¿Continuar?')) return
 			if (!confirm(`Se enviará a ${rows.length} contactos desde ${accountIds.length} número(s). ¿Iniciar?`)) return
+			store.set('optoutsIn', $('#sf-optouts', el).checked)
 			try {
 				const res = await api('POST', '/campaigns', {
 					kind: 'safe',
@@ -2331,6 +2334,7 @@ function openNewSafeCampaign() {
 					autoRamp: $('#sf-ramp', el).checked,
 				forced: $('#sf-forced', el).checked,
 				skipChats: $('#sf-skipchats', el).checked,
+				includeOptouts: $('#sf-optouts', el).checked,
 					minDelay: Number($('#sf-min', el).value) * 60,
 					maxDelay: Number($('#sf-max', el).value) * 60,
 					startHour: Number($('#sf-start', el).value),
@@ -2369,6 +2373,7 @@ function openNewCloudCampaign() {
 			<div class="item"><span class="grow">Hasta (hora)</span><input type="number" id="cp-end" value="19" min="1" max="24" style="text-align:right;max-width:80px"></div>
 			<div class="item"><span class="grow">Programar inicio<small>Opcional: déjalo vacío para empezar ahora</small></span><input type="datetime-local" id="cp-at"></div>
 			<label class="item"><input type="checkbox" id="cp-skipchats" checked><span class="grow"><b>Brincar si ya tiene chat</b><small>Si este número ya tiene chat con ese cliente, no se le manda la plantilla.</small></span></label>
+			<label class="item"><input type="checkbox" id="cp-optouts"${store.get('optoutsIn', false) ? ' checked' : ''}><span class="grow"><b>🚫 Enviar también a quienes tienen BAJA</b><small>Si no lo marcas, se brincan los contactos con BAJA.</small></span></label>
 		</div>
 		<div class="pad"><button class="btn primary" id="cp-go">Iniciar envío</button></div>`, el => {
 		const loadTpl = async () => {
@@ -2408,6 +2413,7 @@ function openNewCloudCampaign() {
 			const t = JSON.parse($('#tpl-data', el).textContent)[Number(sel.value)]
 			if (rows.some(r => r.params.length < t.params) && !confirm('Algunas filas no tienen todos los valores. Se enviará «-» en los que falten. ¿Continuar?')) return
 			if (!confirm(`Se enviará la plantilla «${t.name}» a ${rows.length} contactos. ¿Iniciar?`)) return
+			store.set('optoutsIn', $('#cp-optouts', el).checked)
 			try {
 				const res = await api('POST', '/campaigns', {
 					accountId: Number($('#cp-from', el).value),
@@ -2419,6 +2425,7 @@ function openNewCloudCampaign() {
 					endHour: Number($('#cp-end', el).value),
 					startAt: $('#cp-at', el).value ? new Date($('#cp-at', el).value).getTime() : undefined,
 					skipChats: $('#cp-skipchats', el).checked,
+					includeOptouts: $('#cp-optouts', el).checked,
 					rows
 				})
 				closeSheet()
@@ -2572,7 +2579,7 @@ async function renderCloudAccount(a) {
 		<div class="group">
 			<div class="item"><input type="text" id="nt-name" placeholder="Nombre (ej. recordatorio_pago)"></div>
 			<div class="item"><select id="nt-cat"><option value="UTILITY">Utilidad (recordatorios, avisos) · más barata</option><option value="MARKETING">Marketing (promociones, descuentos)</option></select></div>
-			<div class="item"><textarea id="nt-body" oninput="document.getElementById('nt-review').innerHTML = reviewHTML(this.value)" rows="5" placeholder="Hola {{1}}, te recordamos que tienes un saldo pendiente de \${{2}}. Responde a este mensaje para revisar opciones de pago. Si no deseas recibir más mensajes, responde BAJA."></textarea></div>
+			<div class="item"><textarea id="nt-body" oninput="document.getElementById('nt-review').innerHTML = reviewHTML(this.value)" rows="5" placeholder="Hola {{1}}, te recordamos que tienes un saldo pendiente de \${{2}}. Responde a este mensaje para revisar opciones de pago."></textarea></div>
 			<div class="item"><input type="text" id="nt-ex" placeholder="Ejemplos separados por coma: Juan, 1500"></div>
 			<button class="btn" data-act="tpl-create">Enviar a revisión de Meta</button>
 		</div>
@@ -2977,8 +2984,8 @@ function renderSettings() {
 				<button class="btn" data-act="alerts-save">Guardar avisos</button>
 			</div>
 			<div class="section">Asistente inteligente</div>
-			<div class="group"><div class="item"><span class="grow">Entender respuestas de clientes<small>Etiqueta, da de baja, crea recordatorios y sugiere respuestas</small></span><label class="switch"><input type="checkbox" data-act="smart-toggle" id="smart-cb" checked><i></i></label></div></div>
-			<p class="hint">Cuando un cliente contesta, la app lo entiende y actúa sola: «ya pagué» → etiqueta <b>Pagó</b>; «mañana le deposito» → <b>Promesa de pago</b> y recordatorio ese día; «número equivocado», «baja» o una queja → ya no recibe masivos; «¿a qué cuenta deposito?» → te sugiere tu respuesta de datos de pago. También detecta el monto prometido, si dice que no tiene dinero, si se niega, si pregunta su saldo o si está molesto; lleva el historial de promesas (si pasa un día de la fecha sin que diga que pagó, la marca <b>Promesa incumplida</b> y te avisa) y te deja una respuesta sugerida en cada caso. Además los masivos respetan la hora local del cliente (según su lada) y el horario legal de 7 a 22 h.</p>
+			<div class="group"><div class="item"><span class="grow">Entender respuestas de clientes<small>Etiqueta, crea recordatorios y sugiere respuestas</small></span><label class="switch"><input type="checkbox" data-act="smart-toggle" id="smart-cb" checked><i></i></label></div></div>
+			<p class="hint">Cuando un cliente contesta, la app lo entiende y actúa sola: «ya pagué» → etiqueta <b>Pagó</b>; «mañana le deposito» → <b>Promesa de pago</b> y recordatorio ese día; «número equivocado», «baja» o una queja → lo etiqueta (sigue en los envíos; la BAJA se pone a mano); «¿a qué cuenta deposito?» → te sugiere tu respuesta de datos de pago. También detecta el monto prometido, si dice que no tiene dinero, si se niega, si pregunta su saldo o si está molesto; lleva el historial de promesas (si pasa un día de la fecha sin que diga que pagó, la marca <b>Promesa incumplida</b> y te avisa) y te deja una respuesta sugerida en cada caso. Además los masivos respetan la hora local del cliente (según su lada) y el horario legal de 7 a 22 h.</p>
 
 			<div class="section">Corrección de texto</div>
 			<div class="group"><div class="item"><span class="grow">Revisar antes de enviar<small>Corrige ortografía y propone una respuesta mejorada</small></span><label class="switch"><input type="checkbox" data-act="ai-review-toggle" id="ai-review-cb"${S.ai.review ? ' checked' : ''}><i></i></label></div></div>
@@ -3812,7 +3819,7 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'ci-optout': {
-			try { await api('PUT', `/conversations/${enc(S.active)}/optout`, { optedOut: el.checked }); toast(el.checked ? 'Ya no recibirá envíos masivos' : 'Volverá a recibir envíos masivos') } catch (err) { toast(err.message); el.checked = !el.checked }
+			try { await api('PUT', `/conversations/${enc(S.active)}/optout`, { optedOut: el.checked }); toast(el.checked ? 'Con BAJA: ya no recibirá envíos masivos' : 'Sin BAJA: volverá a recibir envíos masivos') } catch (err) { toast(err.message); el.checked = !el.checked }
 			return
 		}
 		case 'ci-media': {
@@ -4000,6 +4007,18 @@ document.addEventListener('click', async e => {
 				S.campaigns = S.campaigns.map(x => x.id === campaign.id ? campaign : x)
 				renderCampaignList()
 				toast(retried ? `Reintentando ${retried} mensaje(s)` : 'No hay fallidos que se puedan reintentar')
+			} catch (err) { toast(err.message) }
+			return
+		}
+		case 'camp-optouts': {
+			const c = S.campaigns.find(x => x.id === Number(val)); if (!c) return
+			const nb = c.counts.optout
+			if (!confirm(`¿Enviar también ${nb === 1 ? 'al contacto que tiene' : `a los ${nb} que tienen`} BAJA? Sale${nb === 1 ? '' : 'n'} con las mismas pausas y horario del envío.`)) return
+			try {
+				const { added, campaign } = await api('POST', `/campaigns/${val}/optouts`)
+				S.campaigns = S.campaigns.map(x => x.id === campaign.id ? campaign : x)
+				renderCampaignList()
+				toast(added ? `${added} con BAJA ${added === 1 ? 'agregado' : 'agregados'} al envío${campaign.status === 'paused' ? ' (está en pausa)' : ''}` : 'Este envío ya no tiene contactos con BAJA')
 			} catch (err) { toast(err.message) }
 			return
 		}

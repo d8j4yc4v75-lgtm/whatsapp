@@ -99,6 +99,7 @@ export function chatAccounts(phone) {
 	return new Set(chatAccStmt.all(...v, ...v).map(r => r.account_id))
 }
 const CHAT_SKIP = 'Ya tiene chat con todos los números del envío'
+const OPTOUT_SKIP = 'Pidió no recibir mensajes (BAJA)'
 // Los que se brincaron con la regla anterior (cuando un solo número tenía chat) vuelven a la cola
 // para que ahora se los mande otro número que no haya platicado con ellos
 {
@@ -214,7 +215,7 @@ export class CampaignRunner {
 		this.setNote(c, `WhatsApp quitó «${name}» ${secondsAfterSend} s después de enviar un mensaje de este envío. El envío sigue con los demás números.`)
 	}
 
-	create({ kind, accountId, accountIds, name, template, language, message, perHour, startHour, endHour, dailyPerNumber, hourlyPerNumber, minDelay, maxDelay, autoRamp, forced, skipChats, startAt, rows }) {
+	create({ kind, accountId, accountIds, name, template, language, message, perHour, startHour, endHour, dailyPerNumber, hourlyPerNumber, minDelay, maxDelay, autoRamp, forced, skipChats, includeOptouts, startAt, rows }) {
 		const safe = kind === 'safe'
 		if (!Array.isArray(rows) || !rows.length) throw new Error('La lista está vacía')
 		if (rows.length > 20000) throw new Error('Máximo 20,000 contactos por envío')
@@ -222,7 +223,8 @@ export class CampaignRunner {
 			if (!String(message || '').trim()) throw new Error('Escribe el mensaje')
 			if (!Array.isArray(accountIds) || !accountIds.length) throw new Error('Elige al menos un número para enviar')
 		}
-		const optouts = new Set(db.prepare('SELECT phone FROM optouts').all().map(r => r.phone))
+		// Con «Enviar también a BAJA» no se brinca a nadie por tener BAJA
+		const optouts = new Set(includeOptouts ? [] : db.prepare('SELECT phone FROM optouts').all().map(r => r.phone))
 		const seen = new Set()
 		const items = []
 		const invalid = []
@@ -265,7 +267,7 @@ export class CampaignRunner {
 			)
 			const ins = db.prepare('INSERT INTO campaign_items (campaign_id, phone, params, status, error) VALUES (?, ?, ?, ?, ?)')
 			for (const it of items) {
-				ins.run(lastInsertRowid, it.phone, JSON.stringify(it.params), it.skipped || it.chat ? 'skipped' : 'pending', it.skipped ? 'Pidió no recibir mensajes (BAJA)' : it.chat ? CHAT_SKIP : null)
+				ins.run(lastInsertRowid, it.phone, JSON.stringify(it.params), it.skipped || it.chat ? 'skipped' : 'pending', it.skipped ? OPTOUT_SKIP : it.chat ? CHAT_SKIP : null)
 			}
 			return Number(lastInsertRowid)
 		})()
@@ -284,6 +286,7 @@ export class CampaignRunner {
 			SELECT COUNT(*) AS n FROM campaign_items i JOIN messages m ON m.account_id = i.sent_by AND m.id = i.message_id
 			WHERE i.campaign_id = ? AND m.status >= 4`).get(id).n
 		const withChat = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'skipped' AND error LIKE 'Ya tiene chat%'").get(id).n
+		const optout = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'skipped' AND error = ?").get(id, OPTOUT_SKIP).n
 		const replied = db.prepare(`
 			SELECT COUNT(*) AS n FROM campaign_items i
 			WHERE i.campaign_id = ? AND i.status = 'sent' AND EXISTS (
@@ -313,7 +316,7 @@ export class CampaignRunner {
 			status: c.status,
 			note: c.note,
 			createdAt: c.created_at,
-			counts: { pending: counts.pending || 0, sent: counts.sent || 0, failed: counts.failed || 0, skipped: counts.skipped || 0, withChat, read, replied },
+			counts: { pending: counts.pending || 0, sent: counts.sent || 0, failed: counts.failed || 0, skipped: counts.skipped || 0, withChat, optout, read, replied },
 			// Cuándo sale el siguiente mensaje y desde qué número (modo seguro)
 			next: c.kind === 'safe' && c.status === 'running' ? this.nextSend(c) : null
 		}
@@ -336,6 +339,14 @@ export class CampaignRunner {
 	retryFailed(id) {
 		const n = db.prepare("UPDATE campaign_items SET status = 'pending', error = NULL, sent_by = NULL, sent_at = NULL, message_id = NULL WHERE campaign_id = ? AND status = 'failed' AND (error IS NULL OR error NOT LIKE '%no tiene WhatsApp%')").run(id).changes
 		if (n) db.prepare("UPDATE campaigns SET status = 'running', note = NULL, disabled = NULL WHERE id = ?").run(id)
+		this.emit(id)
+		return n
+	}
+
+	/** Manda también a los que se brincaron por tener BAJA; si el envío ya había terminado, sigue */
+	includeOptouts(id) {
+		const n = db.prepare("UPDATE campaign_items SET status = 'pending', error = NULL WHERE campaign_id = ? AND status = 'skipped' AND error = ?").run(id, OPTOUT_SKIP).changes
+		if (n) db.prepare("UPDATE campaigns SET status = 'running', note = NULL WHERE id = ? AND status = 'done'").run(id)
 		this.emit(id)
 		return n
 	}

@@ -652,6 +652,16 @@ app.post('/api/campaigns/:cid/retry', route(req => {
 	return { retried, campaign: campaigns.get(id) }
 }))
 
+// Enviar también a los que se brincaron por tener BAJA
+app.post('/api/campaigns/:cid/optouts', route(req => {
+	const id = Number(req.params.cid)
+	const c = campaigns.get(id)
+	if (!c) throw Object.assign(new Error('Envío no encontrado'), { status: 404 })
+	if (c.status === 'cancelled') throw new Error('Este envío está cancelado')
+	const added = campaigns.includeOptouts(id)
+	return { added, campaign: campaigns.get(id) }
+}))
+
 app.post('/api/campaigns/:cid/accounts', route(req => {
 	const id = Number(req.params.cid)
 	const c = campaigns.get(id)

@@ -882,12 +882,7 @@ export class Session {
 		if (live && !fromMe && !internal) {
 			// Fotos, audios y stickers se descargan al llegar; videos y documentos solo cuando se abren, para no llenar el disco
 			if (row.raw && ['image', 'audio', 'sticker'].includes(row.type)) this.downloadMedia(key.id).catch(() => {})
-			// Baja: el contacto pide no recibir más mensajes de los envíos masivos
-			if (!isGroup && row.type === 'text' && /^\s*(baja|stop|alto|no molestar)\s*[.!]*\s*$/i.test(row.text || '')) {
-				db.prepare('INSERT OR REPLACE INTO optouts (phone, at) VALUES (?, ?)').run(jid.split('@')[0], Date.now())
-				note(this.accountId, 'optout')
-				this.send(jid, { text: 'Listo, ya no te enviaremos más mensajes. Gracias.' }).catch(() => {})
-			}
+			// La BAJA ya no se pone sola: solo a mano, en la info del chat
 			// Asistente: entiende la respuesta (pagó, promesa, queja, número equivocado…) y actúa solo
 			let intent = null
 			if (!isGroup && row.text) {
