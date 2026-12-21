@@ -1096,3 +1096,8 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .bpill:active { filter: brightness(0.92); }
 @keyframes bpill-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .banner-pills { animation: none; } }
+
+/* Minimizado: las píldoras flotan sobre el chat, debajo de la barra, sin hacerla más alta */
+#c-banners:has(> .banner-pills:only-child) { padding-bottom: 0; }
+.banner-pills { position: absolute; top: 100%; left: 10px; right: 10px; margin: 8px 0 0; z-index: 2; pointer-events: none; }
+.banner-pills .bpill { pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22); }
