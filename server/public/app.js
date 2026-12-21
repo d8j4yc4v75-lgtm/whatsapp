@@ -205,6 +205,8 @@ const IC = {
 	doc: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
 	template: svg('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
 	chevron: svg('<path d="m9 6 6 6-6 6"/>', 'chev'),
+	chevUp: svg('<path d="m6 15 6-6 6 6"/>'),
+	chevDown: svg('<path d="m6 9 6 6 6-6"/>'),
 	mail: svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7.5 8 6 8-6"/>'),
 	copy: svg('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
 	pencil: svg('<path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="m14.5 5.5 3 3"/>'),
@@ -1046,8 +1048,14 @@ function renderChatHeader() {
 	$('#c-sub').textContent = parts.join(' · ')
 	const banners = $('#c-banners')
 	if (banners) {
-		const html = (c?.note ? `<div class="banner note" data-act="note">${IC.note}<span>${esc(c.note)}</span></div>` : '')
-			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${c.reminder.kind === 'send' ? `📤 Se le enviará ${esc(reminderLabel(c.reminder.at))}` : esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span></div>` : '')
+		// Nota y recordatorio: completos o minimizados en una fila chica (se recuerda para todos los chats)
+		const min = store.get('bannersMin', false)
+		const toggle = `<button class="banner-min" data-act="banners-toggle" aria-label="Minimizar">${IC.chevUp}</button>`
+		const when = c?.reminder ? `${c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}` : ''
+		const html = (min && (c?.note || c?.reminder)
+			? `<div class="banner-pills">${c.note ? `<button class="bpill note" data-act="note">${IC.note}<span>${esc(c.note.split('\n')[0])}</span></button>` : ''}${c.reminder ? `<button class="bpill reminder" data-act="reminder">${IC.clock}<span>${when}</span></button>` : ''}<button class="bpill exp" data-act="banners-toggle" aria-label="Mostrar completo">${IC.chevDown}</button></div>`
+			: (c?.note ? `<div class="banner note" data-act="note">${IC.note}<span>${esc(c.note)}</span>${toggle}</div>` : '')
+			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${c.reminder.kind === 'send' ? `📤 Se le enviará ${esc(reminderLabel(c.reminder.at))}` : esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span>${c.note ? '' : toggle}</div>` : ''))
 			+ liveActive().filter(l => l.key === S.active).map(l => `<div class="banner live" data-act="live-stop" data-val="${esc(l.token)}">${IC.pin}<span>Compartiendo tu ubicación en tiempo real · ${liveLeft(l.expiresAt)}${liveWatch == null ? ' · abre la app para que se actualice' : ''}</span><b>Detener</b></div>`).join('')
 		if (banners.innerHTML !== html) banners.innerHTML = html
 	}
@@ -3936,6 +3944,7 @@ document.addEventListener('click', async e => {
 		case 'labels': return openLabelsSheet()
 		case 'note': return openNote()
 		case 'reminder': return openReminder()
+		case 'banners-toggle': store.set('bannersMin', !store.get('bannersMin', false)); return renderChatHeader()
 		case 'rem-del': {
 			try {
 				const updated = await api('DELETE', `/reminders/${val}`)

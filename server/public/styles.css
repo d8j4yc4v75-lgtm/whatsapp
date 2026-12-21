@@ -1074,3 +1074,31 @@ a.item:active, label.item:active, .arch-row:active, .as-btn:active { background:
 a.row, a.item, .tabs a, button, .chip, .icon-btn { -webkit-touch-callout: none; }
 .row, .tabs, .bar, .chip, .btn, .as-btn, .arch-row, .icon-btn, .large-title, .section, .sheet-bar, .composer .from { -webkit-user-select: none; user-select: none; }
 input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }
+
+/* Nota y recordatorio del chat: se minimizan a una fila de píldoras (y se vuelven a abrir) */
+.banner.note > span, .banner.reminder > span { flex: 1; min-width: 0; }
+.banner .banner-min {
+	flex-shrink: 0; width: 28px; height: 28px; margin: -5px -8px -5px 0; padding: 0; border: 0; border-radius: 50%;
+	display: grid; place-items: center; background: none; color: var(--muted); cursor: pointer;
+}
+.banner .banner-min .ic { width: 17px; height: 17px; margin: 0; opacity: 0.9; }
+.banner .banner-min:active { background: var(--press); }
+.banner-pills {
+	display: flex; gap: 6px; align-items: center; margin: 6px 10px 0; min-width: 0;
+	animation: bpill-in 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.bpill {
+	display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; min-width: 0; height: 28px; padding: 0 10px;
+	border: 0; border-radius: 14px; font: inherit; font-size: 13px; font-weight: 500; color: var(--text);
+	background: var(--card); box-shadow: var(--bubble-shadow); cursor: pointer; -webkit-touch-callout: none; user-select: none;
+}
+.bpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bpill .ic { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.75; }
+/* La nota se recorta con «…»; la fecha del recordatorio y el botón siempre se ven completos */
+.bpill.note { flex-shrink: 1; background: color-mix(in srgb, #ffcc00 22%, var(--card)); }
+.bpill.reminder { background: color-mix(in srgb, #7c5cff 18%, var(--card)); }
+.bpill.exp { width: 28px; padding: 0; justify-content: center; margin-left: auto; color: var(--muted); }
+.bpill.exp .ic { opacity: 0.9; }
+.bpill:active { filter: brightness(0.92); }
+@keyframes bpill-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .banner-pills { animation: none; } }
