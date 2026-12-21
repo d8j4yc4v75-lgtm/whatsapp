@@ -207,7 +207,6 @@ const IC = {
 	chevron: svg('<path d="m9 6 6 6-6 6"/>', 'chev'),
 	chevUp: svg('<path d="m6 15 6-6 6 6"/>'),
 	chevDown: svg('<path d="m6 9 6 6 6-6"/>'),
-	mail: svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7.5 8 6 8-6"/>'),
 	copy: svg('<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5"/>'),
 	pencil: svg('<path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="m14.5 5.5 3 3"/>'),
 	ban: svg('<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'),
@@ -473,6 +472,8 @@ matchMedia('(min-width: 900px)').addEventListener?.('change', () => { lastRoute 
 function render() {
 	if (!S.token) return
 	const r = route()
+	// La pestaña Correos se quitó: un enlace viejo a ella abre los chats
+	if (r.name === 'mail') return location.replace('#/')
 	const key = r.name + ':' + r.arg
 	const prevKey = lastRoute
 	const changed = key !== lastRoute
@@ -534,7 +535,6 @@ function render() {
 	else if (r.name === 'settings') { if (fresh) renderSettings() }
 	else if (r.name === 'warmup') { if (fresh) renderWarmupPage() }
 	else if (r.name === 'proxies') { if (fresh) renderProxiesPage() }
-	else if (r.name === 'mail') { if (fresh) renderMail() }
 	else {
 		renderInbox(fresh)
 		if (fresh && S.inboxScroll) $('#view').scrollTop = S.inboxScroll
@@ -744,31 +744,8 @@ function swapView(dir, tabsHtml, key) {
 // El renglón que abriste se queda marcado mientras entra el chat y se desvanece al regresar (como en iPhone)
 function clearTapped() { for (const li of document.querySelectorAll('li.tapped')) li.classList.remove('tapped') }
 
-// ---------- Correos: la app de correos dentro de esta misma app ----------
-async function renderMail() {
-	const view = $('#view')
-	view.innerHTML = '<div class="empty">Cargando…</div>'
-	if (S.mailUrl === undefined) { try { S.mailUrl = (await api('GET', '/info')).mailUrl || '' } catch { S.mailUrl = '' } }
-	if (route().name !== 'mail') return
-	if (S.mailUrl) {
-		view.innerHTML = `<iframe class="mail-frame" src="${esc(S.mailUrl)}" title="Correos" allow="clipboard-write"></iframe>`
-		view.classList.add('has-frame')
-		return
-	}
-	view.innerHTML = `
-		${largeBar('Correos')}
-		<div class="settings" style="min-height:100%">
-			<p class="hint" style="padding-top:0">Aquí se abre tu app de correos (bandeja, cuentas y envíos con plantilla) sin salir de esta app. Pega una sola vez la liga de tu app de correos.</p>
-			<div class="group">
-				<div class="item"><input type="text" id="mail-url" placeholder="https://mail-….up.railway.app" autocapitalize="off" autocomplete="off" inputmode="url"></div>
-				<button class="btn" data-act="mail-save">Guardar</button>
-			</div>
-			<p class="hint">La primera vez te pedirá la contraseña de la app de correos (es aparte de la de WhatsApp).</p>
-		</div>`
-}
-
 function tabs(active) {
-	const list = [['inbox', IC.chats, 'Chats', '#/'], S.accounts.length && ['campaigns', IC.send, 'Envíos', '#/campaigns'], ['mail', IC.mail, 'Correos', '#/mail'], ['accounts', IC.phone, 'Cuentas', '#/accounts'], ['settings', IC.gear, 'Ajustes', '#/settings']].filter(Boolean)
+	const list = [['inbox', IC.chats, 'Chats', '#/'], S.accounts.length && ['campaigns', IC.send, 'Envíos', '#/campaigns'], ['accounts', IC.phone, 'Cuentas', '#/accounts'], ['settings', IC.gear, 'Ajustes', '#/settings']].filter(Boolean)
 	const on = name => active === name || NAV_PARENT[active] === name
 	const links = list.map(([name, icon, text, href]) => `<a href="${href}" class="${on(name) ? 'active' : ''}">${icon}<span>${text}</span>${name === 'inbox' ? '<i class="badge" id="tab-badge" hidden></i>' : ''}</a>`).join('')
 	// La burbuja de vidrio de la pestaña activa se desliza a la nueva (como en iOS 26)
@@ -3876,10 +3853,6 @@ document.addEventListener('click', async e => {
 			return window.open(url, '_blank')
 		}
 		case 'promises': return openPromises()
-		case 'mail-save': {
-			try { S.mailUrl = (await api('PUT', '/settings/mail-url', { url: ($('#mail-url') || $('#st-mail')).value })).mailUrl; toast('Guardado'); if (route().name === 'mail') renderMail() } catch (err) { toast(err.message) }
-			return
-		}
 		case 'prom-acc': S.prom.acc = Number(val) || null; return renderPromises()
 		case 'storage-save': {
 			const mo = Number($('#st-months').value) || 0

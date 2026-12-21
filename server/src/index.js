@@ -13,7 +13,7 @@ import { VAPID_PUBLIC_KEY, saveSubscription, sendPush } from './push.js'
 import { changePassword, hasPassword, login, setupPassword } from './auth.js'
 import { checkToken, createDevice, listDevices, pruneDevices, removeDevice, removeOthers, touch, touchNow } from './devices.js'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { hasFfmpeg, toM4a, toMp4, toOpus } from './ffmpeg.js'
 import { CloudSession, validSignature, webhookVerifyToken } from './cloud.js'
@@ -38,19 +38,6 @@ process.on('uncaughtException', e => { note(null, 'uncaught', e.stack || e.messa
 process.on('unhandledRejection', e => { note(null, 'unhandled', e?.stack || e); console.error(e) })
 const app = express()
 
-// ---- Correos: la app de correos corre dentro de este mismo servidor, en /correo ----
-// (misma contraseña y mismo disco; si algo falla al cargarla, WhatsApp sigue funcionando)
-let mail = null
-try {
-	const here = path.dirname(fileURLToPath(import.meta.url))
-	const file = [path.join(here, '..', 'mail', 'src', 'index.js'), path.join(here, '..', '..', 'mail', 'src', 'index.js')].find(f => fs.existsSync(f))
-	if (file) {
-		mail = await import(pathToFileURL(file).href)
-		mail.setTokenCheck(t => !!checkToken(t))
-		mail.setPushSender(({ title, body }) => sendPush({ title: `✉️ ${title}`, body, url: '/#/mail' }))
-		app.use('/correo', mail.mailApp)
-	}
-} catch (e) { mail = null; console.error('No se pudo cargar la app de correos:', e.message) }
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 * 1024 } })
 
 app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { req.rawBody = buf } }))
@@ -150,16 +137,7 @@ const accountParam = req => {
 	return id
 }
 
-// Dirección de la app de correos (se muestra en la pestaña «Correos»)
-const mailUrl = () => mail ? '/correo/' : (db.prepare("SELECT value FROM app_settings WHERE key = 'mail_url'").get()?.value || process.env.MAIL_URL || '')
-app.get('/api/info', route(() => ({ unread: manager.totalUnread(), persistent: persistent(), mailUrl: mailUrl() })))
-app.put('/api/settings/mail-url', route(req => {
-	let u = String(req.body.url || '').trim()
-	if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u
-	if (u) { try { u = new URL(u).origin } catch { throw new Error('Esa dirección no es válida') } }
-	db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('mail_url', ?)").run(u)
-	return { mailUrl: u }
-}))
+app.get('/api/info', route(() => ({ unread: manager.totalUnread(), persistent: persistent() })))
 
 // ---- Dispositivos con la sesión abierta ----
 const onlineDevices = () => new Set([...wss.clients].filter(ws => ws.readyState === 1 && ws.deviceId).map(ws => ws.deviceId))
@@ -837,7 +815,6 @@ const wss = new WebSocketServer({ noServer: true })
 
 const onUpgrade = (req, socket, head) => {
 	const url = new URL(req.url, 'http://localhost')
-	if (mail && url.pathname === '/correo/ws') return mail.mailUpgrade(req, socket, head)
 	const who = url.pathname === '/ws' ? checkToken(url.searchParams.get('token')) : null
 	if (!who) {
 		socket.destroy()
@@ -884,13 +861,11 @@ server.listen(PORT, process.env.HOST || '0.0.0.0', async () => {
 	console.log(`  Abre esa dirección en Safari y crea tu contraseña.\n`)
 	startMaintenance()
 	startProxyMonitor(manager)
-	mail?.startMail().catch(e => note(null, 'mail-error', e.message))
 	await manager.startAll()
 })
 
 const shutdown = async () => {
 	for (const s of manager.sessions.values()) await s.stop()
-	await mail?.stopMail().catch(() => {})
 	process.exit(0)
 }
 process.on('SIGINT', shutdown)
