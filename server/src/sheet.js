@@ -249,7 +249,8 @@ export function syncSheet(manager, body) {
 	for (const sh of sheets) {
 		const filas = Array.isArray(sh?.filas) ? sh.filas : []
 		let hi = -1, cols = null
-		for (let i = 0; i < Math.min(15, filas.length); i++) {
+		// El encabezado puede estar abajo de un resumen (metas, avance…)
+		for (let i = 0; i < Math.min(60, filas.length); i++) {
 			const c = findColumns(Array.isArray(filas[i]) ? filas[i] : [])
 			if (c.date >= 0) { hi = i; cols = c; break }
 		}
@@ -274,7 +275,7 @@ export function syncSheet(manager, body) {
 			rows.push({ phone, date, name, paid, amount: parseMoney(cell(cols.amount)), gestion: parseDate(cell(cols.gestion)) })
 		}
 	}
-	const error = !found ? 'No encontré la columna FECHA DE PAGO en tu hoja' : noPhone && !names.length ? 'Falta la columna TELÉFONO (o CELULAR) en tu hoja' : null
+	const error = !found ? 'No encontré la columna FECHA DE PAGO en la primera hoja' : noPhone && !names.length ? 'Falta la columna CELULAR (o TELÉFONO) en tu hoja' : null
 
 	// Una promesa por cliente y fecha (si hay dos filas iguales se suman los montos pendientes)
 	const byKey = new Map()

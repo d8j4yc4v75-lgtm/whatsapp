@@ -3151,17 +3151,17 @@ function mandarAMultiWA() {
   try { mandar_() } finally { lock.releaseLock() }
 }
 
+// Solo la primera hoja (la de los pagos); las demás no se mandan
 function mandar_() {
-  const libro = SpreadsheetApp.getActive(), zona = libro.getSpreadsheetTimeZone(), hojas = []
-  for (const hoja of libro.getSheets()) {
-    const rango = hoja.getDataRange()
-    if (rango.getNumRows() < 2) continue
-    const valores = rango.getValues(), texto = rango.getDisplayValues()
-    if (!texto.slice(0, 15).some(f => f.some(c => /fecha\\s*(de\\s*)?(pago|promesa)/i.test(c)))) continue
-    hojas.push({ nombre: hoja.getName(), filas: valores.map((f, i) => f.map((v, j) =>
-      v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : typeof v === 'number' || typeof v === 'boolean' ? v : texto[i][j])) })
+  const libro = SpreadsheetApp.getActive(), hoja = libro.getSheets()[0], zona = libro.getSpreadsheetTimeZone()
+  const filas = hoja.getLastRow(), columnas = hoja.getLastColumn()
+  let datos = []
+  if (filas > 0 && columnas > 0) {
+    const rango = hoja.getRange(1, 1, filas, columnas), valores = rango.getValues(), texto = rango.getDisplayValues()
+    datos = valores.map((f, i) => f.map((v, j) =>
+      v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : typeof v === 'number' || typeof v === 'boolean' ? v : texto[i][j]))
   }
-  const r = UrlFetchApp.fetch(MULTIWA_URL, { method: 'post', contentType: 'application/json', headers: { 'X-Hoja-Llave': MULTIWA_LLAVE }, payload: JSON.stringify({ hojas }), muteHttpExceptions: true })
+  const r = UrlFetchApp.fetch(MULTIWA_URL, { method: 'post', contentType: 'application/json', headers: { 'X-Hoja-Llave': MULTIWA_LLAVE }, payload: JSON.stringify({ hojas: [{ nombre: hoja.getName(), filas: datos }] }), muteHttpExceptions: true })
   console.log(r.getResponseCode() + ' ' + r.getContentText())
 }
 `
@@ -3221,7 +3221,7 @@ function renderSheet() {
 	const steps = `
 		<ol class="sh-steps">
 			<li>Sube tu Excel a Google Drive, ábrelo y elige <b>Archivo › Guardar como Hojas de cálculo de Google</b>.</li>
-			<li>Agrega una columna <b>TELÉFONO</b> con el celular de cada cliente (10 dígitos). Deja <b>NOMBRE</b>, <b>FECHA DE PAGO</b> y <b>PAGADO</b> como están.</li>
+			<li>La app lee solo la <b>primera hoja</b>: ahí deben estar <b>NOMBRE</b>, <b>CELULAR</b> (o TELÉFONO, 10 dígitos), <b>FECHA DE PAGO</b> y <b>PAGADO</b>. El encabezado puede estar más abajo, con tu resumen arriba.</li>
 			<li>En la hoja ve a <b>Extensiones › Apps Script</b>, borra lo que aparezca, pega el código y guarda 💾.</li>
 			<li>Arriba elige <b>conectar</b> y toca <b>▶ Ejecutar</b>. Google te pide permiso: <b>Revisar permisos</b> › tu cuenta › <b>Configuración avanzada</b> › <b>Ir a…</b> › <b>Permitir</b>. Es tu propio código: solo manda tu hoja a tu app.</li>
 			<li>En unos segundos aquí verás tus promesas. Desde ahí cada cambio llega solo (y además cada 5 minutos).</li>
