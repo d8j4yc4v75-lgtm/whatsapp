@@ -1101,3 +1101,34 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 #c-banners:has(> .banner-pills:only-child) { padding-bottom: 0; }
 .banner-pills { position: absolute; top: 100%; left: 10px; right: 10px; margin: 8px 0 0; z-index: 2; pointer-events: none; }
 .banner-pills .bpill { pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22); }
+
+/* Hoja de pagos (Google Sheets) */
+.item select.sh-time {
+	flex: 0 0 auto; width: auto; margin-right: 4px; padding: 5px 12px; border-radius: 8px; background: var(--fill);
+	font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+.sh-row { cursor: pointer; }
+.sh-row:active { background: var(--press); }
+.sh-row > .grow { min-width: 0; }
+.sh-row small + small { margin-top: 2px; }
+.sh-row .tag { vertical-align: 1px; white-space: nowrap; }
+.sh-row > .ic { flex-shrink: 0; color: var(--muted); }
+.sh-bad { color: var(--warn); }
+.sh-row .nw { white-space: nowrap; }
+.sh-steps { margin: 4px 16px 12px; padding: 0 0 0 22px; font-size: 14.5px; line-height: 1.45; }
+.sh-steps li { margin: 7px 0; }
+.sh-code {
+	margin: 0 16px 14px; padding: 10px 12px; max-height: 190px; overflow: auto; background: var(--card); border-radius: 10px;
+	font: 11.5px/1.45 ui-monospace, Menlo, monospace; white-space: pre; -webkit-user-select: text; user-select: text;
+}
+.sh-how > summary { list-style: none; display: flex; align-items: center; }
+.sh-how > summary::-webkit-details-marker { display: none; }
+.sh-how > summary::after { content: '›'; margin-left: 6px; font-size: 18px; line-height: 1; transition: transform 0.15s; }
+.sh-how[open] > summary::after { transform: rotate(90deg); }
+#sh-tpl { min-height: 128px; resize: vertical; }
+.sh-preview { margin: 12px 16px 0; font-size: 13px; display: flex; flex-direction: column; }
+.sh-preview > .muted { padding: 0 16px; }
+.sh-bubble {
+	align-self: flex-end; max-width: 92%; margin-top: 6px; padding: 8px 11px; border-radius: 12px 12px 4px 12px;
+	background: var(--out-bubble); box-shadow: var(--bubble-shadow); font-size: 15.5px; line-height: 1.35; white-space: pre-wrap; color: var(--text);
+}

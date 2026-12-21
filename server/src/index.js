@@ -23,6 +23,7 @@ import { smartEnabled, setSmartEnabled } from './smart.js'
 import { correctorStatus, correctorSave, rewrite } from './corrector.js'
 import { assistChat } from './chat-assistant.js'
 import { setupExtras } from './extras.js'
+import { setupSheet } from './sheet.js'
 import { setupLocation } from './location.js'
 import { setupNative } from './native.js'
 import { previewPaymentExcel } from './payment-excel.js'
@@ -767,6 +768,7 @@ app.get('/api/media/:id/:msgId', route(async (req, res) => {
 }))
 
 setupExtras({ app, route, manager })
+setupSheet({ app, route, manager })
 setupLocation({ app, route, manager, accountParam })
 
 // ---- Datos de clientes desde Excel ----

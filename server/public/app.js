@@ -418,6 +418,9 @@ function handleEvent({ type, data }) {
 		case 'reminder':
 			toast(`⏰ ${data.name}: ${data.text || 'Recordatorio'}`, 8000)
 			return
+		case 'sheet.update':
+			if (route().name === 'sheet') loadSheetSoon()
+			return
 		case 'scheduled':
 			toast(data.ok ? `📤 Se envió el mensaje programado a ${data.name}` : `⚠️ ${data.name}: no se envió el mensaje programado (${data.result})`, 8000)
 			return
@@ -535,6 +538,7 @@ function render() {
 	else if (r.name === 'settings') { if (fresh) renderSettings() }
 	else if (r.name === 'warmup') { if (fresh) renderWarmupPage() }
 	else if (r.name === 'proxies') { if (fresh) renderProxiesPage() }
+	else if (r.name === 'sheet') { if (fresh) renderSheetPage() }
 	else {
 		renderInbox(fresh)
 		if (fresh && S.inboxScroll) $('#view').scrollTop = S.inboxScroll
@@ -553,7 +557,7 @@ const nativeBackSwipe = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !i
 let edgeTouchAt = 0
 const sysSwipe = () => nativeBackSwipe() && Date.now() - edgeTouchAt < 1500
 // Pantallas de detalle y la pestaña a la que pertenecen
-const NAV_PARENT = { account: 'accounts', proxies: 'accounts', warmup: 'settings' }
+const NAV_PARENT = { account: 'accounts', proxies: 'accounts', warmup: 'settings', sheet: 'settings' }
 function navDir(prev, next) {
 	const p = prev.split(':')[0], n = next.split(':')[0]
 	if (reduceMotion() || !p) return ''
@@ -1377,7 +1381,7 @@ async function openReminder() {
 	]
 	// Recordarme a mí, o dejar programado un mensaje que sale solo desde el número de este chat
 	let mode = store.get('remMode', 'me') === 'send' ? 'send' : 'me'
-	const remRow = r => `<div class="item"><span class="grow">${r.kind === 'send' ? `📤 ${esc(reminderLabel(r.at))} · se le enviará` : `⏰ ${esc(reminderLabel(r.at))}`}<small>${esc(r.text || '')}</small></span><button class="icon-btn" data-act="rem-del" data-val="${r.id}" aria-label="${r.kind === 'send' ? 'Cancelar envío' : 'Borrar'}">${IC.trash}</button></div>`
+	const remRow = r => `<div class="item"><span class="grow">${r.kind === 'send' ? `📤 ${esc(reminderLabel(r.at))} · se le enviará` : `⏰ ${esc(reminderLabel(r.at))}`}${r.source === 'sheet' ? '<small>📊 De tu hoja de pagos (si lo quitas, no se vuelve a poner)</small>' : ''}<small>${esc(r.text || '')}</small></span><button class="icon-btn" data-act="rem-del" data-val="${r.id}" aria-label="${r.kind === 'send' ? 'Cancelar envío' : 'Borrar'}">${IC.trash}</button></div>`
 	const pastRow = r => {
 		const ok = r.result === 'Enviado', wip = r.result === 'Enviando…'
 		const why = String(r.result || '')
@@ -3004,6 +3008,9 @@ function renderSettings() {
 				<div class="item"><span class="grow">Resumen de números a las 9 am<small>Cuántos están listos, descansando, bloqueados o por vincular</small></span><label class="switch"><input type="checkbox" id="al-daily" checked><i></i></label></div>
 				<button class="btn" data-act="alerts-save">Guardar avisos</button>
 			</div>
+			<div class="section">Hoja de pagos</div>
+			<div class="group"><a class="item" href="#/sheet"><span class="grow">📊 Promesas desde Google Sheets<small id="sh-sum">Cargando…</small></span>${IC.chevron}</a></div>
+			<p class="hint">Conecta tu hoja de control: programa solo el recordatorio al cliente desde el número donde quedaron y lo quita cuando pones PAGADO.</p>
 			<div class="section">Asistente inteligente</div>
 			<div class="group"><div class="item"><span class="grow">Entender respuestas de clientes<small>Etiqueta, crea recordatorios y sugiere respuestas</small></span><label class="switch"><input type="checkbox" data-act="smart-toggle" id="smart-cb" checked><i></i></label></div></div>
 			<p class="hint">Cuando un cliente contesta, la app lo entiende y actúa sola: «ya pagué» → etiqueta <b>Pagó</b>; «mañana le deposito» → <b>Promesa de pago</b> y recordatorio ese día; «número equivocado», «baja» o una queja → lo etiqueta (sigue en los envíos; la BAJA se pone a mano); «¿a qué cuenta deposito?» → te sugiere tu respuesta de datos de pago. También detecta el monto prometido, si dice que no tiene dinero, si se niega, si pregunta su saldo o si está molesto; lleva el historial de promesas (si pasa un día de la fecha sin que diga que pagó, la marca <b>Promesa incumplida</b> y te avisa) y te deja una respuesta sugerida en cada caso. Además los masivos respetan la hora local del cliente (según su lada) y el horario legal de 7 a 22 h.</p>
@@ -3057,6 +3064,7 @@ function renderSettings() {
 	loadDevices()
 	loadClientDataStatus()
 	loadWarmup()
+	loadSheetSum()
 	api('GET', '/settings/alerts').then(r => { if ($('#al-wait')) { $('#al-wait').value = r.waitingMinutes; $('#al-daily').checked = r.dailySummary } }).catch(() => {})
 	api('GET', '/settings/storage').then(renderStorage).catch(() => {})
 	api('GET', '/settings/smart').then(r => { const cb = $('#smart-cb'); if (cb) cb.checked = r.enabled }).catch(() => {})
@@ -3086,6 +3094,183 @@ function renderStorage(st) {
 
 // ---------- Centro de calentamiento (página propia) ----------
 const WU_TABS = [['resumen', 'Resumen'], ['numeros', 'Números'], ['proteccion', 'Protección'], ['ajustes', 'Ajustes']]
+// ---------- Hoja de pagos (Google Sheets) ----------
+// Tu hoja de control manda sus filas a la app: cada promesa sin pagar programa el mensaje al cliente
+// desde el número donde quedaron, y al poner PAGADO se quita lo que no haya salido.
+function renderSheetPage() {
+	$('#view').innerHTML = `${navBar('Hoja de pagos', '#/settings', 'Ajustes')}<div class="settings" id="sh-page"><div class="empty">Cargando…</div></div>`
+	loadSheet()
+}
+async function loadSheetSum() {
+	const el = $('#sh-sum'); if (!el) return
+	try {
+		const s = await api('GET', '/sheet?summary=1')
+		el.textContent = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}`
+	} catch { el.textContent = 'No se pudo cargar' }
+}
+async function loadSheet() {
+	const el = $('#sh-page'); if (!el) return
+	try { S.sheet = await api('GET', '/sheet') } catch (e) { el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
+	renderSheet()
+}
+let sheetTimer = 0
+const loadSheetSoon = () => { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => { if (route().name === 'sheet' && !$('#sh-page')?.contains(document.activeElement)) loadSheet() }, 800) }
+
+function sheetScript(key) {
+	return `// MultiWA · Hoja de pagos
+// Manda esta hoja a tu app para que programe los recordatorios de pago.
+// 1) Guarda (💾).  2) Arriba elige «conectar» y toca ▶ Ejecutar. Acepta los permisos.
+const MULTIWA_URL = '${location.origin}/hoja/sync'
+const MULTIWA_LLAVE = '${key}'
+
+function conectar() {
+  for (const t of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(t)
+  ScriptApp.newTrigger('alCambiar').forSpreadsheet(SpreadsheetApp.getActive()).onChange().create()
+  ScriptApp.newTrigger('mandarAMultiWA').timeBased().everyMinutes(5).create()
+  mandarAMultiWA()
+}
+
+// Menú «MultiWA › Mandar ahora a la app» dentro de la hoja
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('MultiWA').addItem('Mandar ahora a la app', 'mandarAMultiWA').addToUi()
+}
+
+function alCambiar() {
+  const cache = CacheService.getScriptCache()
+  cache.put('pendiente', '1', 600)
+  const lock = LockService.getScriptLock()
+  if (!lock.tryLock(100)) return
+  try {
+    for (let i = 0; i < 5 && cache.get('pendiente'); i++) { cache.remove('pendiente'); mandar_() }
+  } finally { lock.releaseLock() }
+}
+
+function mandarAMultiWA() {
+  const lock = LockService.getScriptLock()
+  if (!lock.tryLock(30000)) return
+  try { mandar_() } finally { lock.releaseLock() }
+}
+
+function mandar_() {
+  const libro = SpreadsheetApp.getActive(), zona = libro.getSpreadsheetTimeZone(), hojas = []
+  for (const hoja of libro.getSheets()) {
+    const rango = hoja.getDataRange()
+    if (rango.getNumRows() < 2) continue
+    const valores = rango.getValues(), texto = rango.getDisplayValues()
+    if (!texto.slice(0, 15).some(f => f.some(c => /fecha\\s*(de\\s*)?(pago|promesa)/i.test(c)))) continue
+    hojas.push({ nombre: hoja.getName(), filas: valores.map((f, i) => f.map((v, j) =>
+      v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : typeof v === 'number' || typeof v === 'boolean' ? v : texto[i][j])) })
+  }
+  const r = UrlFetchApp.fetch(MULTIWA_URL, { method: 'post', contentType: 'application/json', headers: { 'X-Hoja-Llave': MULTIWA_LLAVE }, payload: JSON.stringify({ hojas }), muteHttpExceptions: true })
+  console.log(r.getResponseCode() + ' ' + r.getContentText())
+}
+`
+}
+
+// Vista previa del mensaje (la versión final la arma el servidor con los datos de cada fila)
+function sheetPreview(tpl, days) {
+	const v = { nombre: 'José', nombre_completo: 'José Antonio Marcos Alvarado', monto: '$3,000.00', fecha: 'miércoles 23 de diciembre', cuando: days === 0 ? 'hoy' : 'mañana' }
+	return String(tpl || '').replace(/\{(nombre_completo|nombre|monto|fecha|cuando)\}/gi, (m, k) => v[k.toLowerCase()]).trim()
+}
+const SHEET_STATUS = { nochat: '⚠️ No hay chat con ninguno de tus números', idle: 'Sin mensajes por mandar', paid: '✅ Pagó: ya no se le manda', skip: '🚫 Pediste no mandarle', past: 'Ya pasó la fecha', gone: 'Ya no está en tu hoja' }
+// «PERLA DEL MAR» → «Perla del Mar» (de, del, la, los… en minúscula)
+const titleName = s => String(s || '').trim().toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/(?<=\s)(De|Del|La|Las|Los|Y)(?=\s)/g, w => w.toLowerCase())
+// De 7:00 a 21:30 cada media hora (por ley, de 7 a 22 h en la hora del cliente)
+function timeOptions(cur) {
+	const list = []
+	for (let h = 7; h <= 21; h++) for (const m of ['00', '30']) list.push(`${String(h).padStart(2, '0')}:${m}`)
+	if (cur && !list.includes(cur)) list.push(cur), list.sort()
+	return list.map(t => `<option${t === cur ? ' selected' : ''}>${t}</option>`).join('')
+}
+const shortDay = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
+const BAD_ACC = { blocked: '🚫 bloqueado', logged_out: '⚠️ desvinculado', qr: '⚠️ desvinculado' }
+
+// Fecha y hora del envío en la hora del cliente (la que elegiste en «Cuándo se le manda»)
+function sendWhen(at, zone) {
+	const tz = zone || 'America/Mexico_City'
+	const ymd = t => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t)
+	const d = ymd(new Date(at))
+	const day = d === ymd(new Date()) ? 'hoy' : d === ymd(new Date(Date.now() + 864e5)) ? 'mañana' : new Intl.DateTimeFormat('es', { timeZone: tz, weekday: 'short', day: 'numeric' }).format(new Date(at)).replace(',', '')
+	return `${day} ${new Intl.DateTimeFormat('es', { timeZone: tz, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))}`
+}
+function sheetRow(p) {
+	const money = p.amount ? ` · $${Number(p.amount).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''
+	const sends = p.sends.map(s => s.removed ? `<span class="muted">${s.slot === 'd1' ? 'víspera' : 'el día'}: quitado</span>`
+		: `<span class="nw">${esc(sendWhen(s.at, p.zone))}${!s.done ? '' : s.result === 'Enviado' ? ' ✓' : s.result === 'Enviando…' ? ' …' : ''}</span>${!s.done || ['Enviado', 'Enviando…'].includes(s.result) ? '' : ` <span class="sh-bad">⚠️ ${esc(s.result || 'no se envió')}</span>`}`).join(' · ')
+	const status = p.status === 'scheduled' ? '' : SHEET_STATUS[p.status] || ''
+	const acc = p.accountId ? `${accountTag(p.accountId)}${BAD_ACC[p.accountStatus] ? ` <span class="sh-bad">${BAD_ACC[p.accountStatus]}</span>` : ''} ` : ''
+	const line = [status && esc(status), sends && `📤 ${sends}`].filter(Boolean).join(' · ')
+	return `<div class="item sh-row" data-act="sh-row" data-val="${esc(p.key)}">
+		<span class="grow">${esc(titleName(p.name) || '+52 ' + p.phone)}<small>Paga el ${esc(shortDay(p.date))}${money}</small>${acc || line ? `<small>${acc}${line}</small>` : ''}</span>${IC.chevron}
+	</div>`
+}
+
+function renderSheet() {
+	const el = $('#sh-page'); if (!el || !S.sheet) return
+	const { key, last, cfg, promises } = S.sheet
+	const send = d => cfg.sends.find(s => s.days === d) || { time: d ? '18:00' : '09:00', on: false }
+	const state = !key ? ['Sin conectar', 'Conecta tu hoja de Google y la app programa sola los recordatorios.']
+		: last?.error ? [`⚠️ ${last.error}`, `Última lectura ${seenAgo(last.at)}. Corrígelo en tu hoja y se lee sola.`]
+		: !last ? ['⏳ Esperando tu hoja', 'Sigue los pasos de abajo.']
+		: ['✅ Conectada', `Leída ${seenAgo(last.at)} · ${last.sheets.map(esc).join(', ')} · ${last.promises} ${last.promises === 1 ? 'promesa' : 'promesas'}`]
+	const groups = [
+		['Sin chat con tus números', promises.filter(p => p.status === 'nochat'), 'Toca una para elegir desde qué número mandarle.'],
+		['Próximos mensajes', promises.filter(p => p.status === 'scheduled'), ''],
+		['Pagadas y sin mensajes por mandar', promises.filter(p => !['nochat', 'scheduled'].includes(p.status)), '']
+	]
+	const steps = `
+		<ol class="sh-steps">
+			<li>Sube tu Excel a Google Drive, ábrelo y elige <b>Archivo › Guardar como Hojas de cálculo de Google</b>.</li>
+			<li>Agrega una columna <b>TELÉFONO</b> con el celular de cada cliente (10 dígitos). Deja <b>NOMBRE</b>, <b>FECHA DE PAGO</b> y <b>PAGADO</b> como están.</li>
+			<li>En la hoja ve a <b>Extensiones › Apps Script</b>, borra lo que aparezca, pega el código y guarda 💾.</li>
+			<li>Arriba elige <b>conectar</b> y toca <b>▶ Ejecutar</b>. Google te pide permiso: <b>Revisar permisos</b> › tu cuenta › <b>Configuración avanzada</b> › <b>Ir a…</b> › <b>Permitir</b>. Es tu propio código: solo manda tu hoja a tu app.</li>
+			<li>En unos segundos aquí verás tus promesas. Desde ahí cada cambio llega solo (y además cada 5 minutos).</li>
+		</ol>
+		<pre class="sh-code" id="sh-code">${esc(sheetScript(key))}</pre>
+		<div class="group"><button class="btn" data-act="sh-copy">Copiar código</button><button class="btn danger" data-act="sh-rekey">Cambiar llave</button></div>
+		<p class="hint">Si cambias la llave, el código viejo deja de funcionar: vuelve a pegar el nuevo en Apps Script.</p>`
+	el.innerHTML = `
+		<div class="group"><div class="item"><span class="grow">${state[0]}<small>${state[1]}</small></span></div></div>
+		${!key ? `<div class="group" style="margin-top:14px"><button class="btn" data-act="sh-connect">Conectar mi hoja de Google</button></div>
+			<p class="hint">La hoja sigue siendo tuya y privada: un pequeño código dentro de ella le manda los cambios a tu app.</p>`
+		: last && !last.error ? `<details class="sh-how"><summary class="section">Cómo conectarla otra vez</summary>${steps}</details>`
+		: `<div class="section">Cómo conectarla</div>${steps}`}
+
+		<div class="section">Cuándo se le manda</div>
+		<div class="group">
+			<div class="item"><span class="grow">Un día antes</span><select id="sh-t1" class="sh-time" aria-label="Hora un día antes">${timeOptions(send(1).time)}</select><label class="switch"><input type="checkbox" id="sh-on1"${send(1).on ? ' checked' : ''}><i></i></label></div>
+			<div class="item"><span class="grow">El día del pago</span><select id="sh-t0" class="sh-time" aria-label="Hora el día del pago">${timeOptions(send(0).time)}</select><label class="switch"><input type="checkbox" id="sh-on0"${send(0).on ? ' checked' : ''}><i></i></label></div>
+		</div>
+		<p class="hint">Hora del cliente, siempre entre 7:00 y 22:00. Sale desde el número donde quedaron: el último chat en el que el cliente te escribió (si en la hoja pones FECHA DE GESTIÓN, el de ese día). Si a esa hora el número está bloqueado, desvinculado o restringido, no se manda y te avisa.</p>
+
+		<div class="section">Mensaje</div>
+		<div class="group"><div class="item"><textarea id="sh-tpl" rows="6" maxlength="1000">${esc(cfg.template)}</textarea></div></div>
+		<p class="hint"><b>{nombre}</b> primer nombre · <b>{cuando}</b> «hoy» o «mañana» · también <b>{nombre_completo}</b>, <b>{monto}</b> y <b>{fecha}</b>.</p>
+		<div class="sh-preview"><span class="muted">Así le llega un día antes:</span><div class="sh-bubble" id="sh-prev">${esc(sheetPreview(cfg.template, 1))}</div></div>
+		<div class="group" style="margin-top:14px"><button class="btn" data-act="sh-save">Guardar horario y mensaje</button><button class="btn" data-act="sh-default-tpl">Volver al mensaje original</button></div>
+
+		${groups.filter(([, list]) => list.length).map(([title, list, hint]) => `<div class="section">${title} (${list.length})</div><div class="group">${list.slice(0, 200).map(sheetRow).join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}`).join('')}
+		${key && last && !last.error && !promises.length ? '<p class="hint" style="padding-top:14px">Tu hoja no tiene promesas de hoy en adelante.</p>' : ''}
+		${last?.problems?.length ? `<div class="section">Revisa en tu hoja (${last.problems.length})</div><div class="group">${last.problems.map(x => `<div class="item"><span class="grow">${esc(titleName(x.name) || 'Sin nombre')}<small>${esc(x.where)} · ${esc(x.why)}</small></span></div>`).join('')}</div><p class="hint">Estas filas no tienen recordatorio hasta que las corrijas.</p>` : ''}
+		<div style="height:30px"></div>`
+	$('#sh-tpl')?.addEventListener('input', e => { const p = $('#sh-prev'); if (p) p.textContent = sheetPreview(e.target.value, 1) })
+}
+
+function sheetRowMenu(key) {
+	const p = S.sheet?.promises.find(x => x.key === key); if (!p) return
+	const actions = []
+	if (p.convKey) actions.push({ text: 'Abrir chat', act: 'sh-open', val: p.convKey })
+	if (['scheduled', 'nochat', 'idle'].includes(p.status)) actions.push({ text: p.accountId ? 'Mandar desde otro número' : 'Elegir desde qué número', act: 'sh-pick', val: key })
+	if (p.status === 'skip' || p.sends.some(s => s.removed)) actions.push({ text: 'Volver a programarle', act: 'sh-unskip', val: key })
+	if (['scheduled', 'nochat', 'idle'].includes(p.status)) actions.push({ text: 'No mandarle', act: 'sh-skip', val: key, danger: true })
+	actionSheet(`${titleName(p.name) || '+52 ' + p.phone} · paga el ${shortDay(p.date)}`, actions)
+}
+function sheetPickAccount(key) {
+	const p = S.sheet?.promises.find(x => x.key === key); if (!p) return
+	const st = { connected: '', blocked: ' · bloqueado', logged_out: ' · desvinculado', qr: ' · desvinculado' }
+	actionSheet('¿Desde qué número se le manda?', S.accounts.map(a => ({ text: `${a.name}${a.id === p.accountId ? ' ✓' : ''}${st[a.status] ?? ` · ${a.status === 'connecting' || a.status === 'reconnecting' ? 'conectando' : 'desconectado'}`}`, act: 'sh-acc', val: `${a.id}@@${key}` })))
+}
+
 function renderWarmupPage() {
 	const view = $('#view')
 	let tab = S.wuTab
@@ -3791,6 +3976,37 @@ document.addEventListener('click', async e => {
 		case 'warmup-mentors': return openMentors(Number(val))
 		case 'warmup-detail': return openWarmupDetail(Number(val))
 		case 'wu-tab': return setWarmupTab(val)
+		case 'sh-connect': case 'sh-rekey': {
+			if (act === 'sh-rekey' && !confirm('¿Cambiar la llave? El código que ya pegaste en tu hoja deja de funcionar hasta que pegues el nuevo.')) return
+			try { await api('POST', '/sheet/key'); await loadSheet(); toast(act === 'sh-rekey' ? 'Llave nueva: vuelve a pegar el código en Apps Script' : 'Ahora sigue los pasos') } catch (err) { toast(err.message) }
+			return
+		}
+		case 'sh-copy': {
+			const code = $('#sh-code'); if (!code) return
+			try { await navigator.clipboard.writeText(code.textContent); toast('Código copiado') } catch {
+				const r = document.createRange(); r.selectNodeContents(code); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r)
+				toast('Ya está seleccionado: cópialo')
+			}
+			return
+		}
+		case 'sh-save': {
+			const sends = [1, 0].map(d => ({ days: d, time: $('#sh-t' + d).value, on: $('#sh-on' + d).checked }))
+			try { S.sheet.cfg = await api('PUT', '/sheet/config', { sends, template: $('#sh-tpl').value }); toast('Guardado: los pendientes ya tienen el nuevo horario y mensaje'); loadSheet() } catch (err) { toast(err.message) }
+			return
+		}
+		case 'sh-default-tpl': { const t = $('#sh-tpl'); if (t && S.sheet) { t.value = S.sheet.defaultTemplate; t.dispatchEvent(new Event('input')) } return }
+		case 'sh-row': return sheetRowMenu(val)
+		case 'sh-open': return go('#/chat/' + enc(val))
+		case 'sh-pick': return sheetPickAccount(val)
+		case 'sh-acc': {
+			const i = val.indexOf('@@')
+			try { await api('POST', `/sheet/promises/${enc(val.slice(i + 2))}/account`, { accountId: Number(val.slice(0, i)) }); toast('Listo: se le manda desde ese número'); loadSheet() } catch (err) { toast(err.message) }
+			return
+		}
+		case 'sh-skip': case 'sh-unskip': {
+			try { await api('POST', `/sheet/promises/${enc(val)}/skip`, { skip: act === 'sh-skip' }); toast(act === 'sh-skip' ? 'Ya no se le manda' : 'Se le vuelve a programar'); loadSheet() } catch (err) { toast(err.message) }
+			return
+		}
 		case 'wu-open-prot': { e.preventDefault(); S.wuTab = 'proteccion'; try { localStorage.setItem('wuTab', 'proteccion') } catch {} location.hash = '#/warmup'; return }
 		case 'prot-wave-end': {
 			if (!confirm('¿Quitar el freno de masivos por la ola de bloqueos? Los masivos vuelven a su ritmo.')) return

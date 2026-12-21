@@ -253,7 +253,7 @@ export function setupExtras({ app, route, manager }) {
 	// Pendientes y, de los mensajes programados, cómo terminaron los últimos
 	app.get('/api/conversations/:key/reminders', route(req => {
 		const { key } = parseKey(req.params.key)
-		const pending = db.prepare('SELECT id, at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
+		const pending = db.prepare('SELECT id, at, text, kind, source FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
 		const past = db.prepare("SELECT id, at, text, kind, result, done_at FROM reminders WHERE conv_key = ? AND done = 1 AND kind = 'send' ORDER BY at DESC LIMIT 5").all(key)
 		return [...pending, ...past.map(r => ({ ...r, done: 1 }))]
 	}))
