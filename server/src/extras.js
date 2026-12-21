@@ -3,6 +3,7 @@ import { note } from './sessions.js'
 import { sendPush } from './push.js'
 import { setRest } from './health.js'
 import { CloudSession, normalizePhone } from './cloud.js'
+import { goodLocalTime, localHour } from './smart.js'
 
 // Herramientas de cobranza: respuestas rápidas, notas, recordatorios, resultados y exportación
 const DAY = 864e5
@@ -131,9 +132,9 @@ function exportCampaign(id) {
 function startReminders(manager) {
 	setInterval(() => {
 		try {
-			const due = db.prepare('SELECT * FROM reminders WHERE done = 0 AND at <= ?').all(Date.now())
+			const due = db.prepare("SELECT * FROM reminders WHERE done = 0 AND at <= ? AND (kind IS NULL OR kind != 'send')").all(Date.now())
 			for (const r of due) {
-				db.prepare('UPDATE reminders SET done = 1 WHERE id = ?').run(r.id)
+				db.prepare('UPDATE reminders SET done = 1, done_at = ? WHERE id = ?').run(Date.now(), r.id)
 				let conv = null
 				try {
 					const { accountId, jid } = parseKey(r.conv_key)
@@ -147,7 +148,71 @@ function startReminders(manager) {
 		} catch (e) {
 			note(null, 'reminder-error', e.message)
 		}
+		sendScheduled(manager)
 	}, 30000)
+}
+
+// ---- Mensaje programado al cliente ----
+// Sale desde el número del chat solo cerca de la hora elegida. Si a esa hora el número está bloqueado,
+// desvinculado o restringido, no se manda, y tampoco después cuando vuelva: nunca hay envíos atrasados.
+const SEND_GRACE = 15 * 60e3 // margen para una reconexión corta
+let sendingScheduled = false
+
+function finishScheduled(manager, r, conv, ok, result) {
+	db.prepare('UPDATE reminders SET done = 1, result = ?, done_at = ? WHERE id = ?').run(result, Date.now(), r.id)
+	const who = conv?.name || (conv?.phone ? '+' + conv.phone : 'Cliente')
+	if (!ok) sendPush({ title: `⚠️ ${who}`, body: `No se envió el mensaje programado: ${result}.`, jid: r.conv_key, badge: manager.totalUnread() })
+	manager.emit('event', { type: 'scheduled', data: { key: r.conv_key, name: who, ok, result } })
+	if (conv) manager.emit('event', { type: 'conversation.update', data: manager.conversation(conv.accountId, conv.jid) || conv })
+}
+
+/** Por qué ese número no puede mandar ahora (null = sí puede). wait = puede ser pasajero (reconectando). */
+export function scheduledBlock(manager, accountId) {
+	const a = db.prepare('SELECT status, restricted_until FROM accounts WHERE id = ?').get(accountId)
+	if (!a) return { why: 'el número ya no está en la app' }
+	const s = manager.sessions.get(accountId)
+	const status = s?.status || a.status
+	if (status === 'blocked') return { why: 'el número estaba bloqueado' }
+	if (status === 'logged_out' || status === 'qr') return { why: 'el número estaba desvinculado' }
+	if (a.restricted_until && a.restricted_until > Date.now()) return { why: 'WhatsApp tenía restringido el número' }
+	if (!s || status !== 'connected') return { why: 'el número no estaba conectado', wait: true }
+	return null
+}
+
+export async function sendScheduled(manager) {
+	if (sendingScheduled) return
+	sendingScheduled = true
+	try {
+		// Si el servidor se reinició a media entrega no se sabe si salió: no se reintenta, se avisa
+		db.prepare("UPDATE reminders SET result = 'se cortó mientras se enviaba; revisa el chat' WHERE kind = 'send' AND done = 1 AND result = 'Enviando…' AND done_at < ?").run(Date.now() - 10 * 60e3)
+		const due = db.prepare("SELECT * FROM reminders WHERE done = 0 AND kind = 'send' AND at <= ? ORDER BY at").all(Date.now())
+		for (const r of due) {
+			let accountId = null, jid = null, conv = null
+			try { ({ accountId, jid } = parseKey(r.conv_key)); conv = manager.conversation(accountId, jid) } catch {}
+			if (!accountId || !jid) { finishScheduled(manager, r, null, false, 'el chat ya no existe'); continue }
+			const late = Date.now() - r.at > SEND_GRACE
+			const block = scheduledBlock(manager, accountId)
+			if (block) {
+				if (block.wait && !late) continue // se reintenta en el siguiente ciclo
+				finishScheduled(manager, r, conv, false, block.wait ? `${block.why} a la hora programada` : block.why)
+				continue
+			}
+			if (late) { finishScheduled(manager, r, conv, false, 'ya había pasado la hora programada'); continue }
+			if (!jid.endsWith('@g.us') && !goodLocalTime(conv?.phone, 7, 22)) { finishScheduled(manager, r, conv, false, 'era fuera del horario legal (7:00 a 22:00, hora del cliente)'); continue }
+			// Se marca antes de enviar para que nunca salga dos veces
+			if (!db.prepare("UPDATE reminders SET done = 1, result = 'Enviando…', done_at = ? WHERE id = ? AND done = 0").run(Date.now(), r.id).changes) continue
+			try {
+				await manager.sessions.get(accountId).send(jid, { text: r.text })
+				finishScheduled(manager, r, conv, true, 'Enviado')
+			} catch (e) {
+				finishScheduled(manager, r, conv, false, `WhatsApp no lo aceptó (${String(e.message || e).slice(0, 120)})`)
+			}
+		}
+	} catch (e) {
+		note(null, 'reminder-error', e.message)
+	} finally {
+		sendingScheduled = false
+	}
 }
 
 export function setupExtras({ app, route, manager }) {
@@ -185,13 +250,30 @@ export function setupExtras({ app, route, manager }) {
 	}))
 
 	// ---- Recordatorios ----
-	app.get('/api/conversations/:key/reminders', route(req =>
-		db.prepare('SELECT id, at, text FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(parseKey(req.params.key).key)))
-	app.post('/api/conversations/:key/reminders', route(req => {
+	// Pendientes y, de los mensajes programados, cómo terminaron los últimos
+	app.get('/api/conversations/:key/reminders', route(req => {
 		const { key } = parseKey(req.params.key)
+		const pending = db.prepare('SELECT id, at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
+		const past = db.prepare("SELECT id, at, text, kind, result, done_at FROM reminders WHERE conv_key = ? AND done = 1 AND kind = 'send' ORDER BY at DESC LIMIT 5").all(key)
+		return [...pending, ...past.map(r => ({ ...r, done: 1 }))]
+	}))
+	app.post('/api/conversations/:key/reminders', route(req => {
+		const { key, accountId, jid } = parseKey(req.params.key)
 		const at = Number(req.body.at)
 		if (!at || at < Date.now() - 60000) throw new Error('Elige una fecha y hora futura')
-		db.prepare('INSERT INTO reminders (conv_key, at, text, created_at) VALUES (?, ?, ?, ?)').run(key, at, String(req.body.text || '').trim().slice(0, 500), Date.now())
+		const send = req.body.send === true
+		const text = String(req.body.text || '').trim()
+		if (send) {
+			// Mensaje que sale solo desde el número de este chat a la hora elegida
+			if (!text) throw new Error('Escribe el mensaje que se le enviará')
+			if (!db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(accountId)) throw new Error('Este número ya no está en la app')
+			const phone = manager.conversation(accountId, jid)?.phone
+			if (!jid.endsWith('@g.us') && !goodLocalTime(phone, 7, 22, at)) {
+				const p = n => String(n).padStart(2, '0')
+				throw new Error(`Por ley solo se le puede escribir de 7:00 a 22:00 en su hora; a esa hora allá serían las ${p(localHour(phone, at))}:${p(new Date(at).getUTCMinutes())}`)
+			}
+		}
+		db.prepare('INSERT INTO reminders (conv_key, at, text, created_at, kind) VALUES (?, ?, ?, ?, ?)').run(key, at, send ? text.slice(0, 4000) : text.slice(0, 500), Date.now(), send ? 'send' : null)
 		return refresh(key)
 	}))
 	app.delete('/api/reminders/:id', route(req => {

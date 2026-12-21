@@ -175,3 +175,10 @@ for (const sql of [
 	'ALTER TABLE chats ADD COLUMN avatar_url TEXT',
 	'ALTER TABLE chats ADD COLUMN avatar_ts INTEGER'
 ]) { try { db.exec(sql) } catch {} }
+
+// Recordatorio que manda un mensaje al cliente (kind = 'send') y cómo terminó
+for (const sql of [
+	'ALTER TABLE reminders ADD COLUMN kind TEXT',
+	'ALTER TABLE reminders ADD COLUMN result TEXT',
+	'ALTER TABLE reminders ADD COLUMN done_at INTEGER'
+]) { try { db.exec(sql) } catch {} }

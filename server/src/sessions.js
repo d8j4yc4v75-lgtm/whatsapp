@@ -1447,7 +1447,7 @@ export class SessionManager extends EventEmitter {
 		const ctx = { labels: new Map(), notes: new Map(), reminders: new Map() }
 		for (const l of db.prepare('SELECT jid, label_id FROM conversation_labels').all()) { const a = ctx.labels.get(l.jid); if (a) a.push(l.label_id); else ctx.labels.set(l.jid, [l.label_id]) }
 		for (const n of db.prepare('SELECT conv_key, text FROM conversation_notes').all()) ctx.notes.set(n.conv_key, n)
-		for (const r of db.prepare('SELECT conv_key, at, text FROM reminders WHERE done = 0 ORDER BY at DESC').all()) ctx.reminders.set(r.conv_key, r)
+		for (const r of db.prepare('SELECT conv_key, at, text, kind FROM reminders WHERE done = 0 ORDER BY at DESC').all()) ctx.reminders.set(r.conv_key, r)
 		return rows.map(r => this.formatConversation(r, ctx))
 	}
 
@@ -1498,7 +1498,7 @@ export class SessionManager extends EventEmitter {
 		const links = db.prepare(`SELECT COUNT(*) n FROM messages WHERE account_id = ? AND jid = ? AND text LIKE '%http%'`).get(accountId, jid).n
 		let promises = []
 		try { promises = db.prepare('SELECT at, amount, status, text FROM promises WHERE conv_key = ? ORDER BY created_at DESC LIMIT 20').all(key) } catch {}
-		const reminders = db.prepare('SELECT id, at, text FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
+		const reminders = db.prepare('SELECT id, at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
 		const optedOut = Boolean(db.prepare('SELECT 1 FROM optouts WHERE phone = ?').get(phone))
 		let campaigns = []
 		try {
@@ -1540,7 +1540,7 @@ export class SessionManager extends EventEmitter {
 		const last = this.lastStmt.get(r.account_id, r.jid)
 		const labels = ctx ? (ctx.labels.get(key) || []) : db.prepare('SELECT label_id FROM conversation_labels WHERE jid = ?').all(key).map(l => l.label_id)
 		const note = ctx ? ctx.notes.get(key) : db.prepare('SELECT text FROM conversation_notes WHERE conv_key = ?').get(key)
-		const reminder = ctx ? ctx.reminders.get(key) : db.prepare('SELECT at, text FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at LIMIT 1').get(key)
+		const reminder = ctx ? ctx.reminders.get(key) : db.prepare('SELECT at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at LIMIT 1').get(key)
 		return {
 			key,
 			accountId: r.account_id,
@@ -1562,7 +1562,7 @@ export class SessionManager extends EventEmitter {
 			hasAvatar: Boolean(r.avatar_url),
 			labelIds: labels,
 			note: note?.text || null,
-			reminder: reminder ? { at: reminder.at, text: reminder.text } : null
+			reminder: reminder ? { at: reminder.at, text: reminder.text, kind: reminder.kind || null } : null
 		}
 	}
 

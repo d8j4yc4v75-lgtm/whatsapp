@@ -417,6 +417,9 @@ function handleEvent({ type, data }) {
 		case 'reminder':
 			toast(`⏰ ${data.name}: ${data.text || 'Recordatorio'}`, 8000)
 			return
+		case 'scheduled':
+			toast(data.ok ? `📤 Se envió el mensaje programado a ${data.name}` : `⚠️ ${data.name}: no se envió el mensaje programado (${data.result})`, 8000)
+			return
 		case 'conversation.removed':
 			S.convs = S.convs.filter(x => x.key !== data.key)
 			if (S.active === data.key && route().name === 'chat') go('#/')
@@ -955,7 +958,7 @@ function convRowHtml(c, d) {
 			<div class="body">
 				<div class="top"><span class="name">${esc(convName(c))}${c.name && !c.isGroup && !c.savedName ? ` <span class="cname">${esc(c.name)}</span>` : ''}</span><span class="time ${c.unread ? 'unread' : ''}">${c.lastTs ? timeLabel(c.lastTs) : ''}</span></div>
 				<div class="bottom"><span class="preview">${d[c.key] && c.key !== S.active ? `<b class="draft">Borrador:</b> ${esc(d[c.key])}</span><span hidden>` : ''}${c.lastFromMe ? (c.lastStatus != null ? `<span class="ptick">${ticks(c.lastStatus)}</span>` : 'Tú: ') : ''}${esc(c.lastText)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
-				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:#7C5CFF">${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>
+				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:#7C5CFF">${c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>
 			</div>
 		</a>`
 }
@@ -1044,7 +1047,7 @@ function renderChatHeader() {
 	const banners = $('#c-banners')
 	if (banners) {
 		const html = (c?.note ? `<div class="banner note" data-act="note">${IC.note}<span>${esc(c.note)}</span></div>` : '')
-			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span></div>` : '')
+			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${c.reminder.kind === 'send' ? `📤 Se le enviará ${esc(reminderLabel(c.reminder.at))}` : esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span></div>` : '')
 			+ liveActive().filter(l => l.key === S.active).map(l => `<div class="banner live" data-act="live-stop" data-val="${esc(l.token)}">${IC.pin}<span>Compartiendo tu ubicación en tiempo real · ${liveLeft(l.expiresAt)}${liveWatch == null ? ' · abre la app para que se actualice' : ''}</span><b>Detener</b></div>`).join('')
 		if (banners.innerHTML !== html) banners.innerHTML = html
 	}
@@ -1323,7 +1326,7 @@ async function openContactInfo() {
 			: '<div class="item"><span class="grow muted">Sin promesas registradas</span></div>'}
 		</div>
 
-		${info.reminders.length ? `<div class="section">Recordatorios</div><div class="group">${info.reminders.map(r => `<button class="item" data-act="reminder"><span class="grow">⏰ ${esc(reminderLabel(r.at))}<small>${esc(r.text || '')}</small></span></button>`).join('')}</div>` : ''}
+		${info.reminders.length ? `<div class="section">Recordatorios</div><div class="group">${info.reminders.map(r => `<button class="item" data-act="reminder"><span class="grow">${r.kind === 'send' ? '📤' : '⏰'} ${esc(reminderLabel(r.at))}${r.kind === 'send' ? ' · se le enviará' : ''}<small>${esc(r.text || '')}</small></span></button>`).join('')}</div>` : ''}
 
 		<div class="section">Actividad</div>
 		<div class="group">
@@ -1373,8 +1376,11 @@ function localInputValue(d) {
 
 async function openReminder() {
 	const key = S.active
+	const c = conv(key)
 	let list = []
 	try { list = await api('GET', `/conversations/${enc(key)}/reminders`) } catch {}
+	const pending = list.filter(r => !r.done)
+	const past = list.filter(r => r.done)
 	const tomorrow = new Date(Date.now() + 864e5)
 	tomorrow.setHours(10, 0, 0, 0)
 	const quick = [
@@ -1383,16 +1389,40 @@ async function openReminder() {
 		['En 3 días', (() => { const d = new Date(tomorrow); d.setDate(d.getDate() + 2); return d.getTime() })()],
 		['En 1 semana', (() => { const d = new Date(tomorrow); d.setDate(d.getDate() + 6); return d.getTime() })()]
 	]
+	// Recordarme a mí, o dejar programado un mensaje que sale solo desde el número de este chat
+	let mode = store.get('remMode', 'me') === 'send' ? 'send' : 'me'
+	const remRow = r => `<div class="item"><span class="grow">${r.kind === 'send' ? `📤 ${esc(reminderLabel(r.at))} · se le enviará` : `⏰ ${esc(reminderLabel(r.at))}`}<small>${esc(r.text || '')}</small></span><button class="icon-btn" data-act="rem-del" data-val="${r.id}" aria-label="${r.kind === 'send' ? 'Cancelar envío' : 'Borrar'}">${IC.trash}</button></div>`
+	const pastRow = r => {
+		const ok = r.result === 'Enviado', wip = r.result === 'Enviando…'
+		const why = String(r.result || '')
+		return `<div class="item"><span class="grow">${ok ? '✅' : wip ? '📤' : '⚠️'} ${esc(reminderLabel(r.at))} · ${ok ? 'Enviado' : wip ? 'Enviando…' : 'No se envió'}<small>${esc(ok || wip ? r.text : why.charAt(0).toUpperCase() + why.slice(1))}</small></span></div>`
+	}
 	sheet('Recordatorio', `
-		${list.length ? `<div class="section">Pendientes</div><div class="group">${list.map(r => `<div class="item"><span class="grow">⏰ ${esc(reminderLabel(r.at))}<small>${esc(r.text || '')}</small></span><button class="icon-btn" data-act="rem-del" data-val="${r.id}" aria-label="Borrar">${IC.trash}</button></div>`).join('')}</div>` : ''}
-		<div class="section">Nuevo recordatorio</div>
+		${pending.length ? `<div class="section">Pendientes</div><div class="group">${pending.map(remRow).join('')}</div>` : ''}
+		<div class="seg" style="margin:12px 16px 0">
+			<button class="seg-btn ${mode === 'me' ? 'on' : ''}" data-rm-mode="me">⏰ Recordarme</button>
+			<button class="seg-btn ${mode === 'send' ? 'on' : ''}" data-rm-mode="send">📤 Enviar al cliente</button>
+		</div>
 		<div class="chips" style="padding:8px 16px">${quick.map(([t, at]) => `<button class="chip" data-rem-at="${at}">${t}</button>`).join('')}</div>
 		<div class="group">
 			<div class="item"><span class="grow">Fecha y hora</span><input type="datetime-local" id="rm-at" value="${localInputValue(tomorrow)}"></div>
-			<div class="item"><input type="text" id="rm-text" placeholder="Qué hacer (ej. Confirmar pago de $500)"></div>
+			<div class="item rm-me"><input type="text" id="rm-text" placeholder="Qué hacer (ej. Confirmar pago de $500)"></div>
+			<div class="item rm-send"><textarea id="rm-msg" rows="4" placeholder="Mensaje para el cliente (ej. Hola {nombre}, te recuerdo tu pago de hoy)"></textarea></div>
 		</div>
-		<p class="hint">Te llega una notificación a la hora elegida, aunque la app esté cerrada.</p>
-		<div class="pad"><button class="btn primary" id="rm-save">Guardar recordatorio</button></div>`, el => {
+		<p class="hint rm-me">Te llega una notificación a la hora elegida, aunque la app esté cerrada.</p>
+		<p class="hint rm-send">Sale solo desde ${c ? accountTag(c.accountId) : 'el número de este chat'} a esa hora (de 7:00 a 22:00, hora del cliente). Si en ese momento el número está bloqueado, desvinculado, desconectado o restringido, no se manda, ni después cuando vuelva; te avisa.</p>
+		<div class="pad"><button class="btn primary" id="rm-save"></button></div>
+		${past.length ? `<div class="section">Últimos mensajes programados</div><div class="group">${past.map(pastRow).join('')}</div>` : ''}`, el => {
+		const setMode = m => {
+			mode = m
+			store.set('remMode', m)
+			el.querySelectorAll('[data-rm-mode]').forEach(b => b.classList.toggle('on', b.dataset.rmMode === m))
+			el.querySelectorAll('.rm-me').forEach(x => { x.hidden = m !== 'me' })
+			el.querySelectorAll('.rm-send').forEach(x => { x.hidden = m !== 'send' })
+			$('#rm-save', el).textContent = m === 'send' ? 'Programar mensaje' : 'Guardar recordatorio'
+		}
+		el.querySelectorAll('[data-rm-mode]').forEach(b => { b.onclick = () => setMode(b.dataset.rmMode) })
+		setMode(mode)
 		el.querySelectorAll('[data-rem-at]').forEach(b => {
 			b.onclick = () => {
 				$('#rm-at', el).value = localInputValue(new Date(Number(b.dataset.remAt)))
@@ -1402,13 +1432,18 @@ async function openReminder() {
 		$('#rm-save', el).onclick = async () => {
 			const at = new Date($('#rm-at', el).value).getTime()
 			if (!at) return toast('Elige la fecha y hora')
+			const send = mode === 'send'
+			const text = send ? fillReply($('#rm-msg', el).value.trim()) : $('#rm-text', el).value
+			if (send && !text) return toast('Escribe el mensaje que se le enviará')
+			const btn = $('#rm-save', el)
+			btn.disabled = true
 			try {
-				const updated = await api('POST', `/conversations/${enc(key)}/reminders`, { at, text: $('#rm-text', el).value })
+				const updated = await api('POST', `/conversations/${enc(key)}/reminders`, { at, text, send })
 				if (updated) upsertConv(updated)
 				closeSheet()
 				renderChatHeader()
-				toast('Recordatorio guardado ⏰')
-			} catch (e) { toast(e.message) }
+				toast(send ? `Mensaje programado para ${reminderLabel(at)} 📤` : 'Recordatorio guardado ⏰')
+			} catch (e) { toast(e.message, 6000) } finally { btn.disabled = false }
 		}
 	})
 }
