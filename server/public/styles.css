@@ -1078,7 +1078,7 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .banner .banner-min .ic { width: 17px; height: 17px; margin: 0; opacity: 0.9; }
 .banner .banner-min:active { background: var(--press); }
 .banner-pills {
-	display: flex; gap: 6px; align-items: center; margin: 6px 10px 0; min-width: 0;
+	display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin: 6px 10px 0; min-width: 0;
 	animation: bpill-in 0.22s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .bpill {
@@ -1089,9 +1089,9 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .bpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bpill .ic { width: 15px; height: 15px; flex-shrink: 0; opacity: 0.75; }
 /* La nota se recorta con «…»; la fecha del recordatorio y el botón siempre se ven completos */
-.bpill.note { flex-shrink: 1; background: color-mix(in srgb, #ffcc00 22%, var(--card)); }
+.bpill.note { flex-shrink: 1; max-width: 38vw; background: color-mix(in srgb, #ffcc00 22%, var(--card)); }
 .bpill.reminder { background: color-mix(in srgb, #7c5cff 18%, var(--card)); }
-.bpill.exp { width: 28px; padding: 0; justify-content: center; margin-left: auto; color: var(--muted); }
+.bpill.exp { width: 28px; padding: 0; justify-content: center; color: var(--muted); }
 .bpill.exp .ic { opacity: 0.9; }
 .bpill:active { filter: brightness(0.92); }
 @keyframes bpill-in { from { opacity: 0; transform: translateY(-4px); } }

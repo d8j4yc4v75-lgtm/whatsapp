@@ -1028,9 +1028,10 @@ function renderChatHeader() {
 		// Nota y recordatorio: completos o minimizados en una fila chica (se recuerda para todos los chats)
 		const min = store.get('bannersMin', false)
 		const toggle = `<button class="banner-min" data-act="banners-toggle" aria-label="Minimizar">${IC.chevUp}</button>`
-		const when = c?.reminder ? `${c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}` : ''
+		// Minimizado: fecha corta («hoy 16:56», «23 dic 10:00») para que quepa a la derecha
+		const when = c?.reminder ? (() => { const d = new Date(c.reminder.at), t = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `hoy ${t}` : `${d.toLocaleDateString('es', { day: 'numeric', month: 'short' })} ${t}` })() : ''
 		const html = (min && (c?.note || c?.reminder)
-			? `<div class="banner-pills">${c.note ? `<button class="bpill note" data-act="note">${IC.note}<span>${esc(c.note.split('\n')[0])}</span></button>` : ''}${c.reminder ? `<button class="bpill reminder" data-act="reminder">${IC.clock}<span>${when}</span></button>` : ''}<button class="bpill exp" data-act="banners-toggle" aria-label="Mostrar completo">${IC.chevDown}</button></div>`
+			? `<div class="banner-pills">${c.note ? `<button class="bpill note" data-act="note">${IC.note}<span>${esc(c.note.split('\n')[0])}</span></button>` : ''}${c.reminder ? `<button class="bpill reminder" data-act="reminder">${c.reminder.kind === 'send' ? '<span>📤</span>' : IC.clock}<span>${esc(when)}</span></button>` : ''}<button class="bpill exp" data-act="banners-toggle" aria-label="Mostrar completo">${IC.chevDown}</button></div>`
 			: (c?.note ? `<div class="banner note" data-act="note">${IC.note}<span>${esc(c.note)}</span>${toggle}</div>` : '')
 			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${c.reminder.kind === 'send' ? `📤 Se le enviará ${esc(reminderLabel(c.reminder.at))}` : esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span>${c.note ? '' : toggle}</div>` : ''))
 			+ liveActive().filter(l => l.key === S.active).map(l => `<div class="banner live" data-act="live-stop" data-val="${esc(l.token)}">${IC.pin}<span>Compartiendo tu ubicación en tiempo real · ${liveLeft(l.expiresAt)}${liveWatch == null ? ' · abre la app para que se actualice' : ''}</span><b>Detener</b></div>`).join('')
