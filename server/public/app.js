@@ -105,11 +105,13 @@ const spin = text => {
 }
 const avatarURL = c => `/api/avatar/${enc(c.key)}?token=${enc(S.token)}`
 // Silueta gris como la de WhatsApp cuando no hay foto
-const PH_PERSON = '<svg class="ph" viewBox="0 0 212 212" aria-hidden="true"><path fill="currentColor" d="M106 106c21 0 38-17 38-39s-17-39-38-39-38 17-38 39 17 39 38 39Zm0 14c-37 0-80 19-80 44v30h160v-30c0-25-43-44-80-44Z"/></svg>'
-const PH_GROUP = '<svg class="ph" viewBox="0 0 212 212" aria-hidden="true"><path fill="currentColor" d="M76 100c17 0 30-13 30-30S93 40 76 40 46 53 46 70s13 30 30 30Zm66 0c17 0 30-13 30-30s-13-30-30-30c-6 0-11 2-16 4 6 7 9 16 9 26s-3 19-9 26c5 3 10 4 16 4ZM76 114c-29 0-62 15-62 35v25h124v-25c0-20-33-35-62-35Zm66 0c-5 0-10 0-15 1 13 9 23 20 23 34v25h48v-25c0-20-29-35-56-35Z"/></svg>'
+// Foto por defecto como WhatsApp: silueta chica en medio, sobre un tono que depende del número
+const PH_PERSON = '<svg class="ph" viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor"><circle cx="28" cy="22.8" r="4.2"/><path d="M19.3 35.4C19.3 31.9 23.2 29.2 28 29.2S36.7 31.9 36.7 35.4C36.7 36.4 35.9 37.2 34.9 37.2H21.1C20.1 37.2 19.3 36.4 19.3 35.4Z"/></g></svg>'
+const PH_GROUP = '<svg class="ph" viewBox="0 0 56 56" aria-hidden="true"><g fill="currentColor"><g opacity=".6"><circle cx="22.4" cy="23.6" r="3.6"/><path d="M15.2 34.6c0-3 3.2-5.3 7.2-5.3 1.5 0 2.9.3 4 .8-1.9 1.4-3 3.2-3 5.3v1.8h-6.7c-.8 0-1.5-.7-1.5-1.5Z"/></g><circle cx="31.6" cy="23.4" r="4.1"/><path d="M23.4 35.4c0-3.4 3.6-6 8.2-6s8.2 2.6 8.2 6c0 .9-.8 1.7-1.7 1.7H25.1c-.9 0-1.7-.8-1.7-1.7Z"/></g></svg>'
+const tint = k => { let h = 0; for (const ch of String(k || '').replace(/^\d+:/, '').split('@')[0]) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 'av' + (h % 7) }
 function avatarHtml(c, fresh) {
 	const img = c.isGroup || !(c.hasAvatar || fresh) ? '' : `<img src="${avatarURL(c)}${fresh ? '&fresh=1' : ''}" alt="" loading="lazy" onerror="this.remove()">`
-	return `<div class="avatar">${c.isGroup ? PH_GROUP : PH_PERSON}${img}</div>`
+	return `<div class="avatar ${tint(c.key)}">${c.isGroup ? PH_GROUP : PH_PERSON}${img}</div>`
 }
 const totalUnread = () => S.convs.reduce((n, c) => n + (c.unread || 0), 0)
 
@@ -192,6 +194,7 @@ const IC = {
 	compose: svg('<path d="M11 4H5.5A2.5 2.5 0 0 0 3 6.5v12A2.5 2.5 0 0 0 5.5 21h12a2.5 2.5 0 0 0 2.5-2.5V13"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8l-3.8.9.9-3.8Z"/>'),
 	plus: svg('<path d="M12 5v14M5 12h14"/>'),
 	dots: svg('<circle cx="5.5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor" stroke="none"/>'),
+	dotsL: svg('<circle cx="4" cy="12" r="2.26" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.26" fill="currentColor" stroke="none"/><circle cx="20" cy="12" r="2.26" fill="currentColor" stroke="none"/>'),
 	back: svg('<path d="M15 19 8 12l7-7"/>', 'back-ic'),
 	more: svg('<circle cx="12" cy="12" r="9"/><circle cx="8" cy="12" r=".6" fill="currentColor"/><circle cx="12" cy="12" r=".6" fill="currentColor"/><circle cx="16" cy="12" r=".6" fill="currentColor"/>'),
 	mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
@@ -814,7 +817,7 @@ function renderInbox(full) {
 	const view = $('#view')
 	if (full) {
 		view.innerHTML = `
-			${largeBar('Chats', `<button class="icon-btn fab" data-act="new-chat" aria-label="Nuevo chat">${IC.plus}</button>`, `<button class="icon-btn" data-act="inbox-menu" aria-label="Más opciones">${IC.dots}<i class="dot ${S.wsOk ? 'on' : ''}" id="ws-dot" title="Conexión con el servidor"></i></button>`)}
+			${largeBar('Chats', `<button class="icon-btn fab" data-act="new-chat" aria-label="Nuevo chat">${IC.plus}</button>`, `<button class="icon-btn" data-act="inbox-menu" aria-label="Más opciones">${IC.dotsL}<i class="dot ${S.wsOk ? 'on' : ''}" id="ws-dot" title="Conexión con el servidor"></i></button>`)}
 			${!isStandalone() && /iPhone|iPad/.test(navigator.userAgent) ? `<div class="install"><b>Instala la app</b>Toca <b style="display:inline">Compartir ⬆︎</b> y luego <b style="display:inline">«Añadir a pantalla de inicio»</b>. Así se abre como app y recibe notificaciones.</div>` : ''}
 			<div class="search"><input id="q" type="search" placeholder="Buscar" value="${esc(S.filter.q)}"></div>
 			<div class="chips" id="chips"></div>
@@ -1333,7 +1336,7 @@ async function openContactInfo() {
 		: `<button class="ci-btn" data-act="${act}"${val ? ` data-val="${esc(val)}"` : ''}>${icon}<span>${text}</span></button>`
 	body.innerHTML = `
 		<div class="ci-head">
-			<div class="avatar ci-avatar">${PH_PERSON}${info.picture ? `<img src="${esc(info.picture)}" alt="" data-act="view-img" onerror="this.remove()">` : ''}</div>
+			<div class="avatar ci-avatar ${tint(key)}">${PH_PERSON}${info.picture ? `<img src="${esc(info.picture)}" alt="" data-act="view-img" onerror="this.remove()">` : ''}</div>
 			<h2>${esc(title)}</h2>
 			${title !== fmtPhone(info.phone) ? `<div class="ci-phone">${esc(fmtPhone(info.phone))}</div>` : ''}
 			${info.pushName && info.pushName !== title ? `<div class="ci-push">~${esc(info.pushName)}</div>` : ''}

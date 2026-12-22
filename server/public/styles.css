@@ -1157,3 +1157,66 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 	.bar.large .icon-btn:not(.fab) { background: #242424; }
 	.row .body { border-bottom: 1px solid #222222; }
 }
+
+/* ===== Mismos tamaños que WhatsApp en el iPhone (medidos en capturas lado a lado) ===== */
+/* Botones ⋯ y + de 44 pt, arriba a la altura de la isla y a 16 pt de las orillas */
+.bar.large { padding: var(--safe-top) 16px 0; }
+.bar.large .bar-row { min-height: 44px; padding: 0; }
+.bar.large .bar-row > .icon-btn { margin: 0; }
+.bar.large [data-act="inbox-menu"] .ic { width: 26px; height: 26px; }
+.bar.large .icon-btn.fab .ic { width: 29px; height: 29px; stroke-width: 2.07; }
+@media (hover: hover) and (pointer: fine) {
+	.bar.large [data-act="inbox-menu"] .ic, .bar.large .icon-btn.fab .ic { width: 20px; height: 20px; }
+}
+/* Título «Chats» de 36 pt */
+.large-title { font-size: 36px; line-height: 43px; letter-spacing: 0; padding: 12px 16px 7px; }
+/* Buscador de 48 pt con letra de 19 pt */
+.search { padding: 0 16px 18.67px; }
+.search input { height: 48px; font-size: 19px; padding-left: 41px; background-size: 22px; background-position: 11px center; }
+/* Filtros de 32 pt con letra de 17 pt */
+.chips { padding: 0 16px 16.8px; gap: 8px; }
+#chips .chip { font-size: 17px; line-height: 22px; padding: 4px 11.7px; }
+/* «Archivados» con letra de 19 pt y raya abajo como las filas */
+.arch-row { font-size: 19px; line-height: 24px; padding: 13.75px 16px 14.75px; position: relative; }
+.arch-row .ic { width: 56px; height: 20.2px; margin-right: 12px; }
+.arch-row::after { content: ""; position: absolute; left: 84px; right: 0; bottom: 0; border-bottom: var(--hair); }
+/* Filas de 87.3 pt: foto de 56 pt, nombre de 19 pt, hora y vista previa de 17 pt */
+#convs .row { align-items: flex-start; }
+#convs .row > .pick { align-self: center; }
+#convs .row .avatar { width: 56px; height: 56px; margin-top: 9px; }
+#convs .row .body { padding: 8.55px 16px 0 0; min-height: 87.33px; }
+#convs .row .name { font-size: 19px; line-height: 24px; letter-spacing: -0.1px; }
+#convs .row .name .cname { font-size: 16px; }
+#convs .row .time { font-size: 17px; }
+#convs .row .bottom { margin-top: 1.1px; }
+#convs .row .preview { font-size: 17px; line-height: 22px; letter-spacing: -0.1px; }
+#convs .row .preview .ptick { line-height: 1; }
+#convs .row .badge { font-size: 15px; min-width: 22px; height: 22px; padding: 0 7px; }
+#convs .row .tags { margin-top: 2.6px; }
+#convs .row .tags .tag { font-size: 12px; padding: 1px 8px; }
+/* Pestañas: letra de 10 pt como WhatsApp */
+.tabs a { font-size: 10px; padding-bottom: 6.2px; }
+.tabs a span { font-weight: 500; }
+@media (prefers-color-scheme: dark) {
+	.arch-row::after { border-bottom: 1px solid #222222; }
+}
+/* Fotos por defecto con tonos como WhatsApp (silueta chica sobre color suave) */
+.avatar.av0 { --avatar-bg: #f2e6dc; --avatar-fg: #a8775a; }
+.avatar.av1 { --avatar-bg: #dcf3e3; --avatar-fg: #2f9e4f; }
+.avatar.av2 { --avatar-bg: #e0ebf8; --avatar-fg: #4a7fc4; }
+.avatar.av3 { --avatar-bg: #ebe3f8; --avatar-fg: #8763c9; }
+.avatar.av4 { --avatar-bg: #dcf1f1; --avatar-fg: #2f9a9d; }
+.avatar.av5 { --avatar-bg: #f8e1ea; --avatar-fg: #c45482; }
+.avatar.av6 { --avatar-bg: #f5efd6; --avatar-fg: #a08a2e; }
+/* Filtros: texto gris y el elegido verde claro, como WhatsApp */
+@media (prefers-color-scheme: dark) {
+	.avatar.av0 { --avatar-bg: #33271f; --avatar-fg: #d2a889; }
+	.avatar.av1 { --avatar-bg: #1a342a; --avatar-fg: #65d072; }
+	.avatar.av2 { --avatar-bg: #1d2d3e; --avatar-fg: #78a9e8; }
+	.avatar.av3 { --avatar-bg: #2e2540; --avatar-fg: #b495e8; }
+	.avatar.av4 { --avatar-bg: #173538; --avatar-fg: #5fc6c9; }
+	.avatar.av5 { --avatar-bg: #3a2430; --avatar-fg: #e58bb0; }
+	.avatar.av6 { --avatar-bg: #36301a; --avatar-fg: #d6bd5f; }
+	#chips .chip:not(.on):not([style*="--c"]) { color: #949393; }
+	#chips .chip.on:not([style*="--c"]) { color: #dffbd6; }
+}
