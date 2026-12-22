@@ -1008,7 +1008,6 @@ async function renderChat(jid, full) {
 			<footer class="composer">
 				<div class="qr-pop" id="qr-pop" hidden></div>
 				<div class="from" data-act="from-min"><span class="from-t">Enviando desde <span id="from"></span></span><span class="from-x">${IC.chevron}</span></div>
-				<button type="button" class="from-dot" id="from-dot" data-act="from-max"></button>
 				<div class="suggest" id="suggest" hidden></div>
 				<div class="hint24" id="hint24" hidden>Pasaron más de 24 h desde el último mensaje del cliente: solo puedes enviar una <a href="#" data-act="tpl-chat">plantilla 📋</a>.</div>
 				<div class="compose-row" id="compose-row"></div>
@@ -1568,6 +1567,36 @@ function renderQuickReplies() {
 	pop.hidden = false
 }
 
+// Celular: donde iba el micrófono va la bolita de la cuenta (inicial sin «Lic.», «Ing.»…, en su color, y punto rojo si está sin vincular)
+function accBtn() {
+	const btn = $('#send-btn')
+	if (!btn || btn.dataset.mode !== 'acc') return
+	const a = account(accOf(S.active))
+	btn.textContent = ([...(a?.name || '?').replace(/^(lic|ing|dr|dra|sr|sra|srta|mtro|mtra)\.?\s+/i, '').trim()][0] || '?').toUpperCase()
+	btn.style.setProperty('--c', a?.color || '#8E8E93')
+	btn.classList.toggle('off', Boolean(a && a.status !== 'connected'))
+	btn.setAttribute('aria-label', `Enviando desde ${a?.name || '?'}`)
+}
+
+// «Enviando desde» (solo celular): se esconde metiéndose en la bolita de la cuenta y sale de ella (se recuerda)
+function toggleFrom(hide) {
+	const page = $('#chat-page'), pill = page && $('.composer .from', page)
+	if (!pill || isWide()) return
+	const min = hide ?? !page.classList.contains('from-min')
+	store.set('fromMin', min)
+	const btn = $('#send-btn')
+	const bump = () => { if (!reduceMotion() && btn?.dataset.mode === 'acc') btn.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' }) }
+	if (min) {
+		if (reduceMotion() || !pill.animate) return page.classList.add('from-min')
+		const a = pill.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(70px) scale(0.85)', opacity: 0 }], { duration: 190, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' })
+		a.onfinish = () => { page.classList.add('from-min'); a.cancel(); bump() }
+		return
+	}
+	page.classList.remove('from-min')
+	bump()
+	if (pill.animate && !reduceMotion()) pill.animate([{ transform: 'translateX(70px) scale(0.85)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' })
+}
+
 function renderFrom() {
 	const el = $('#from')
 	if (!el) return
@@ -1576,14 +1605,7 @@ function renderFrom() {
 	const labels = (c?.labelIds || []).map(label).filter(Boolean).map(l => ` · <span class="sub-lab" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')
 	// Desde qué número se le escribe (con el color de la cuenta) y sus etiquetas: abajo, arriba de la barra de escribir
 	el.innerHTML = `<span class="sub-acc" style="--c:${esc(a?.color || '#8E8E93')}">${esc(a?.name || '?')}</span>${a && a.status !== 'connected' ? ` <span class="sub-off">· ${statusText(a)}</span>` : ''}${labels}`
-	// Escondido a la derecha: bolita con la inicial de la cuenta en su color (sin «Lic.», «Ing.»…) y punto rojo si está sin vincular
-	const dot = $('#from-dot')
-	if (dot) {
-		dot.textContent = ([...(a?.name || '?').replace(/^(lic|ing|dr|dra|sr|sra|srta|mtro|mtra)\.?\s+/i, '').trim()][0] || '?').toUpperCase()
-		dot.style.setProperty('--c', a?.color || '#8E8E93')
-		dot.classList.toggle('off', Boolean(a && a.status !== 'connected'))
-		dot.setAttribute('aria-label', `Enviando desde ${a?.name || '?'}. Tocar para ver`)
-	}
+	accBtn()
 	const hint = $('#hint24')
 	if (hint) {
 		const closed = a?.kind === 'cloud' && !windowOpen(S.active)
@@ -1624,7 +1646,16 @@ function renderComposer() {
 		ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'
 		const btn = $('#send-btn')
 		const has = Boolean(ta.value.trim())
-		if (btn.classList.contains('mic') === has) { btn.classList.toggle('mic', !has); btn.innerHTML = has ? IC.sendFill : IC.micF }
+		// Sin texto: micrófono en la PC; en el celular la bolita de la cuenta. Con texto: enviar
+		const mode = has ? 'send' : isWide() ? 'mic' : 'acc'
+		if (btn.dataset.mode !== mode) {
+			btn.dataset.mode = mode
+			btn.classList.toggle('mic', mode === 'mic')
+			btn.classList.toggle('acc', mode === 'acc')
+			btn.innerHTML = mode === 'send' ? IC.sendFill : mode === 'mic' ? IC.micF : ''
+			if (mode === 'acc') accBtn()
+			else { btn.classList.remove('off'); btn.setAttribute('aria-label', mode === 'send' ? 'Enviar' : 'Grabar nota de voz') }
+		}
 		// Como WhatsApp: al escribir se esconde la cámara
 		const cam = $('#cam-btn'); if (cam) cam.hidden = has
 	}
@@ -4341,26 +4372,7 @@ document.addEventListener('click', async e => {
 		case 'note': return openNote()
 		case 'reminder': return openReminder()
 		case 'banners-toggle': store.set('bannersMin', !store.get('bannersMin', false)); return renderChatHeader()
-		// «Enviando desde» (solo celular): se desliza a la derecha y queda la bolita; al tocarla vuelve a salir
-		case 'from-min': {
-			const page = $('#chat-page'), pill = page && $('.composer .from', page)
-			if (!pill || isWide()) return
-			store.set('fromMin', true)
-			const pop = () => { page.classList.add('from-min'); if (!reduceMotion()) $('#from-dot')?.animate?.([{ transform: 'translateX(-18px) scale(0.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.3)' }) }
-			if (reduceMotion() || !pill.animate) return pop()
-			const a = pill.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(60px) scale(0.9)', opacity: 0 }], { duration: 180, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' })
-			a.onfinish = () => { pop(); a.cancel() }
-			return
-		}
-		case 'from-max': {
-			const page = $('#chat-page')
-			if (!page) return
-			store.set('fromMin', false)
-			page.classList.remove('from-min')
-			const pill = $('.composer .from', page)
-			if (pill?.animate && !reduceMotion()) pill.animate([{ transform: 'translateX(60px) scale(0.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' })
-			return
-		}
+		case 'from-min': return toggleFrom(true)
 		case 'rem-del': {
 			try {
 				const updated = await api('DELETE', `/reminders/${val}`)
@@ -4407,7 +4419,9 @@ document.addEventListener('click', async e => {
 		case 'loc-min': { S.locMin = Number(val); document.querySelectorAll('[data-act=loc-min]').forEach(b => b.classList.toggle('on', Number(b.dataset.val) === S.locMin)); return }
 		case 'live-stop': return stopLive(val)
 		case 'live-list': return actionSheet('Compartiendo tu ubicación en tiempo real', liveActive().map(l => ({ act: 'live-stop', val: l.token, text: `Detener · ${convName(conv(l.key)) || 'chat'} · ${liveLeft(l.expiresAt)}`, danger: true })))
-		case 'send': return $('#text').value.trim() ? sendText() : startRecording()
+		case 'send':
+			if ($('#text').value.trim()) return sendText()
+			return $('#send-btn')?.dataset.mode === 'acc' ? toggleFrom() : startRecording()
 		case 'sg-use': {
 			const list = S.msgs[S.active] || []
 			const last = list[list.length - 1]

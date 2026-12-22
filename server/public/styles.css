@@ -1360,23 +1360,20 @@ html.kb .chat-page .composer { padding-bottom: 6px; }
 }
 .chat-page .composer .from:active { transform: scale(0.96); }
 .chat-page .composer .from .from-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Flechita: se esconde a la derecha */
-.from-x, .from-dot { display: none; }
+/* Flechita: se esconde a la derecha, dentro de la bolita de la cuenta */
+.from-x { display: none; }
+.chat-page .composer .from { transform-origin: right center; }
 .chat-page .composer .from .from-x { display: grid; place-items: center; flex-shrink: 0; margin-left: 2px; color: var(--muted); }
 .chat-page .composer .from .from-x .ic { width: 14px; height: 14px; stroke-width: 2.3; }
-/* Escondido: bolita de vidrio con la inicial de la cuenta en su color, arriba del micrófono */
 .chat-page.from-min .composer .from { display: none; }
-.chat-page.from-min .from-dot {
-	display: grid; place-items: center; position: absolute; right: 23px; top: -28px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
-	font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1; color: var(--c); cursor: pointer; -webkit-tap-highlight-color: transparent;
-	background: var(--wa-glass); -webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur);
-	box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent), var(--wa-glass-edge);
+/* Celular: donde iba el micrófono va la bolita de la cuenta (inicial en su color); al escribir se vuelve el botón de enviar */
+.chat-page .compose-row #send-btn.acc {
+	position: relative; color: var(--c); font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1; transition: transform 0.15s;
+	background: var(--wa-glass) !important; -webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur);
+	box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent), var(--wa-glass-edge) !important;
 }
-.chat-page.from-min .from-dot::before { content: ""; position: absolute; inset: -9px; }
-.chat-page.from-min .from-dot:active { transform: scale(0.9); }
-.chat-page.from-min .from-dot.off::after { content: ""; position: absolute; top: -1px; right: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 1.5px var(--chat-bg); }
-/* Que la bolita no tape la hora de la última burbuja */
-.chat-page.from-min .msgs { padding-bottom: calc(var(--chat-bottom, 60px) + 32px); }
+.chat-page .compose-row #send-btn.acc:active { transform: scale(0.92); }
+.chat-page .compose-row #send-btn.acc.off::after { content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--chat-bg); }
 /* Avisos de arriba de la barra (sugerencia del asistente, ventana de 24 h): en una cápsula para que se lean sobre el fondo */
 .chat-page .suggest:not([hidden]):not(:empty), .chat-page .hint24:not([hidden]) {
 	margin: 0 0 8px; padding: 7px 12px; border-radius: 18px; background: var(--wa-glass);
