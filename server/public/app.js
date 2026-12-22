@@ -217,6 +217,10 @@ const IC = {
 	call: svg('<path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4Z"/>'),
 	bell: svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
 	image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 2.5-2.5L20 19"/>'),
+	// Cabecera y barra de escribir del chat (dibujos propios, del tamaño de los de WhatsApp)
+	phoneH: svg('<path d="M6.6 3.5h2.1c.5 0 .9.3 1 .8l.8 3.4c.1.4 0 .9-.4 1.2L8.4 10.4a12.5 12.5 0 0 0 5.2 5.2l1.5-1.7c.3-.4.8-.5 1.2-.4l3.4.8c.5.1.8.5.8 1v2.1c0 1.1-.9 2-2 2C10.6 19.4 4.6 13.4 4.6 5.5c0-1.1.9-2 2-2Z"/>'),
+	cameraW: svg('<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.6l1.4-2h7l1.4 2h2.6A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/><circle cx="12" cy="12.5" r="3.6"/>'),
+	micF: svg('<rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21"/>'),
 	camera: svg('<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="12.5" r="3.5"/>')
 }
 const TICK1 = '<svg class="tick" viewBox="0 0 16 11" aria-hidden="true"><path d="M1.5 5.8 5 9.2l6.5-7.7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -476,6 +480,28 @@ const go = hash => { location.hash = hash }
 let lastRoute = ''
 const isWide = () => matchMedia('(min-width: 900px)').matches
 matchMedia('(min-width: 900px)').addEventListener?.('change', () => { lastRoute = ''; if (S.token) render() })
+// iPhone: con el teclado abierto la app ocupa solo lo que se ve arriba del teclado, como WhatsApp:
+// la cabecera se queda arriba y la barra de escribir pegada al teclado (no se levanta toda la pantalla)
+;(() => {
+	const vv = window.visualViewport
+	if (!vv || !/iPhone|iPad|iPod/.test(navigator.userAgent)) return
+	const root = document.documentElement
+	let raf = 0
+	const apply = () => {
+		raf = 0
+		// Solo cuando se escribe en la app (chat o buscador); en las hojas que se abren encima iOS se acomoda solo
+		const inApp = document.getElementById('app')?.contains(document.activeElement)
+		const open = window.innerHeight - vv.height > 120 && inApp
+		root.classList.toggle('kb', open)
+		root.style.setProperty('--vvh', vv.height + 'px')
+		root.style.setProperty('--vvt', (open ? vv.offsetTop : 0) + 'px')
+	}
+	const later = () => { if (!raf) raf = requestAnimationFrame(apply) }
+	vv.addEventListener('resize', later)
+	vv.addEventListener('scroll', later)
+	addEventListener('focusin', later)
+	apply()
+})()
 function render() {
 	if (!S.token) return
 	const r = route()
@@ -958,25 +984,24 @@ async function renderChat(jid, full) {
 			<div class="chat-top">
 				<header class="bar chat-bar">
 					<button class="icon-btn back" data-act="back" aria-label="Atrás">${IC.back}<i class="badge" id="back-badge" hidden></i></button>
-					<span id="c-avatar" class="c-avatar" data-act="contact-info"></span>
-					<div class="title" data-act="contact-info"><b id="c-title"></b><small id="c-sub"></small></div>
-					<button class="icon-btn" data-act="chat-menu" aria-label="Más opciones">${IC.dots}</button>
+					<div class="c-pill" data-act="contact-info"><span id="c-avatar" class="c-avatar"></span><div class="title"><b id="c-title"></b><small id="c-sub"><span id="from"></span><span id="c-sub-name"></span></small></div></div>
+					<div class="c-acts"><a class="icon-btn" id="c-call" aria-label="Llamar" hidden>${IC.phoneH}</a><button class="icon-btn" data-act="chat-menu" aria-label="Más opciones">${IC.dotsL}</button></div>
 				</header>
 				<div id="c-banners"></div>
 			</div>
 			<div class="msgs" id="msgs"></div>
 			<footer class="composer">
 				<div class="qr-pop" id="qr-pop" hidden></div>
-				<div class="from">Enviando desde <span id="from"></span></div>
 				<div class="suggest" id="suggest" hidden></div>
 				<div class="hint24" id="hint24" hidden>Pasaron más de 24 h desde el último mensaje del cliente: solo puedes enviar una <a href="#" data-act="tpl-chat">plantilla 📋</a>.</div>
 				<div class="compose-row" id="compose-row"></div>
 				<input type="file" id="file" hidden>
+				<input type="file" id="cam" accept="image/*" capture="environment" hidden>
 			</footer>`
 		watchChatInsets()
 		renderComposer()
 		bindMsgPress($('#msgs'))
-		$('#file').onchange = e => {
+		$('#file').onchange = $('#cam').onchange = e => {
 			const f = e.target.files[0]
 			e.target.value = ''
 			if (f) sendFile(f)
@@ -1007,8 +1032,10 @@ function watchChatInsets() {
 	if (!page || !window.ResizeObserver) return
 	page._ro?.disconnect()
 	const top = $('.chat-top', page), comp = $('.composer', page), box = $('#msgs', page)
+	const near = () => box.scrollHeight - box.scrollTop - box.clientHeight < 60
+	if (!box._endWatch) { box._endWatch = true; box._atEnd = true; box.addEventListener('scroll', () => { box._atEnd = near() }, { passive: true }) }
 	const apply = () => {
-		const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60
+		const atEnd = box._atEnd || near()
 		page.style.setProperty('--chat-top', top.offsetHeight + 'px')
 		page.style.setProperty('--chat-bottom', comp.offsetHeight + 'px')
 		if (atEnd) box.scrollTop = box.scrollHeight
@@ -1017,6 +1044,7 @@ function watchChatInsets() {
 	page._ro = new ResizeObserver(apply)
 	page._ro.observe(top)
 	page._ro.observe(comp)
+	page._ro.observe(box)
 }
 
 function renderChatHeader() {
@@ -1027,10 +1055,12 @@ function renderChatHeader() {
 	const parts = []
 	// Guardado en tu teléfono: arriba va su nombre (como en WhatsApp). Si no, el número y su nombre de WhatsApp abajo
 	if (c?.name && !c.savedName) parts.push(c.name)
-	// De qué cuenta es el chat ya no va aquí: se ve abajo, en «Enviando desde», con su color
-	// Las etiquetas (Quiere negociar, Queja…) van abajo, junto a «Enviando desde»
+	// Abajo del nombre va desde qué cuenta se le escribe y sus etiquetas (renderFrom)
 	renderFrom()
-	$('#c-sub').textContent = parts.join(' · ')
+	$('#c-sub-name').textContent = parts.join(' · ')
+	// Llamar desde el teléfono (como el botón de WhatsApp); no aplica a grupos ni a números ocultos
+	const call = $('#c-call'), num = !c?.isGroup && !/@lid$/.test(jidOf(S.active)) ? jidOf(S.active).split('@')[0].replace(/^521(\d{10})$/, '52$1') : ''
+	if (call) { call.hidden = !num; if (num) call.href = 'tel:+' + num }
 	const banners = $('#c-banners')
 	if (banners) {
 		// Nota y recordatorio: completos o minimizados en una fila chica (se recuerda para todos los chats)
@@ -1524,8 +1554,9 @@ function renderFrom() {
 	if (!el) return
 	const a = account(accOf(S.active))
 	const c = conv(S.active)
-	const labels = (c?.labelIds || []).map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')
-	el.innerHTML = `${accountTag(accOf(S.active))}${a?.phone ? ' <small>' + esc(fmtPhone(a.phone)) + '</small>' : ''}${a && a.status !== 'connected' ? ` <b style="color:var(--danger)">· ${statusText(a)}</b>` : ''}${labels ? `<span class="from-labels">${labels}</span>` : ''}`
+	const labels = (c?.labelIds || []).map(label).filter(Boolean).map(l => ` · <span class="sub-lab" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')
+	// Desde qué número se le escribe (con el color de la cuenta) y sus etiquetas: abajo del nombre, como el «en línea» de WhatsApp
+	el.innerHTML = `<span class="sub-acc" style="--c:${esc(a?.color || '#8E8E93')}">${esc(a?.name || '?')}</span>${a && a.status !== 'connected' ? ` <span class="sub-off">· ${statusText(a)}</span>` : ''}${labels}`
 	const hint = $('#hint24')
 	if (hint) {
 		const closed = a?.kind === 'cloud' && !windowOpen(S.active)
@@ -1546,7 +1577,7 @@ function renderComposer() {
 	const row = $('#compose-row')
 	if (S.recorder) {
 		row.innerHTML = `
-			<button class="round ghost" data-act="rec-cancel" aria-label="Cancelar">${IC.trash}</button>
+			<button class="round ghost cbtn" data-act="rec-cancel" aria-label="Cancelar">${IC.trash}</button>
 			<div class="recording"><span class="rec-dot"></span><span id="rec-time">0:00</span></div>
 			<button class="round rec" data-act="rec-send" aria-label="Enviar nota de voz">${IC.sendFill}</button>`
 		return
@@ -1554,11 +1585,11 @@ function renderComposer() {
 	const prev = $('#text')?.value || drafts()[S.active] || ''
 	const isCloud = account(accOf(S.active))?.kind === 'cloud'
 	row.innerHTML = `
-		<button class="round ghost" data-act="attach" aria-label="Adjuntar">${IC.plus}</button>
-		${isCloud ? `<button class="round ghost" data-act="tpl-chat" aria-label="Plantilla">${IC.template}</button>` : ''}
-		<textarea id="text" rows="1" placeholder="Mensaje"></textarea>
-		<button type="button" class="round ghost ai-btn" data-act="ai-assist" aria-label="Asistente del chat" aria-haspopup="dialog" title="Asistente del chat">${IC.sparkle}</button>
-		<button class="round mic" id="send-btn" data-act="send" aria-label="Enviar">${IC.mic}</button>`
+		<button class="round ghost cbtn" data-act="attach" aria-label="Adjuntar">${IC.plus}</button>
+		${isCloud ? `<button class="round ghost cbtn" data-act="tpl-chat" aria-label="Plantilla">${IC.template}</button>` : ''}
+		<div class="cap"><textarea id="text" rows="1" aria-label="Mensaje"></textarea><button type="button" class="ai-btn" data-act="ai-assist" aria-label="Asistente del chat" aria-haspopup="dialog" title="Asistente del chat">${IC.sparkle}</button></div>
+		<button class="round ghost cbtn cam" id="cam-btn" data-act="camera" aria-label="Cámara">${IC.cameraW}</button>
+		<button class="round mic" id="send-btn" data-act="send" aria-label="Enviar">${IC.micF}</button>`
 	const ta = $('#text')
 	ta.value = prev
 	const sync = () => {
@@ -1566,7 +1597,9 @@ function renderComposer() {
 		ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'
 		const btn = $('#send-btn')
 		const has = Boolean(ta.value.trim())
-		if (btn.classList.contains('mic') === has) { btn.classList.toggle('mic', !has); btn.innerHTML = has ? IC.sendFill : IC.mic }
+		if (btn.classList.contains('mic') === has) { btn.classList.toggle('mic', !has); btn.innerHTML = has ? IC.sendFill : IC.micF }
+		// Como WhatsApp: al escribir se esconde la cámara
+		const cam = $('#cam-btn'); if (cam) cam.hidden = has
 	}
 	ta.oninput = () => { sync(); renderQuickReplies(); saveDraft(S.active, ta.value) }
 	sync()
@@ -4322,6 +4355,7 @@ document.addEventListener('click', async e => {
 			{ act: 'loc-open', text: 'Ubicación', icon: IC.pin }
 		])
 		case 'attach-file': return $('#file')?.click()
+		case 'camera': return $('#cam')?.click()
 		case 'loc-open': return openLocation()
 		case 'loc-min': { S.locMin = Number(val); document.querySelectorAll('[data-act=loc-min]').forEach(b => b.classList.toggle('on', Number(b.dataset.val) === S.locMin)); return }
 		case 'live-stop': return stopLive(val)

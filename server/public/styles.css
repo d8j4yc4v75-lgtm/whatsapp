@@ -1220,3 +1220,138 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 	#chips .chip:not(.on):not([style*="--c"]) { color: #949393; }
 	#chips .chip.on:not([style*="--c"]) { color: #dffbd6; }
 }
+
+/* ---------- Chat igual que WhatsApp en el iPhone ---------- */
+/* Teclado abierto: la app ocupa solo lo que se ve arriba del teclado (la cabecera no se va y la barra de escribir queda pegada) */
+html.kb, html.kb body { overflow: hidden; }
+html.kb #app { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }
+html.kb .tabs { display: none; }
+
+:root {
+	--wa-glass: rgba(255, 255, 255, 0.82);
+	--wa-glass-blur: blur(14px) saturate(170%);
+	--wa-glass-edge: inset 0 0.5px 0.5px rgba(255, 255, 255, 0.9), 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 3px 14px rgba(0, 0, 0, 0.1);
+	--wa-green: #1dab61;
+	--wa-day: rgba(255, 255, 255, 0.92);
+	--wa-day-fg: #54656f;
+	--wall-phone: url("/wall-phone-light.svg");
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--wa-glass: rgba(48, 48, 48, 0.76);
+		--wa-glass-edge: inset 0 0.5px 0.5px rgba(255, 255, 255, 0.2), inset 0 -0.5px 0.5px rgba(255, 255, 255, 0.05), 0 0 0 0.5px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.3);
+		--wa-green: #5bbd6c;
+		--wa-day: #171717;
+		--wa-day-fg: #fafafa;
+		--wall-phone: url("/wall-phone-dark.svg");
+	}
+}
+
+/* Cabecera: nombre y foto juntos; abajo del nombre, desde qué cuenta se le escribe y sus etiquetas */
+.c-pill { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.c-pill .title { flex: 1; min-width: 0; }
+.c-acts { display: flex; align-items: center; flex-shrink: 0; }
+#c-sub #from { display: inline; white-space: nowrap; }
+#c-sub-name:not(:empty)::before { content: " · "; }
+.sub-acc { color: var(--c); font-weight: 600; }
+.sub-off { color: var(--danger); font-weight: 600; }
+.sub-lab { color: var(--c); font-weight: 500; }
+
+/* Celular: botón atrás redondo, píldora con foto y nombre, y píldora con llamar y menú, de vidrio y flotando sobre el chat */
+.chat-page .chat-top { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.chat-page .chat-top::before {
+	content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--safe-top) + 62px); z-index: -1; pointer-events: none;
+	background: linear-gradient(to bottom, color-mix(in srgb, var(--chat-bg) 92%, transparent), color-mix(in srgb, var(--chat-bg) 55%, transparent) 60%, transparent);
+	-webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+	-webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent); mask-image: linear-gradient(to bottom, #000 50%, transparent);
+}
+.chat-page .chat-bar { padding: var(--safe-top) 16px 0; gap: 8px; min-height: 0; }
+.chat-page .chat-bar .icon-btn.back, .chat-page .c-pill, .chat-page .c-acts {
+	height: 44px; border-radius: 22px; background: var(--wa-glass);
+	-webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
+}
+.chat-page .chat-bar .icon-btn.back { width: 44px; min-width: 44px; flex-shrink: 0; gap: 0; }
+.chat-page .chat-bar .icon-btn.back .ic { width: 28px; height: 28px; stroke-width: 2.05; margin: 0 0 0 -2px; }
+/* Chats sin leer: el número va junto a la flecha, dentro del mismo botón */
+.chat-page .chat-bar .icon-btn.back:has(.badge:not([hidden])) { width: auto; padding: 0 13px 0 6px !important; }
+.chat-page .chat-bar .icon-btn.back .badge { position: static; background: none; color: var(--text); font-size: 17px; font-weight: 400; min-width: 0; height: auto; padding: 0; margin-left: -1px; }
+.chat-page .c-pill { flex: 0 1 auto; padding: 4px 15px 4px 4px; gap: 6px; }
+.chat-page .chat-bar .c-avatar { margin: 0; }
+.chat-page .c-pill .title b { font-size: 16px; line-height: 19px; letter-spacing: -0.2px; }
+.chat-page .c-pill .title small { font-size: 12px; line-height: 15px; }
+.chat-page .c-acts { margin-left: auto; padding: 0 6px; }
+.chat-page .c-acts .icon-btn { width: 53px; min-width: 0; height: 44px; margin: 0; border-radius: 22px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.chat-page .chat-bar .icon-btn.back { margin: 0; }
+.chat-page .c-acts:has(> [hidden]) { padding: 0; }
+.chat-page .c-acts:has(> [hidden]) .icon-btn { width: 44px; }
+.chat-page .c-acts .ic { width: 26px; height: 26px; }
+.chat-page #c-call .ic { width: 30px; height: 30px; stroke-width: 1.55; }
+.chat-page #c-banners .banner { margin: 8px 16px 0; border-radius: 18px; }
+.chat-page .banner-pills { left: 16px; right: 16px; }
+
+/* Fondo con dibujitos propios y burbujas del tamaño de WhatsApp */
+.chat-page .msgs {
+	padding: calc(var(--chat-top, 106px) + 8.7px) 16.5px calc(var(--chat-bottom, 60px) + 14px);
+	background: var(--wall-phone) repeat, var(--chat-bg); background-size: 560px 560px, auto;
+}
+.chat-page .msg { font-size: 19px; line-height: 24px; letter-spacing: -0.1px; padding: 6.25px 12px 12.05px; border-radius: 18px; margin-top: 5px; }
+.chat-page .msg.first { margin-top: 14px; }
+.chat-page .day + .msg { margin-top: 12.4px; }
+/* La hora va abajo a la derecha: si no cabe junto a la última línea baja un poco (como WhatsApp, no una línea entera) */
+.chat-page .msg .text { display: flow-root; }
+.chat-page .msg .text::after { display: block; float: right; width: 54px; height: 13.4px; }
+.chat-page .msg.me .text::after { width: 75px; }
+.chat-page .msg:has(.edited) .text::after { width: 110px; }
+.chat-page .msg.me:has(.edited) .text::after { width: 131px; }
+.chat-page .msg .meta { font-size: 15px; line-height: 18px; right: 12.5px; bottom: 3.6px; gap: 4px; }
+.chat-page .msg.me .meta { right: 11.3px; }
+.chat-page .msg .meta .tick { width: 18px; height: 12.4px; }
+.chat-page .msg .head .sender { font-size: 15px; }
+.chat-page .msg.media { padding: 4px; }
+.chat-page .msg.media .meta { font-size: 13px; line-height: 16px; right: 11px; bottom: 8px; }
+.chat-page .msg:not(:has(.text)) { padding-bottom: 26px; }
+.chat-page .msg.media:not(:has(.text)) { padding-bottom: 4px; }
+.chat-page .day { font-size: 14px; font-weight: 600; line-height: 21px; padding: 0 10.5px; border-radius: 999px; margin: 14px 0 0; background: var(--wa-day); color: var(--wa-day-fg); }
+.chat-page .msgs > .day:first-child, .chat-page .msgs > .chip.more + .day { margin-top: 14px; }
+@media (prefers-color-scheme: dark) { .chat-page .msg.me .meta { color: rgba(233, 237, 239, 0.66); } }
+
+/* Barra de escribir: + redondo, cápsula con ✨ adentro, cámara y micrófono verde (flotando, sin barra de fondo) */
+.cap { flex: 1; min-width: 0; display: flex; align-items: flex-end; border-radius: 21px; background: var(--fill); }
+@media (prefers-color-scheme: dark) { .cap { background: #262626; } }
+.compose-row .cap textarea { flex: 1; min-width: 0; background: transparent !important; border: 0; border-radius: 0; }
+.cap .ai-btn { width: 42px; height: 42px; flex-shrink: 0; border: 0; padding: 0; background: none; color: var(--accent); display: grid; place-items: center; cursor: pointer; }
+.cap .ai-btn .ic { width: 22px; height: 22px; }
+.split .cam { display: none; }
+.chat-page .composer {
+	padding: 8px 16px max(8px, calc(var(--safe-bottom) - 13px));
+	background: none !important; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+	background-image: linear-gradient(to top, color-mix(in srgb, var(--chat-bg) 75%, transparent), transparent) !important;
+}
+html.kb .chat-page .composer { padding-bottom: 6px; }
+.chat-page .compose-row { gap: 8px; align-items: flex-end; }
+.chat-page .compose-row .round { width: 40px; height: 40px; min-width: 40px; }
+.chat-page .compose-row .round.cbtn, .chat-page .cap {
+	background: var(--wa-glass) !important; box-shadow: var(--wa-glass-edge) !important;
+	-webkit-backdrop-filter: var(--wa-glass-blur) !important; backdrop-filter: var(--wa-glass-blur) !important;
+}
+.chat-page .compose-row .round.cbtn { color: var(--text); }
+.chat-page .compose-row .round.cbtn .ic { width: 31px; height: 31px; stroke-width: 1.56; }
+.chat-page .compose-row .round.cam .ic { width: 28px; height: 28px; stroke-width: 1.62; }
+.chat-page .compose-row #send-btn { background: var(--wa-green) !important; box-shadow: inset 0 0.5px 0.5px rgba(255, 255, 255, 0.35) !important; }
+.chat-page .compose-row #send-btn .ic { width: 21px; height: 21px; margin: 0; }
+.chat-page .compose-row #send-btn:not(.mic) .ic { width: 20px; height: 20px; margin-left: 2px; }
+.chat-page .cap { min-height: 40px; border-radius: 20px; }
+.chat-page .compose-row .cap textarea { min-height: 40px; padding: 8px 2px 8px 14px; font-size: 19px; line-height: 24px; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.chat-page .cap .ai-btn { width: 40px; height: 40px; color: var(--text); }
+.chat-page .cap .ai-btn .ic { stroke-width: 1.7; }
+.chat-page .compose-row .round.cbtn[data-act="rec-cancel"] .ic { width: 26px; height: 26px; stroke-width: 1.7; color: var(--danger); }
+.chat-page .recording {
+	min-height: 40px; padding: 0 16px; border-radius: 20px; font-size: 17px; background: var(--wa-glass);
+	-webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
+}
+.chat-page .compose-row .round.rec .ic { width: 20px; height: 20px; margin-left: 2px; color: #fff; }
+/* Avisos de arriba de la barra (sugerencia del asistente, ventana de 24 h): en una cápsula para que se lean sobre el fondo */
+.chat-page .suggest:not([hidden]):not(:empty), .chat-page .hint24:not([hidden]) {
+	margin: 0 0 8px; padding: 7px 12px; border-radius: 18px; background: var(--wa-glass);
+	-webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
+}
