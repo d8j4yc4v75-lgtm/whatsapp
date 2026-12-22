@@ -1,12 +1,11 @@
 import { db } from './db.js'
 import { sendPush } from './push.js'
 
-// Asistente: entiende lo que contesta el cliente y actúa solo.
-// - Queja / amenaza de denuncia → etiqueta y aviso.
-// - Pide baja o número equivocado → solo etiqueta (sigue en los envíos; la BAJA se pone a mano).
-// - Dice que ya pagó → etiqueta «Pagó» y quita los recordatorios de promesa.
-// - Promete pagar → etiqueta «Promesa de pago» y recordatorio el día que dijo.
-// - Pide datos de pago o quiere negociar → etiqueta para atenderlo pronto.
+// Asistente: entiende lo que contesta el cliente (sin poner etiquetas: esas solo las pones tú).
+// - Queja / amenaza de denuncia → aviso.
+// - Dice que ya pagó → nota y quita los recordatorios de promesa.
+// - Promete pagar → nota, historial de promesas y recordatorio el día que dijo (si no está conectada la hoja de pagos).
+// - En todos los casos deja una respuesta sugerida.
 // Funciona con reglas en español de México (sin servicios externos).
 
 const TZ_OFFSET_H = Number(process.env.TZ_OFFSET_HOURS || -6) // México centro (sin horario de verano)
@@ -80,7 +79,7 @@ export function amountOf(text) {
 }
 export const money = n => '$' + Number(n).toLocaleString('es-MX')
 
-// Qué etiqueta y color se pone según lo que contestó
+// Cada intención: el aviso (tag) y la etiqueta que antes se ponía sola (label, para quitarla de los chats)
 export const INTENTS = {
 	queja: { label: 'Queja', color: '#FF3B30', tag: '⚠️ Queja' },
 	baja: { label: 'Pidió baja', color: '#8E8E93', tag: '🚫 Pidió baja' },
@@ -95,14 +94,6 @@ export const INTENTS = {
 	saldo: { label: 'Pregunta saldo', color: '#5AC8FA', tag: '🧾 Pregunta su saldo' },
 	molesto: { label: 'Molesto', color: '#FF6B35', tag: '😠 Está molesto' },
 	incumplida: { label: 'Promesa incumplida', color: '#D9480F', tag: '⏰ Promesa incumplida' }
-}
-
-// Al detectar una intención se quitan las etiquetas que ya no aplican
-const CLEARS = {
-	pagado: ['promesa', 'seguimiento_pago', 'incumplida', 'datos_pago', 'saldo', 'negociar', 'sin_dinero', 'se_niega'],
-	promesa: ['se_niega', 'sin_dinero', 'saldo', 'negociar'],
-	negociar: ['se_niega'],
-	datos_pago: ['se_niega', 'saldo']
 }
 
 // ---- Fecha prometida ----
@@ -185,17 +176,13 @@ export function setSmartEnabled(on) { db.prepare("INSERT OR REPLACE INTO app_set
 
 try { db.exec('ALTER TABLE messages ADD COLUMN intent TEXT') } catch {}
 
-function ensureLabel(name, color) {
-	const row = db.prepare('SELECT id FROM labels WHERE lower(name) = lower(?)').get(name)
-	if (row) return row.id
-	return Number(db.prepare('INSERT INTO labels (name, color) VALUES (?, ?)').run(name, color).lastInsertRowid)
-}
-function addLabel(key, intent) {
-	const { label, color } = INTENTS[intent]
-	db.prepare('INSERT OR IGNORE INTO conversation_labels (jid, label_id, at) VALUES (?, ?, ?)').run(key, ensureLabel(label, color), Date.now())
-}
-function removeLabel(key, intent) {
-	db.prepare('DELETE FROM conversation_labels WHERE jid = ? AND label_id IN (SELECT id FROM labels WHERE lower(name) = lower(?))').run(key, INTENTS[intent].label)
+// Las etiquetas solo las pones tú: el asistente ya no pone ni quita ninguna.
+// Una sola vez: se quitan de los chats las etiquetas que el asistente había puesto solo (las demás se quedan)
+function clearAutoLabels() {
+	if (setting('auto_labels_cleared') === '1') return
+	const names = [...new Set(Object.values(INTENTS).map(i => i.label.toLowerCase()))]
+	db.prepare(`DELETE FROM conversation_labels WHERE label_id IN (SELECT id FROM labels WHERE lower(name) IN (${names.map(() => '?').join(', ')}))`).run(...names)
+	db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('auto_labels_cleared', '1')").run()
 }
 
 // ---- Historial de promesas ----
@@ -258,13 +245,10 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 	if (!intent) return null
 	const key = `${accountId}:${jid}`
 	// «No les debo nada» después de pagar no es negarse a pagar
-	if (intent === 'se_niega' && db.prepare('SELECT 1 FROM conversation_labels c JOIN labels l ON l.id = c.label_id WHERE c.jid = ? AND lower(l.name) = lower(?)').get(key, INTENTS.pagado.label)) return null
+	if (intent === 'se_niega' && (db.prepare("SELECT 1 FROM messages WHERE account_id = ? AND jid = ? AND intent = 'pagado' LIMIT 1").get(accountId, jid) || db.prepare("SELECT 1 FROM promises WHERE conv_key = ? AND status = 'kept' LIMIT 1").get(key))) return null
 	const now = Date.now()
 	const followup = intent === 'seguimiento_pago' ? paymentFollowup(text, messageAt || now, now) : null
 	if (intent === 'seguimiento_pago' && !followup) return null
-	addLabel(key, intent)
-	for (const old of CLEARS[intent] || []) removeLabel(key, old)
-	if (intent !== 'molesto' && isAngry(text)) addLabel(key, 'molesto')
 	const amount = amountOf(intent === 'promesa' ? promisePart(text) || text : text)
 	let extra = {}
 	if (intent === 'pagado') {
@@ -307,14 +291,13 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 	return intent
 }
 
-// ---- Promesas que se detectaron mal antes («no puedo comprometerme a un pago hoy»): se quitan con su recordatorio, etiqueta, nota y respuesta sugerida ----
+// ---- Promesas que se detectaron mal antes («no puedo comprometerme a un pago hoy»): se quitan con su recordatorio, nota y respuesta sugerida ----
 function recheckPromises() {
 	if (setting('promise_recheck') === '1') return
 	const wrong = t => t && promiseLike(t) && !promisePart(t)
 	for (const p of db.prepare("SELECT id, conv_key, text FROM promises WHERE status = 'pending'").all().filter(p => wrong(p.text))) {
 		db.prepare('DELETE FROM promises WHERE id = ?').run(p.id)
 		if (db.prepare("SELECT 1 FROM promises WHERE conv_key = ? AND status = 'pending'").get(p.conv_key)) continue
-		removeLabel(p.conv_key, 'promesa')
 		db.prepare(`UPDATE reminders SET done = 1, done_at = ? WHERE conv_key = ? AND ${BOT_REMINDERS} AND text NOT LIKE ?`).run(Date.now(), p.conv_key, `${FOLLOWUP_PREFIX}%`)
 		db.prepare("DELETE FROM conversation_notes WHERE conv_key = ? AND text LIKE '🤖%' AND text LIKE '%romesa: pagar%'").run(p.conv_key)
 	}
@@ -325,22 +308,15 @@ function recheckPromises() {
 	db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('promise_recheck', '1')").run()
 }
 setTimeout(() => {
+	try { clearAutoLabels() } catch (e) { console.error('[smart] etiquetas', e.message) }
 	try { recheckPromises() } catch (e) { console.error('[smart] recheck', e.message) }
 	try { dropChatReminders() } catch (e) { console.error('[smart] recordatorios', e.message) }
 }, 3000).unref()
 
-// ---- La hoja de pagos dice cómo quedó una promesa: etiquetas y nota como si lo hubiera dicho el cliente ----
+// ---- La hoja de pagos dice cómo quedó una promesa: la nota del chat lo dice ----
 export function promiseOutcome(key, outcome, noteText) {
 	if (!smartEnabled()) return
-	if (outcome === 'paid') {
-		addLabel(key, 'pagado')
-		for (const old of CLEARS.pagado) removeLabel(key, old)
-		db.prepare("UPDATE reminders SET done = 1 WHERE conv_key = ? AND done = 0 AND text LIKE '🤖%'").run(key)
-	} else if (outcome === 'broken') {
-		removeLabel(key, 'promesa'); removeLabel(key, 'pagado'); addLabel(key, 'incumplida')
-	} else if (outcome === 'pending') {
-		removeLabel(key, 'incumplida'); removeLabel(key, 'pagado'); addLabel(key, 'promesa')
-	}
+	if (outcome === 'paid') db.prepare("UPDATE reminders SET done = 1 WHERE conv_key = ? AND done = 0 AND text LIKE '🤖%'").run(key)
 	if (noteText) setBotNote(key, noteText)
 }
 
@@ -349,8 +325,6 @@ export function checkBrokenPromises(now = Date.now()) {
 	const due = db.prepare("SELECT * FROM promises WHERE status = 'pending' AND at < ?").all(now - 24 * 3600e3)
 	for (const p of due) {
 		db.prepare("UPDATE promises SET status = 'broken', closed_at = ? WHERE id = ?").run(now, p.id)
-		removeLabel(p.conv_key, 'promesa')
-		addLabel(p.conv_key, 'incumplida')
 		const h = promiseHistory(p.conv_key)
 		setBotNote(p.conv_key, `🤖 No cumplió su promesa${p.amount ? ' de ' + money(p.amount) : ''} · ${h.broken} incumplida${h.broken > 1 ? 's' : ''}, ${h.kept} cumplida${h.kept === 1 ? '' : 's'}`)
 		const name = db.prepare('SELECT name FROM chats WHERE account_id = ? AND jid = ?').get(Number(p.conv_key.split(':')[0]), p.conv_key.slice(p.conv_key.indexOf(':') + 1))?.name

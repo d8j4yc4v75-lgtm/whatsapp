@@ -277,7 +277,7 @@ export function replanAll(manager, only = null) {
 
 // ---- Las promesas que la app detectó en el chat siguen a la hoja ----
 // Si en la hoja (o desde la app) quedó pagada o como no pagada, la promesa del chat de esa fecha (±1 día)
-// queda cumplida o incumplida, con su etiqueta y la nota 🤖 al día.
+// queda cumplida o incumplida, con la nota 🤖 al día.
 const daysApart = (a, b) => Math.abs(Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / DAY
 export function phoneOfConv(convKey) {
 	const jid = String(convKey || '').slice(String(convKey || '').indexOf(':') + 1)
