@@ -1148,3 +1148,12 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .sp-amt { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; font: inherit; font-size: 17px; color: var(--text); }
 .sp-save { flex: 0 0 auto; border: 0; border-radius: 10px; padding: 8px 15px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .sp-save:active { filter: brightness(0.92); }
+
+/* Modo oscuro con los tonos de WhatsApp: negro #0a0a0a (no negro puro) */
+@media (prefers-color-scheme: dark) {
+	:root { --bg: #0a0a0a; --grouped: #0a0a0a; --chip-on-bg: #1a342a; }
+	.search input { background-color: #222222; }
+	.chip:not(.on) { background: #161717; border-color: #2e2e2e; }
+	.bar.large .icon-btn:not(.fab) { background: #242424; }
+	.row .body { border-bottom: 1px solid #222222; }
+}
