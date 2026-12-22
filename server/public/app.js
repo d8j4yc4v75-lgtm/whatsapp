@@ -999,7 +999,7 @@ async function renderChat(jid, full) {
 			<div class="chat-top">
 				<header class="bar chat-bar">
 					<button class="icon-btn back" data-act="back" aria-label="Atrás">${IC.back}<i class="badge" id="back-badge" hidden></i></button>
-					<div class="c-pill" data-act="contact-info"><span id="c-avatar" class="c-avatar"></span><div class="title"><b id="c-title"></b><small id="c-sub"><span id="from"></span><span id="c-sub-name"></span></small></div></div>
+					<div class="c-pill" data-act="contact-info"><span id="c-avatar" class="c-avatar"></span><div class="title"><b id="c-title"></b><small id="c-sub"></small></div></div>
 					<div class="c-acts"><a class="icon-btn" id="c-call" aria-label="Llamar" hidden>${IC.phoneH}</a><button class="icon-btn" data-act="chat-menu" aria-label="Más opciones">${IC.dotsL}</button></div>
 				</header>
 				<div id="c-banners"></div>
@@ -1007,6 +1007,7 @@ async function renderChat(jid, full) {
 			<div class="msgs" id="msgs"></div>
 			<footer class="composer">
 				<div class="qr-pop" id="qr-pop" hidden></div>
+				<div class="from">Enviando desde <span id="from"></span></div>
 				<div class="suggest" id="suggest" hidden></div>
 				<div class="hint24" id="hint24" hidden>Pasaron más de 24 h desde el último mensaje del cliente: solo puedes enviar una <a href="#" data-act="tpl-chat">plantilla 📋</a>.</div>
 				<div class="compose-row" id="compose-row"></div>
@@ -1070,9 +1071,9 @@ function renderChatHeader() {
 	const parts = []
 	// Guardado en tu teléfono: arriba va su nombre (como en WhatsApp). Si no, el número y su nombre de WhatsApp abajo
 	if (c?.name && !c.savedName) parts.push(c.name)
-	// Abajo del nombre va desde qué cuenta se le escribe y sus etiquetas (renderFrom)
+	// Desde qué cuenta se le escribe y sus etiquetas van abajo, arriba de la barra de escribir (renderFrom)
 	renderFrom()
-	$('#c-sub-name').textContent = parts.join(' · ')
+	$('#c-sub').textContent = parts.join(' · ')
 	// Llamar desde el teléfono (como el botón de WhatsApp); no aplica a grupos ni a números ocultos
 	const call = $('#c-call'), num = !c?.isGroup && !/@lid$/.test(jidOf(S.active)) ? jidOf(S.active).split('@')[0].replace(/^521(\d{10})$/, '52$1') : ''
 	if (call) { call.hidden = !num; if (num) call.href = 'tel:+' + num }
@@ -1570,7 +1571,7 @@ function renderFrom() {
 	const a = account(accOf(S.active))
 	const c = conv(S.active)
 	const labels = (c?.labelIds || []).map(label).filter(Boolean).map(l => ` · <span class="sub-lab" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')
-	// Desde qué número se le escribe (con el color de la cuenta) y sus etiquetas: abajo del nombre, como el «en línea» de WhatsApp
+	// Desde qué número se le escribe (con el color de la cuenta) y sus etiquetas: abajo, arriba de la barra de escribir
 	el.innerHTML = `<span class="sub-acc" style="--c:${esc(a?.color || '#8E8E93')}">${esc(a?.name || '?')}</span>${a && a.status !== 'connected' ? ` <span class="sub-off">· ${statusText(a)}</span>` : ''}${labels}`
 	const hint = $('#hint24')
 	if (hint) {

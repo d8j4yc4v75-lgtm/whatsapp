@@ -1251,8 +1251,10 @@ html.kb .tabs { display: none; }
 .c-pill { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
 .c-pill .title { flex: 1; min-width: 0; }
 .c-acts { display: flex; align-items: center; flex-shrink: 0; }
-#c-sub #from { display: inline; white-space: nowrap; }
-#c-sub-name:not(:empty)::before { content: " · "; }
+#c-sub:empty { display: none; }
+/* «Enviando desde» (abajo): el nombre de la cuenta con su color, sin cajita */
+.composer .from { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer #from { display: inline; white-space: nowrap; }
 .sub-acc { color: var(--c); font-weight: 600; }
 .sub-off { color: var(--danger); font-weight: 600; }
 .sub-lab { color: var(--c); font-weight: 500; }
@@ -1350,6 +1352,11 @@ html.kb .chat-page .composer { padding-bottom: 6px; }
 	-webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
 }
 .chat-page .compose-row .round.rec .ic { width: 20px; height: 20px; margin-left: 2px; color: #fff; }
+/* «Enviando desde»: píldora chiquita de vidrio arriba de la barra, como el estado de WhatsApp */
+.chat-page .composer .from {
+	display: inline-block; max-width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 3px 11px; font-size: 13px; line-height: 18px;
+	border-radius: 12px; background: var(--wa-glass); -webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
+}
 /* Avisos de arriba de la barra (sugerencia del asistente, ventana de 24 h): en una cápsula para que se lean sobre el fondo */
 .chat-page .suggest:not([hidden]):not(:empty), .chat-page .hint24:not([hidden]) {
 	margin: 0 0 8px; padding: 7px 12px; border-radius: 18px; background: var(--wa-glass);
