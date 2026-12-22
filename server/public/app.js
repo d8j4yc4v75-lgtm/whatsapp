@@ -3169,7 +3169,7 @@ function mandar_() {
 
 // Vista previa del mensaje (la versión final la arma el servidor con los datos de cada fila)
 function sheetPreview(tpl, days) {
-	const v = { nombre: 'José', nombre_completo: 'José Antonio Marcos Alvarado', monto: '$3,000.00', fecha: 'miércoles 23 de diciembre', cuando: days === 0 ? 'hoy' : 'mañana' }
+	const v = { nombre: 'José', nombre_completo: 'José Antonio Marcos Alvarado', monto: '$3,000', fecha: 'miércoles 23 de diciembre', cuando: days === 0 ? 'hoy' : 'mañana' }
 	return String(tpl || '').replace(/\{(nombre_completo|nombre|monto|fecha|cuando)\}/gi, (m, k) => v[k.toLowerCase()]).trim()
 }
 const SHEET_STATUS = { nochat: '⚠️ No hay chat con ninguno de tus números', idle: 'Sin mensajes por mandar', paid: '✅ Pagó: ya no se le manda', skip: '🚫 Pediste no mandarle', past: 'Ya pasó la fecha', gone: 'Ya no está en tu hoja' }
@@ -3208,7 +3208,7 @@ function sheetRow(p) {
 function renderSheet() {
 	const el = $('#sh-page'); if (!el || !S.sheet) return
 	const { key, last, cfg, promises } = S.sheet
-	const send = d => cfg.sends.find(s => s.days === d) || { time: d ? '18:00' : '09:00', on: false }
+	const send = d => cfg.sends.find(s => s.days === d) || { time: d ? '18:00' : '09:00', on: false, text: '' }
 	const state = !key ? ['Sin conectar', 'Conecta tu hoja de Google y la app programa sola los recordatorios.']
 		: last?.error ? [`⚠️ ${last.error}`, `Última lectura ${seenAgo(last.at)}. Corrígelo en tu hoja y se lee sola.`]
 		: !last ? ['⏳ Esperando tu hoja', 'Sigue los pasos de abajo.']
@@ -3243,17 +3243,23 @@ function renderSheet() {
 		</div>
 		<p class="hint">Hora del cliente, siempre entre 7:00 y 22:00. Sale desde el número donde quedaron: el último chat en el que el cliente te escribió (si en la hoja pones FECHA DE GESTIÓN, el de ese día). Si a esa hora el número está bloqueado, desvinculado o restringido, no se manda y te avisa.</p>
 
-		<div class="section">Mensaje</div>
-		<div class="group"><div class="item"><textarea id="sh-tpl" rows="6" maxlength="1000">${esc(cfg.template)}</textarea></div></div>
-		<p class="hint"><b>{nombre}</b> primer nombre · <b>{cuando}</b> «hoy» o «mañana» · también <b>{nombre_completo}</b>, <b>{monto}</b> y <b>{fecha}</b>.</p>
-		<div class="sh-preview"><span class="muted">Así le llega un día antes:</span><div class="sh-bubble" id="sh-prev">${esc(sheetPreview(cfg.template, 1))}</div></div>
-		<div class="group" style="margin-top:14px"><button class="btn" data-act="sh-save">Guardar horario y mensaje</button><button class="btn" data-act="sh-default-tpl">Volver al mensaje original</button></div>
+		${[[1, 'Mensaje un día antes'], [0, 'Mensaje el día del pago']].map(([d, title]) => `
+		<div class="section">${title}</div>
+		<div class="group"><div class="item"><textarea id="sh-tpl${d}" class="sh-tpl" data-days="${d}" rows="${d ? 4 : 5}" maxlength="1000" aria-label="${title}">${esc(send(d).text)}</textarea></div></div>
+		<div class="sh-preview"><span class="muted">Así le llega:</span><div class="sh-bubble" id="sh-prev${d}">${esc(sheetPreview(send(d).text, d))}</div></div>`).join('')}
+		<p class="hint" style="margin-top:10px"><b>{nombre}</b> primer nombre · <b>{monto}</b> lo que prometió pagar · también <b>{nombre_completo}</b> y <b>{fecha}</b>.</p>
+		<div class="group" style="margin-top:14px"><button class="btn" data-act="sh-save">Guardar horarios y mensajes</button><button class="btn" data-act="sh-default-tpl">Volver a los mensajes originales</button></div>
 
 		${groups.filter(([, list]) => list.length).map(([title, list, hint]) => `<div class="section">${title} (${list.length})</div><div class="group">${list.slice(0, 200).map(sheetRow).join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}`).join('')}
 		${key && last && !last.error && !promises.length ? '<p class="hint" style="padding-top:14px">Tu hoja no tiene promesas de hoy en adelante.</p>' : ''}
 		${last?.problems?.length ? `<div class="section">Revisa en tu hoja (${last.problems.length})</div><div class="group">${last.problems.map(x => `<div class="item"><span class="grow">${esc(titleName(x.name) || 'Sin nombre')}<small>${esc(x.where)} · ${esc(x.why)}</small></span></div>`).join('')}</div><p class="hint">Estas filas no tienen recordatorio hasta que las corrijas.</p>` : ''}
 		<div style="height:30px"></div>`
-	$('#sh-tpl')?.addEventListener('input', e => { const p = $('#sh-prev'); if (p) p.textContent = sheetPreview(e.target.value, 1) })
+	// Cada cuadro crece con su texto para verlo completo
+	const fit = t => { if (!t.scrollHeight) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px' }
+	for (const t of document.querySelectorAll('.sh-tpl')) {
+		fit(t)
+		t.addEventListener('input', e => { fit(e.target); const d = Number(e.target.dataset.days), p = $('#sh-prev' + d); if (p) p.textContent = sheetPreview(e.target.value, d) })
+	}
 }
 
 function sheetRowMenu(key) {
@@ -3990,11 +3996,14 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'sh-save': {
-			const sends = [1, 0].map(d => ({ days: d, time: $('#sh-t' + d).value, on: $('#sh-on' + d).checked }))
-			try { S.sheet.cfg = await api('PUT', '/sheet/config', { sends, template: $('#sh-tpl').value }); toast('Guardado: los pendientes ya tienen el nuevo horario y mensaje'); loadSheet() } catch (err) { toast(err.message) }
+			const sends = [1, 0].map(d => ({ days: d, time: $('#sh-t' + d).value, on: $('#sh-on' + d).checked, text: $('#sh-tpl' + d).value }))
+			try { S.sheet.cfg = await api('PUT', '/sheet/config', { sends }); toast('Guardado: los pendientes ya tienen los nuevos horarios y mensajes'); loadSheet() } catch (err) { toast(err.message) }
 			return
 		}
-		case 'sh-default-tpl': { const t = $('#sh-tpl'); if (t && S.sheet) { t.value = S.sheet.defaultTemplate; t.dispatchEvent(new Event('input')) } return }
+		case 'sh-default-tpl': {
+			for (const d of [1, 0]) { const t = $('#sh-tpl' + d); if (t && S.sheet?.defaults) { t.value = S.sheet.defaults[d]; t.dispatchEvent(new Event('input')) } }
+			return
+		}
 		case 'sh-row': return sheetRowMenu(val)
 		case 'sh-open': return go('#/chat/' + enc(val))
 		case 'sh-pick': return sheetPickAccount(val)

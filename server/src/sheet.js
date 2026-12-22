@@ -38,15 +38,23 @@ const setting = {
 	set: (key, value) => db.prepare('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)').run(key, value)
 }
 
-export const DEFAULT_TEMPLATE = 'Hola, {nombre}. Te recuerdo que el día de {cuando} tienes pendiente realizar tu pago. Por favor, confírmame en qué horario lo estarías efectuando para registrarlo en sistema y evitar que se genere un incumplimiento de tu compromiso de pago.'
-const DEFAULT_CFG = { sends: [{ days: 1, time: '18:00', on: true }, { days: 0, time: '09:00', on: true }], template: DEFAULT_TEMPLATE }
+// Un mensaje para un día antes (1) y otro para el día del pago (0)
+export const DEFAULT_TEXTS = {
+	1: 'Hola, {nombre}. Te recuerdo que mañana vence tu pago de {monto}. ¿Me confirmas que ya lo tienes contemplado? Así lo dejo registrado y tu acuerdo sigue vigente.',
+	0: 'Hola, {nombre}. Te recuerdo que el día de hoy tienes pendiente realizar tu pago. Por favor, confírmame en qué horario lo estarías efectuando para registrarlo en sistema y evitar que se genere un incumplimiento.'
+}
+const DEFAULT_SENDS = [{ days: 1, time: '18:00', on: true }, { days: 0, time: '09:00', on: true }]
 
 export function sheetConfig() {
-	try {
-		const c = JSON.parse(setting.get('sheet_cfg') || 'null')
-		if (c && Array.isArray(c.sends) && c.template) return c
-	} catch {}
-	return structuredClone(DEFAULT_CFG)
+	let saved = null
+	try { saved = JSON.parse(setting.get('sheet_cfg') || 'null') } catch {}
+	// Antes era un solo mensaje para los dos envíos: sin texto propio, cada envío usa su mensaje nuevo
+	return {
+		sends: DEFAULT_SENDS.map(d => {
+			const s = (Array.isArray(saved?.sends) && saved.sends.find(x => x?.days === d.days)) || {}
+			return { days: d.days, time: s.time || d.time, on: s.on ?? d.on, text: s.text || DEFAULT_TEXTS[d.days] }
+		})
+	}
 }
 
 // ---- Fechas en la hora del cliente ----
@@ -140,7 +148,7 @@ export function firstName(full) {
 	if (/^ma\.?$/i.test(w)) return 'María'
 	return ACCENTS[norm(w)] || titleCase(w)
 }
-const money = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
+const money = n => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n)
 const longDate = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '')
 export function renderTemplate(tpl, p, days) {
 	const vals = {
@@ -197,7 +205,7 @@ function reconcile(p, cfg, now, touched) {
 	if (active && convKey) {
 		for (const s of cfg.sends) {
 			if (!s.on) continue
-			desired.set('d' + s.days, { at: zonedTime(addDays(p.pay_date, -s.days), s.time, zone), text: renderTemplate(cfg.template, p, s.days) })
+			desired.set('d' + s.days, { at: zonedTime(addDays(p.pay_date, -s.days), s.time, zone), text: renderTemplate(s.text, p, s.days) })
 		}
 	}
 	for (const [slot, id] of Object.entries(slots)) {
@@ -362,7 +370,7 @@ export function setupSheet({ app, route, manager }) {
 		}
 		const now = Date.now()
 		const list = db.prepare('SELECT * FROM sheet_promises WHERE pay_date >= ? ORDER BY pay_date, name LIMIT 800').all(addDays(localDate(DEFAULT_ZONE, now), -3))
-		return { key, last, cfg: sheetConfig(), defaultTemplate: DEFAULT_TEMPLATE, promises: list.map(p => promiseView(p, manager, now)) }
+		return { key, last, cfg: sheetConfig(), defaults: DEFAULT_TEXTS, promises: list.map(p => promiseView(p, manager, now)) }
 	}))
 
 	app.post('/api/sheet/key', route(() => {
@@ -378,12 +386,13 @@ export function setupSheet({ app, route, manager }) {
 			if (!n) return s
 			const time = String(n.time || s.time)
 			if (!TIME_RE.test(time) || time < '07:00' || time > '21:45') throw new Error('La hora debe ser entre 7:00 y 21:45 (por ley solo de 7:00 a 22:00, hora del cliente)')
-			return { days: s.days, time, on: n.on !== false }
+			const text = n.text == null ? s.text : String(n.text).trim()
+			const which = s.days ? 'de un día antes' : 'del día del pago'
+			if (!text) throw new Error(`Escribe el mensaje ${which}`)
+			if (text.length > 1000) throw new Error(`El mensaje ${which} es muy largo`)
+			return { days: s.days, time, on: n.on !== false, text }
 		})
-		const template = req.body.template == null ? cur.template : String(req.body.template).trim()
-		if (!template) throw new Error('Escribe el mensaje')
-		if (template.length > 1000) throw new Error('El mensaje es muy largo')
-		setting.set('sheet_cfg', JSON.stringify({ sends, template }))
+		setting.set('sheet_cfg', JSON.stringify({ sends }))
 		replanAll(manager)
 		return sheetConfig()
 	}))
