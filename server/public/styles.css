@@ -1132,3 +1132,9 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 	align-self: flex-end; max-width: 92%; margin-top: 6px; padding: 8px 11px; border-radius: 12px 12px 4px 12px;
 	background: var(--out-bubble); box-shadow: var(--bubble-shadow); font-size: 15.5px; line-height: 1.35; white-space: pre-wrap; color: var(--text);
 }
+
+/* Promesas de la hoja en «Info. del contacto»: pagó / no pagó / pendiente */
+.sp-cell .item { padding-bottom: 6px; }
+.sp-seg { padding: 0 16px 12px; }
+.sp-seg .seg { grid-template-columns: repeat(3, 1fr); }
+.sp-seg .seg-btn { font-size: 14px; padding: 7px 4px; }

@@ -20,6 +20,10 @@ const MONTH_FOLLOWUP = new RegExp(
 	`\\b(?:(?:no (?:puedo|podre) pagar hasta)|(?<!no )(?:puedo|podria|podre|voy a) pagar (?:en|hasta)) (${MONTHS.join('|')})(?: (?:de )?(20\\d{2}))?\\b`
 )
 const FOLLOWUP_PREFIX = '🤖 Seguimiento de pago'
+const PROMISE = new RegExp(`\\b(${PAY_VERB}\\b.*\\b${WHEN}\\b|\\b${WHEN}\\b.*\\b${PAY_VERB}\\b|cuando me paguen|en cuanto me paguen)`)
+const WHEN_RE = new RegExp(`\\b${WHEN}\\b`)
+// «No puedo comprometerme a un pago hoy», «hoy no le puedo pagar»: lo contrario de una promesa
+const CANT_PAY = /\bno (?:(?:le|les|te|me|lo|se) )?(?:puedo|podre|podria|podemos|voy a poder|vamos a poder|alcanzo a|me alcanza para|es posible|me es posible|tengo para|tengo con que|tengo como)(?: [a-z\u00f1]+){0,4}? (?:(?:pagar|depositar|abonar|liquidar|transferir|cubrir|comprometer)[a-z]*|(?:el|un|ningun|mi|su|algun|otro) (?:pago|deposito|abono|compromiso)|compromiso)\b/
 
 // El orden importa: lo más delicado primero
 const RULES = [
@@ -29,7 +33,7 @@ const RULES = [
 	['se_niega', /\b(no (voy|pienso|vamos) a pagar\w*|no (le|les|te) (debo|voy a pagar)|no (les|le|te) pienso (dar|pagar)|no reconozco (esa|la|ninguna) deuda|no pagare|no voy a dar (ni|nada))\b/],
 	['pagado', /\b(ya (le |te |les )?(pague|deposite|transferi|liquide|abone|cubri|salde|realice el pago|hice el (pago|deposito)|quedo pagado|esta pagado|quedo liquidado)|pago realizado|(ya )?(te|le) (mande|envie) el comprobante|(aqui|ahi) (esta|va|le va|te va) el comprobante|adjunto (el )?comprobante)\b/],
 	['seguimiento_pago', MONTH_FOLLOWUP],
-	['promesa', new RegExp(`\\b(${PAY_VERB}\\b.*\\b${WHEN}\\b|\\b${WHEN}\\b.*\\b${PAY_VERB}\\b|cuando me paguen|en cuanto me paguen)`)],
+	['promesa', PROMISE],
 	['sin_dinero', /\b(no tengo (dinero|lana|trabajo|con que|para pagar)|(me )?(quede|estoy) sin (trabajo|chamba|dinero|lana)|me (corrieron|despidieron)|estoy (desempleado|enfermo|enferma|hospitalizad\w*)|ando (corto|corta|sin lana|bajo de dinero)|no me alcanza|ahorita no (puedo|tengo)|situacion (dificil|complicada)|no he podido pagar)\b/],
 	['datos_pago', /\b(a que cuenta|numero de cuenta|clabe|donde (le |te )?(deposito|pago)|datos (para (pagar|depositar)|de pago|bancarios|de la cuenta)|como (le |te )?(pago|deposito)|referencia de pago|en que banco|me (pasa|pasas|da|das) (la cuenta|los datos))\b/],
 	['negociar', /\b(descuento|no (puedo|alcanzo a) pagar (todo|eso|tanto)|en partes|pagos? (chiquitos|pequenos|parciales)|abonos|convenio|plazos|mensualidades|quita|cuanto es lo menos)\b/],
@@ -41,10 +45,21 @@ const ANGRY = /\b(ching\w*|pinche\w*|pendej\w*|cabron\w*|idiota\w*|estupid\w*|im
 export function classify(text) {
 	const t = norm(text)
 	if (!t) return null
-	for (const [intent, re] of RULES) if (re.test(t)) return intent
+	for (const [intent, re] of RULES) if (re.test(t) && (intent !== 'promesa' || promisePart(text))) return intent
 	// «$1,500 el lunes», «te mando quinientos mañana»: monto + fecha también es promesa
-	if (amountOf(text) && new RegExp(`\\b${WHEN}\\b`).test(t)) return 'promesa'
+	if (amountOf(text) && WHEN_RE.test(t) && promisePart(text)) return 'promesa'
 	return ANGRY.test(t) ? 'molesto' : null
+}
+const promiseLike = raw => { const t = norm(raw); return PROMISE.test(t) || Boolean(amountOf(raw) && WHEN_RE.test(t)) }
+/** La parte del mensaje que promete: «hoy no puedo pagar, pero el viernes le deposito» → «el viernes le deposito»; null si no promete */
+export function promisePart(text) {
+	const raw = String(text || '')
+	if (!promiseLike(raw)) return null
+	const clauses = raw.split(/[.,;:!?¡¿\n]+|\b(?:pero|sino|mejor|entonces|as[ií] que)\b/i)
+	const kept = clauses.filter(c => !CANT_PAY.test(norm(c)))
+	if (kept.length === clauses.length) return raw
+	const rest = kept.join(' ').replace(/\s+/g, ' ').trim()
+	return rest && promiseLike(rest) ? rest : null
 }
 export const isAngry = text => ANGRY.test(norm(text))
 
@@ -155,6 +170,17 @@ export function promisedDate(text, now = Date.now()) {
 // ---- Acciones automáticas ----
 const setting = key => db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key)?.value
 export const smartEnabled = () => setting('smart') !== '0'
+// Con tu hoja de pagos conectada, los recordatorios salen solo de lo que está en la hoja (no de lo que el cliente dice en el chat)
+const sheetActive = () => Boolean(setting('sheet_key') && setting('sheet_last'))
+const BOT_REMINDERS = "done = 0 AND (kind IS NULL OR kind != 'send') AND text LIKE '🤖%'"
+/** Quita los recordatorios automáticos del chat (🤖) si la hoja está conectada. Devuelve las conversaciones tocadas. */
+export function dropChatReminders(key = null) {
+	if (!sheetActive()) return []
+	const rows = db.prepare(`SELECT id, conv_key FROM reminders WHERE ${BOT_REMINDERS}${key ? ' AND conv_key = ?' : ''}`).all(...(key ? [key] : []))
+	const done = db.prepare('UPDATE reminders SET done = 1, done_at = ? WHERE id = ?')
+	for (const r of rows) done.run(Date.now(), r.id)
+	return [...new Set(rows.map(r => r.conv_key))]
+}
 export function setSmartEnabled(on) { db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('smart', ?)").run(on ? '1' : '0') }
 
 try { db.exec('ALTER TABLE messages ADD COLUMN intent TEXT') } catch {}
@@ -239,7 +265,7 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 	addLabel(key, intent)
 	for (const old of CLEARS[intent] || []) removeLabel(key, old)
 	if (intent !== 'molesto' && isAngry(text)) addLabel(key, 'molesto')
-	const amount = amountOf(text)
+	const amount = amountOf(intent === 'promesa' ? promisePart(text) || text : text)
 	let extra = {}
 	if (intent === 'pagado') {
 		// Ya pagó: sus promesas quedan cumplidas y los recordatorios automáticos ya no hacen falta
@@ -249,7 +275,7 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 		setBotNote(key, `🤖 Dice que pagó${amount ? ' ' + money(amount) : ''} (${new Date(now).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' })})${h.total ? ` · promesas: ${h.kept} cumplida(s), ${h.broken} incumplida(s)` : ''}`)
 	}
 	if (intent === 'promesa') {
-		const p = promisedDate(text)
+		const p = promisedDate(promisePart(text) || text)
 		// La promesa anterior que ya venció sin pago cuenta como incumplida
 		const prev = db.prepare("SELECT id, at FROM promises WHERE conv_key = ? AND status = 'pending' ORDER BY at DESC").all(key)
 		for (const r of prev) db.prepare("UPDATE promises SET status = ?, closed_at = ? WHERE id = ?").run(r.at < now ? 'broken' : 'replaced', now, r.id)
@@ -260,13 +286,14 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 			const what = `${amount ? money(amount) + ' ' : ''}${p.text}`
 			const reminderText = `🤖 ${n > 1 ? ord(n) + ' promesa: ' : 'Prometió '}pagar ${what}${h.broken ? ` (${h.broken} incumplida${h.broken > 1 ? 's' : ''})` : ''}: «${String(text).slice(0, 120)}»`
 			const existing = db.prepare("SELECT id FROM reminders WHERE conv_key = ? AND done = 0 AND text LIKE '🤖%' AND text NOT LIKE ?").get(key, `${FOLLOWUP_PREFIX}%`)
-			if (existing) db.prepare('UPDATE reminders SET at = ?, text = ? WHERE id = ?').run(p.at, reminderText, existing.id)
+			if (sheetActive()) dropChatReminders(key)
+			else if (existing) db.prepare('UPDATE reminders SET at = ?, text = ? WHERE id = ?').run(p.at, reminderText, existing.id)
 			else db.prepare('INSERT INTO reminders (conv_key, at, text, created_at) VALUES (?, ?, ?, ?)').run(key, p.at, reminderText, now)
 			setBotNote(key, `🤖 ${n > 1 ? ord(n) + ' promesa' : 'Promesa'}: pagar ${what}${h.broken ? ` · ${h.broken} incumplida${h.broken > 1 ? 's' : ''} antes` : ''}`)
 			extra = { date: p.text, amount, hist: h }
 		} else extra = { amount }
 	}
-	if (followup) {
+	if (followup && !sheetActive()) {
 		const reminderText = `${FOLLOWUP_PREFIX} para ${followup.period} (sin día confirmado): «${String(text).slice(0, 120)}»`
 		const existing = db.prepare('SELECT id FROM reminders WHERE conv_key = ? AND done = 0 AND text LIKE ?').get(key, `${FOLLOWUP_PREFIX}%`)
 		if (existing) db.prepare('UPDATE reminders SET at = ?, text = ? WHERE id = ?').run(followup.at, reminderText, existing.id)
@@ -278,6 +305,43 @@ export function smartIncoming({ accountId, jid, msgId, text, messageAt }) {
 	const suggestion = suggestionFor(intent, text, extra)
 	db.prepare('UPDATE messages SET intent = ?, suggestion = ? WHERE account_id = ? AND id = ?').run(intent, suggestion, accountId, msgId)
 	return intent
+}
+
+// ---- Promesas que se detectaron mal antes («no puedo comprometerme a un pago hoy»): se quitan con su recordatorio, etiqueta, nota y respuesta sugerida ----
+function recheckPromises() {
+	if (setting('promise_recheck') === '1') return
+	const wrong = t => t && promiseLike(t) && !promisePart(t)
+	for (const p of db.prepare("SELECT id, conv_key, text FROM promises WHERE status = 'pending'").all().filter(p => wrong(p.text))) {
+		db.prepare('DELETE FROM promises WHERE id = ?').run(p.id)
+		if (db.prepare("SELECT 1 FROM promises WHERE conv_key = ? AND status = 'pending'").get(p.conv_key)) continue
+		removeLabel(p.conv_key, 'promesa')
+		db.prepare(`UPDATE reminders SET done = 1, done_at = ? WHERE conv_key = ? AND ${BOT_REMINDERS} AND text NOT LIKE ?`).run(Date.now(), p.conv_key, `${FOLLOWUP_PREFIX}%`)
+		db.prepare("DELETE FROM conversation_notes WHERE conv_key = ? AND text LIKE '🤖%' AND text LIKE '%romesa: pagar%'").run(p.conv_key)
+	}
+	for (const m of db.prepare("SELECT account_id, id, text FROM messages WHERE intent = 'promesa'").all().filter(m => wrong(m.text))) {
+		const intent = classify(m.text)
+		db.prepare('UPDATE messages SET intent = ?, suggestion = ? WHERE account_id = ? AND id = ?').run(intent, intent ? suggestionFor(intent, m.text) : null, m.account_id, m.id)
+	}
+	db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('promise_recheck', '1')").run()
+}
+setTimeout(() => {
+	try { recheckPromises() } catch (e) { console.error('[smart] recheck', e.message) }
+	try { dropChatReminders() } catch (e) { console.error('[smart] recordatorios', e.message) }
+}, 3000).unref()
+
+// ---- La hoja de pagos dice cómo quedó una promesa: etiquetas y nota como si lo hubiera dicho el cliente ----
+export function promiseOutcome(key, outcome, noteText) {
+	if (!smartEnabled()) return
+	if (outcome === 'paid') {
+		addLabel(key, 'pagado')
+		for (const old of CLEARS.pagado) removeLabel(key, old)
+		db.prepare("UPDATE reminders SET done = 1 WHERE conv_key = ? AND done = 0 AND text LIKE '🤖%'").run(key)
+	} else if (outcome === 'broken') {
+		removeLabel(key, 'promesa'); removeLabel(key, 'pagado'); addLabel(key, 'incumplida')
+	} else if (outcome === 'pending') {
+		removeLabel(key, 'incumplida'); removeLabel(key, 'pagado'); addLabel(key, 'promesa')
+	}
+	if (noteText) setBotNote(key, noteText)
 }
 
 // ---- Promesas vencidas: si pasó un día de la fecha y no dijo que pagó, se marca incumplida ----

@@ -420,6 +420,7 @@ function handleEvent({ type, data }) {
 			return
 		case 'sheet.update':
 			if (route().name === 'sheet') loadSheetSoon()
+			if ($('#ci-prom')) refreshCiPromises()
 			return
 		case 'scheduled':
 			toast(data.ok ? `📤 Se envió el mensaje programado a ${data.name}` : `⚠️ ${data.name}: no se envió el mensaje programado (${data.result})`, 8000)
@@ -1244,14 +1245,56 @@ function openPrep(id) {
 }
 
 // ---------- Info. del contacto ----------
+// Promesas de pago: las de la hoja de pagos (se marcan aquí y se anotan en la hoja) y las que la app detectó en el chat
+const PROMISE_TAG = { pending: ['Pendiente', '#FF9500'], kept: ['Cumplida', '#25D366'], broken: ['Incumplida', '#D9480F'], replaced: ['Reprogramada', '#8E8E93'], late: ['Sin marcar', '#8E8E93'] }
+const mxDay = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+const dayGap = (a, b) => Math.abs(Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5
+const pesos = n => '$' + Number(n).toLocaleString('es-MX', { maximumFractionDigits: 2 })
+function ciPromisesHTML(chatList, sh) {
+	const list = sh?.promises || []
+	const today = mxDay(Date.now())
+	const stateOf = p => p.state === 'paid' ? 'kept' : p.state === 'broken' ? 'broken' : p.date < today ? 'late' : 'pending'
+	// Las que la app detectó en el chat y ya están en tu hoja (misma fecha ±1 día) no se repiten
+	const chat = chatList.filter(p => !list.some(s => dayGap(s.date, mxDay(p.at)) <= 1))
+	const all = [...list.map(stateOf), ...chat.map(p => p.status)]
+	const kept = all.filter(s => s === 'kept').length, broken = all.filter(s => s === 'broken').length, pending = all.filter(s => s === 'pending' || s === 'late').length
+	const day = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+	const tag = st => `<span class="tag solid" style="--c:${PROMISE_TAG[st]?.[1] || '#8E8E93'}">${PROMISE_TAG[st]?.[0] || esc(st)}</span>`
+	const SEG = [['paid', 'Pagó'], ['broken', 'No pagó'], ['pending', 'Pendiente']]
+	const sheetRows = list.map(p => {
+		const next = p.sends.filter(s => s.at && !s.done).map(s => sendWhen(s.at, p.zone))
+		const sub = ['📊 De tu hoja', p.pendingEdit ? '⏳ anotándolo en tu hoja' : '', next.length ? `📤 ${next.join(' · ')}` : ''].filter(Boolean).join(' · ')
+		return `<div class="sp-cell"><div class="item"><span class="grow">${p.amount ? `<b>${pesos(p.amount)}</b> · ` : ''}${day(p.date)}<small>${esc(sub)}</small></span>${tag(stateOf(p))}</div>
+			<div class="sp-seg"><div class="seg" role="group" aria-label="¿Pagó?">${SEG.map(([st, t]) => `<button class="seg-btn${p.state === st ? ' on' : ''}" data-act="sp-set" data-val="${st}@@${esc(p.key)}"${p.state === st ? ' aria-pressed="true"' : ''}>${t}</button>`).join('')}</div></div></div>`
+	}).join('')
+	const chatRows = chat.slice(0, 6).map(p => `<div class="item"><span class="grow">${p.amount ? `<b>${pesos(p.amount)}</b> · ` : ''}${esc(new Date(p.at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }))}<small>💬 ${esc((p.text || '').slice(0, 90))}</small></span>${tag(p.status)}</div>`).join('')
+	return `<div class="section">Promesas de pago</div>
+		<div class="group">${all.length ? `<div class="item"><span class="grow ci-stats"><b style="color:#25D366">${kept}</b> cumplida${kept === 1 ? '' : 's'} · <b style="color:#D9480F">${broken}</b> incumplida${broken === 1 ? '' : 's'} · <b style="color:#FF9500">${pending}</b> pendiente${pending === 1 ? '' : 's'}</span></div>${sheetRows}${chatRows}`
+			: '<div class="item"><span class="grow muted">Sin promesas registradas</span></div>'}</div>
+		${list.length ? (sh.version >= 2 ? '<p class="hint">Marca si pagó y se anota solo en tu hoja de Google (en menos de un minuto).</p>'
+			: '<p class="hint">⚠️ Lo que marques aquí cambia en la app, pero para que también se anote en tu hoja, actualiza su código: Ajustes › Hoja de pagos › Copiar código, pégalo en Apps Script y vuelve a ejecutar «conectar».</p>') : ''}`
+}
+async function refreshCiPromises() {
+	const key = S.active
+	if (!key || !$('#ci-prom')) return
+	try {
+		const sh = await api('GET', `/sheet/for/${enc(key)}`)
+		const box = $('#ci-prom')
+		if (!box || S.active !== key) return
+		S.ciSheet = sh
+		box.innerHTML = ciPromisesHTML(sh.chat || [], sh)
+	} catch {}
+}
+
 async function openContactInfo() {
 	const key = S.active
 	const c = conv(key)
 	if (!key) return
 	sheet('Info. del contacto', '<div class="ci-loading">Cargando…</div>')
 	$('#sheet .sheet')?.classList.add('full')
-	let info
-	try { info = await api('GET', `/conversations/${enc(key)}/info`) } catch (e) { const b = $('#sheet .sheet-body'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
+	let info, sh
+	try { [info, sh] = await Promise.all([api('GET', `/conversations/${enc(key)}/info`), api('GET', `/sheet/for/${enc(key)}`).catch(() => null)]) } catch (e) { const b = $('#sheet .sheet-body'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
+	S.ciSheet = sh
 	const body = $('#sheet .sheet-body')
 	if (!body || S.active !== key) return
 	const cc = conv(key) || c || {}
@@ -1259,9 +1302,6 @@ async function openContactInfo() {
 	const ago = ts => { if (!ts) return '—'; const d = Math.floor((Date.now() - ts) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días` }
 	const title = cc.name || info.name || fmtPhone(info.phone)
 	const labels = (cc.labelIds || []).map(label).filter(Boolean)
-	const pr = info.promises || []
-	const kept = pr.filter(p => p.status === 'kept').length, broken = pr.filter(p => p.status === 'broken').length, pending = pr.filter(p => p.status === 'pending').length
-	const PST = { pending: ['Pendiente', '#FF9500'], kept: ['Cumplida', '#25D366'], broken: ['Incumplida', '#D9480F'], replaced: ['Reprogramada', '#8E8E93'] }
 	const media = info.media || []
 	const thumbs = media.filter(m => m.type === 'image' || m.type === 'video').slice(0, 8)
 	const docs = media.filter(m => m.type === 'document')
@@ -1309,12 +1349,7 @@ async function openContactInfo() {
 		<div class="section">Nota</div>
 		<div class="group"><button class="item" data-act="note"><span class="grow ci-note">${cc.note ? esc(cc.note) : '<span class="muted">Agregar nota</span>'}</span>${IC.chevron}</button></div>
 
-		<div class="section">Promesas de pago</div>
-		<div class="group">
-			${pr.length ? `<div class="item"><span class="grow ci-stats"><b style="color:#25D366">${kept}</b> cumplidas · <b style="color:#D9480F">${broken}</b> incumplidas · <b style="color:#FF9500">${pending}</b> pendiente${pending === 1 ? '' : 's'}</span></div>
-			${pr.slice(0, 6).map(p => `<div class="item"><span class="grow">${p.amount ? `<b>$${Number(p.amount).toLocaleString('es-MX')}</b> · ` : ''}${date(p.at)}<small>${esc((p.text || '').slice(0, 90))}</small></span><span class="tag solid" style="--c:${PST[p.status]?.[1] || '#8E8E93'}">${PST[p.status]?.[0] || p.status}</span></div>`).join('')}`
-			: '<div class="item"><span class="grow muted">Sin promesas registradas</span></div>'}
-		</div>
+		<div id="ci-prom">${ciPromisesHTML(sh?.chat ?? info.promises ?? [], sh)}</div>
 
 		${info.reminders.length ? `<div class="section">Recordatorios</div><div class="group">${info.reminders.map(r => `<button class="item" data-act="reminder"><span class="grow">${r.kind === 'send' ? '📤' : '⏰'} ${esc(reminderLabel(r.at))}${r.kind === 'send' ? ' · se le enviará' : ''}<small>${esc(r.text || '')}</small></span></button>`).join('')}</div>` : ''}
 
@@ -3117,16 +3152,19 @@ let sheetTimer = 0
 const loadSheetSoon = () => { clearTimeout(sheetTimer); sheetTimer = setTimeout(() => { if (route().name === 'sheet' && !$('#sh-page')?.contains(document.activeElement)) loadSheet() }, 800) }
 
 function sheetScript(key) {
-	return `// MultiWA · Hoja de pagos
-// Manda esta hoja a tu app para que programe los recordatorios de pago.
+	return `// MultiWA · Hoja de pagos (versión 2)
+// Manda esta hoja a tu app para que programe los recordatorios de pago,
+// y anota aquí lo que marques en la app (ya pagó / no pagó).
 // 1) Guarda (💾).  2) Arriba elige «conectar» y toca ▶ Ejecutar. Acepta los permisos.
 const MULTIWA_URL = '${location.origin}/hoja/sync'
 const MULTIWA_LLAVE = '${key}'
+const MULTIWA_VERSION = 2
 
 function conectar() {
   for (const t of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(t)
   ScriptApp.newTrigger('alCambiar').forSpreadsheet(SpreadsheetApp.getActive()).onChange().create()
   ScriptApp.newTrigger('mandarAMultiWA').timeBased().everyMinutes(5).create()
+  ScriptApp.newTrigger('revisarCambios').timeBased().everyMinutes(1).create()
   mandarAMultiWA()
 }
 
@@ -3151,18 +3189,57 @@ function mandarAMultiWA() {
   try { mandar_() } finally { lock.releaseLock() }
 }
 
+// Cada minuto: si marcaste algo en la app, se anota aquí
+function revisarCambios() {
+  const lock = LockService.getScriptLock()
+  if (!lock.tryLock(1000)) return
+  try {
+    const r = UrlFetchApp.fetch(MULTIWA_URL.replace(/sync$/, 'cambios'), { headers: { 'X-Hoja-Llave': MULTIWA_LLAVE }, muteHttpExceptions: true })
+    if (r.getResponseCode() !== 200) return
+    const res = JSON.parse(r.getContentText())
+    if (res.cambios && res.cambios.length) mandar_(anotar_(res))
+  } finally { lock.releaseLock() }
+}
+
 // Solo la primera hoja (la de los pagos); las demás no se mandan
-function mandar_() {
-  const libro = SpreadsheetApp.getActive(), hoja = libro.getSheets()[0], zona = libro.getSpreadsheetTimeZone()
+function mandar_(anotados) {
+  const libro = SpreadsheetApp.getActive(), hoja = libro.getSheets()[0]
+  const cuerpo = { version: MULTIWA_VERSION, hojas: [{ nombre: hoja.getName(), filas: leer_(hoja, libro.getSpreadsheetTimeZone()) }], aplicados: anotados || [] }
+  const r = UrlFetchApp.fetch(MULTIWA_URL, { method: 'post', contentType: 'application/json', headers: { 'X-Hoja-Llave': MULTIWA_LLAVE }, payload: JSON.stringify(cuerpo), muteHttpExceptions: true })
+  console.log(r.getResponseCode() + ' ' + r.getContentText().slice(0, 300))
+  if (anotados || r.getResponseCode() !== 200) return
+  const res = JSON.parse(r.getContentText())
+  if (res.cambios && res.cambios.length) mandar_(anotar_(res))
+}
+
+function leer_(hoja, zona) {
   const filas = hoja.getLastRow(), columnas = hoja.getLastColumn()
-  let datos = []
-  if (filas > 0 && columnas > 0) {
-    const rango = hoja.getRange(1, 1, filas, columnas), valores = rango.getValues(), texto = rango.getDisplayValues()
-    datos = valores.map((f, i) => f.map((v, j) =>
-      v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : typeof v === 'number' || typeof v === 'boolean' ? v : texto[i][j]))
+  if (!filas || !columnas) return []
+  const rango = hoja.getRange(1, 1, filas, columnas), valores = rango.getValues(), texto = rango.getDisplayValues()
+  return valores.map((f, i) => f.map((v, j) =>
+    v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : typeof v === 'number' || typeof v === 'boolean' ? v : texto[i][j]))
+}
+
+// Ya pagó: PAGADO = el monto de la fila · No pagó: BROKEN = el monto · Pendiente: se borran las dos
+function anotar_(res) {
+  const libro = SpreadsheetApp.getActive(), hoja = libro.getSheets()[0], c = res.columnas
+  const datos = leer_(hoja, libro.getSpreadsheetTimeZone()), hechos = []
+  const tel = v => { const d = String(v).replace(/\\D/g, ''); return d.length >= 10 ? d.slice(-10) : d }
+  const esa = (n, x, fechas) => n > c.encabezado && n <= datos.length && tel(datos[n - 1][c.tel - 1]) === x.tel && fechas.indexOf(String(datos[n - 1][c.fecha - 1])) >= 0
+  for (const x of res.cambios) {
+    const fechas = [x.fecha].concat((x.filas || []).map(f => String(f.d)))
+    let filas = (x.filas || []).map(f => f.f).filter(n => esa(n, x, fechas))
+    if (!filas.length) filas = datos.map((f, i) => i + 1).filter(n => esa(n, x, fechas))
+    for (const n of filas) {
+      const monto = c.monto ? datos[n - 1][c.monto - 1] : ''
+      const valor = typeof monto === 'number' && monto > 0 ? monto : 'SI'
+      if (c.pagado) hoja.getRange(n, c.pagado).setValue(x.estado === 'pagado' ? valor : '')
+      if (c.broken) hoja.getRange(n, c.broken).setValue(x.estado === 'no_pago' ? valor : '')
+    }
+    hechos.push({ id: x.id, filas: filas.length })
   }
-  const r = UrlFetchApp.fetch(MULTIWA_URL, { method: 'post', contentType: 'application/json', headers: { 'X-Hoja-Llave': MULTIWA_LLAVE }, payload: JSON.stringify({ hojas: [{ nombre: hoja.getName(), filas: datos }] }), muteHttpExceptions: true })
-  console.log(r.getResponseCode() + ' ' + r.getContentText())
+  SpreadsheetApp.flush()
+  return hechos
 }
 `
 }
@@ -3172,7 +3249,7 @@ function sheetPreview(tpl, days) {
 	const v = { nombre: 'José', nombre_completo: 'José Antonio Marcos Alvarado', monto: '$3,000', fecha: 'miércoles 23 de diciembre', cuando: days === 0 ? 'hoy' : 'mañana' }
 	return String(tpl || '').replace(/\{(nombre_completo|nombre|monto|fecha|cuando)\}/gi, (m, k) => v[k.toLowerCase()]).trim()
 }
-const SHEET_STATUS = { nochat: '⚠️ No hay chat con ninguno de tus números', idle: 'Sin mensajes por mandar', paid: '✅ Pagó: ya no se le manda', skip: '🚫 Pediste no mandarle', past: 'Ya pasó la fecha', gone: 'Ya no está en tu hoja' }
+const SHEET_STATUS = { nochat: '⚠️ No hay chat con ninguno de tus números', idle: 'Sin mensajes por mandar', paid: '✅ Pagó: ya no se le manda', broken: '❌ No pagó: ya no se le manda', skip: '🚫 Pediste no mandarle', past: 'Ya pasó la fecha', gone: 'Ya no está en tu hoja' }
 // «PERLA DEL MAR» → «Perla del Mar» (de, del, la, los… en minúscula)
 const titleName = s => String(s || '').trim().toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/(?<=\s)(De|Del|La|Las|Los|Y)(?=\s)/g, w => w.toLowerCase())
 // De 7:00 a 21:30 cada media hora (por ley, de 7 a 22 h en la hora del cliente)
@@ -3213,10 +3290,11 @@ function renderSheet() {
 		: last?.error ? [`⚠️ ${last.error}`, `Última lectura ${seenAgo(last.at)}. Corrígelo en tu hoja y se lee sola.`]
 		: !last ? ['⏳ Esperando tu hoja', 'Sigue los pasos de abajo.']
 		: ['✅ Conectada', `Leída ${seenAgo(last.at)} · ${last.sheets.map(esc).join(', ')} · ${last.promises} ${last.promises === 1 ? 'promesa' : 'promesas'}`]
+	const oldCode = Boolean(key && last && !last.error && (last.version || 1) < 2)
 	const groups = [
 		['Sin chat con tus números', promises.filter(p => p.status === 'nochat'), 'Toca una para elegir desde qué número mandarle.'],
 		['Próximos mensajes', promises.filter(p => p.status === 'scheduled'), ''],
-		['Pagadas y sin mensajes por mandar', promises.filter(p => !['nochat', 'scheduled'].includes(p.status)), '']
+		['Sin mensajes por mandar', promises.filter(p => !['nochat', 'scheduled'].includes(p.status)), '']
 	]
 	const steps = `
 		<ol class="sh-steps">
@@ -3224,16 +3302,17 @@ function renderSheet() {
 			<li>La app lee solo la <b>primera hoja</b>: ahí deben estar <b>NOMBRE</b>, <b>CELULAR</b> (o TELÉFONO, 10 dígitos), <b>FECHA DE PAGO</b> y <b>PAGADO</b>. El encabezado puede estar más abajo, con tu resumen arriba.</li>
 			<li>En la hoja ve a <b>Extensiones › Apps Script</b>, borra lo que aparezca, pega el código y guarda 💾.</li>
 			<li>Arriba elige <b>conectar</b> y toca <b>▶ Ejecutar</b>. Google te pide permiso: <b>Revisar permisos</b> › tu cuenta › <b>Configuración avanzada</b> › <b>Ir a…</b> › <b>Permitir</b>. Es tu propio código: solo manda tu hoja a tu app.</li>
-			<li>En unos segundos aquí verás tus promesas. Desde ahí cada cambio llega solo (y además cada 5 minutos).</li>
+			<li>En unos segundos aquí verás tus promesas. Desde ahí cada cambio llega solo (y además cada 5 minutos), y lo que marques en la app (pagó / no pagó) se anota solo en tu hoja.</li>
 		</ol>
 		<pre class="sh-code" id="sh-code">${esc(sheetScript(key))}</pre>
 		<div class="group"><button class="btn" data-act="sh-copy">Copiar código</button><button class="btn danger" data-act="sh-rekey">Cambiar llave</button></div>
 		<p class="hint">Si cambias la llave, el código viejo deja de funcionar: vuelve a pegar el nuevo en Apps Script.</p>`
 	el.innerHTML = `
 		<div class="group"><div class="item"><span class="grow">${state[0]}<small>${state[1]}</small></span></div></div>
+		${oldCode ? '<p class="hint">⚠️ Tu hoja tiene el código anterior: cópialo otra vez (abajo), pégalo en Apps Script en lugar del que tienes y vuelve a ejecutar «conectar». Así lo que marques en la app (pagó / no pagó) se anota solo en tu hoja.</p>' : ''}
 		${!key ? `<div class="group" style="margin-top:14px"><button class="btn" data-act="sh-connect">Conectar mi hoja de Google</button></div>
 			<p class="hint">La hoja sigue siendo tuya y privada: un pequeño código dentro de ella le manda los cambios a tu app.</p>`
-		: last && !last.error ? `<details class="sh-how"><summary class="section">Cómo conectarla otra vez</summary>${steps}</details>`
+		: last && !last.error ? `<details class="sh-how"${oldCode ? ' open' : ''}><summary class="section">Cómo conectarla otra vez</summary>${steps}</details>`
 		: `<div class="section">Cómo conectarla</div>${steps}`}
 
 		<div class="section">Cuándo se le manda</div>
@@ -3268,6 +3347,11 @@ function sheetRowMenu(key) {
 	if (p.convKey) actions.push({ text: 'Abrir chat', act: 'sh-open', val: p.convKey })
 	if (['scheduled', 'nochat', 'idle'].includes(p.status)) actions.push({ text: p.accountId ? 'Mandar desde otro número' : 'Elegir desde qué número', act: 'sh-pick', val: key })
 	if (p.status === 'skip' || p.sends.some(s => s.removed)) actions.push({ text: 'Volver a programarle', act: 'sh-unskip', val: key })
+	if (p.status !== 'gone') {
+		if (p.state !== 'paid') actions.push({ text: '✅ Ya pagó', act: 'sp-set', val: `paid@@${key}` })
+		if (p.state !== 'broken') actions.push({ text: '❌ No pagó', act: 'sp-set', val: `broken@@${key}` })
+		if (p.state !== 'pending') actions.push({ text: 'Quitar la marca (pendiente)', act: 'sp-set', val: `pending@@${key}` })
+	}
 	if (['scheduled', 'nochat', 'idle'].includes(p.status)) actions.push({ text: 'No mandarle', act: 'sh-skip', val: key, danger: true })
 	actionSheet(`${titleName(p.name) || '+52 ' + p.phone} · paga el ${shortDay(p.date)}`, actions)
 }
@@ -4010,6 +4094,17 @@ document.addEventListener('click', async e => {
 		case 'sh-acc': {
 			const i = val.indexOf('@@')
 			try { await api('POST', `/sheet/promises/${enc(val.slice(i + 2))}/account`, { accountId: Number(val.slice(0, i)) }); toast('Listo: se le manda desde ese número'); loadSheet() } catch (err) { toast(err.message) }
+			return
+		}
+		case 'sp-set': {
+			const i = val.indexOf('@@'), status = val.slice(0, i)
+			try {
+				const r = await api('POST', `/sheet/promises/${enc(val.slice(i + 2))}/status`, { status })
+				const what = { paid: 'Marcada como pagada', broken: 'Marcada como no pagada', pending: 'Quedó pendiente' }[status]
+				toast(r.version >= 2 ? `${what}${r.promise.pendingEdit ? ': se anota en tu hoja en menos de un minuto' : ''}` : `${what} en la app. Para que se anote solo en tu hoja, actualiza su código (Ajustes › Hoja de pagos)`, 6000)
+				refreshCiPromises()
+				if (route().name === 'sheet') loadSheet()
+			} catch (err) { toast(err.message) }
 			return
 		}
 		case 'sh-skip': case 'sh-unskip': {
