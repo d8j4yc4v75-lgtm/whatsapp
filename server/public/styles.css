@@ -1366,11 +1366,11 @@ html.kb .chat-page .composer { padding-bottom: 6px; }
 .chat-page .composer .from .from-x { display: grid; place-items: center; flex-shrink: 0; margin-left: 2px; color: var(--muted); }
 .chat-page .composer .from .from-x .ic { width: 14px; height: 14px; stroke-width: 2.3; }
 .chat-page.from-min .composer .from { display: none; }
-/* Celular: donde iba el micrófono va la bolita de la cuenta (inicial en su color); al escribir se vuelve el botón de enviar */
+/* Celular: donde iba el micrófono va la bolita de la cuenta (orilla verde, inicial en el color de la cuenta); al escribir se vuelve el botón de enviar */
 .chat-page .compose-row #send-btn.acc {
 	position: relative; color: var(--c); font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1; transition: transform 0.15s;
 	background: var(--wa-glass) !important; -webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur);
-	box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent), var(--wa-glass-edge) !important;
+	box-shadow: inset 0 0 0 2px var(--wa-green), var(--wa-glass-edge) !important;
 }
 .chat-page .compose-row #send-btn.acc:active { transform: scale(0.92); }
 .chat-page .compose-row #send-btn.acc.off::after { content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--chat-bg); }
