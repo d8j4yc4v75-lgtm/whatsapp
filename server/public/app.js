@@ -1007,7 +1007,8 @@ async function renderChat(jid, full) {
 			<div class="msgs" id="msgs"></div>
 			<footer class="composer">
 				<div class="qr-pop" id="qr-pop" hidden></div>
-				<div class="from">Enviando desde <span id="from"></span></div>
+				<div class="from" data-act="from-min"><span class="from-t">Enviando desde <span id="from"></span></span><span class="from-x">${IC.chevron}</span></div>
+				<button type="button" class="from-dot" id="from-dot" data-act="from-max"></button>
 				<div class="suggest" id="suggest" hidden></div>
 				<div class="hint24" id="hint24" hidden>Pasaron más de 24 h desde el último mensaje del cliente: solo puedes enviar una <a href="#" data-act="tpl-chat">plantilla 📋</a>.</div>
 				<div class="compose-row" id="compose-row"></div>
@@ -1016,6 +1017,8 @@ async function renderChat(jid, full) {
 			</footer>`
 		watchChatInsets()
 		renderComposer()
+		// En el celular «Enviando desde» puede estar escondido a la derecha (se recuerda)
+		$('#chat-page')?.classList.toggle('from-min', store.get('fromMin', false))
 		bindMsgPress($('#msgs'))
 		$('#file').onchange = $('#cam').onchange = e => {
 			const f = e.target.files[0]
@@ -1573,6 +1576,14 @@ function renderFrom() {
 	const labels = (c?.labelIds || []).map(label).filter(Boolean).map(l => ` · <span class="sub-lab" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')
 	// Desde qué número se le escribe (con el color de la cuenta) y sus etiquetas: abajo, arriba de la barra de escribir
 	el.innerHTML = `<span class="sub-acc" style="--c:${esc(a?.color || '#8E8E93')}">${esc(a?.name || '?')}</span>${a && a.status !== 'connected' ? ` <span class="sub-off">· ${statusText(a)}</span>` : ''}${labels}`
+	// Escondido a la derecha: bolita con la inicial de la cuenta en su color (sin «Lic.», «Ing.»…) y punto rojo si está sin vincular
+	const dot = $('#from-dot')
+	if (dot) {
+		dot.textContent = ([...(a?.name || '?').replace(/^(lic|ing|dr|dra|sr|sra|srta|mtro|mtra)\.?\s+/i, '').trim()][0] || '?').toUpperCase()
+		dot.style.setProperty('--c', a?.color || '#8E8E93')
+		dot.classList.toggle('off', Boolean(a && a.status !== 'connected'))
+		dot.setAttribute('aria-label', `Enviando desde ${a?.name || '?'}. Tocar para ver`)
+	}
 	const hint = $('#hint24')
 	if (hint) {
 		const closed = a?.kind === 'cloud' && !windowOpen(S.active)
@@ -4330,6 +4341,26 @@ document.addEventListener('click', async e => {
 		case 'note': return openNote()
 		case 'reminder': return openReminder()
 		case 'banners-toggle': store.set('bannersMin', !store.get('bannersMin', false)); return renderChatHeader()
+		// «Enviando desde» (solo celular): se desliza a la derecha y queda la bolita; al tocarla vuelve a salir
+		case 'from-min': {
+			const page = $('#chat-page'), pill = page && $('.composer .from', page)
+			if (!pill || isWide()) return
+			store.set('fromMin', true)
+			const pop = () => { page.classList.add('from-min'); if (!reduceMotion()) $('#from-dot')?.animate?.([{ transform: 'translateX(-18px) scale(0.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.3)' }) }
+			if (reduceMotion() || !pill.animate) return pop()
+			const a = pill.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(60px) scale(0.9)', opacity: 0 }], { duration: 180, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' })
+			a.onfinish = () => { pop(); a.cancel() }
+			return
+		}
+		case 'from-max': {
+			const page = $('#chat-page')
+			if (!page) return
+			store.set('fromMin', false)
+			page.classList.remove('from-min')
+			const pill = $('.composer .from', page)
+			if (pill?.animate && !reduceMotion()) pill.animate([{ transform: 'translateX(60px) scale(0.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' })
+			return
+		}
 		case 'rem-del': {
 			try {
 				const updated = await api('DELETE', `/reminders/${val}`)

@@ -1354,9 +1354,29 @@ html.kb .chat-page .composer { padding-bottom: 6px; }
 .chat-page .compose-row .round.rec .ic { width: 20px; height: 20px; margin-left: 2px; color: #fff; }
 /* «Enviando desde»: píldora chiquita de vidrio arriba de la barra, como el estado de WhatsApp */
 .chat-page .composer .from {
-	display: inline-block; max-width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 3px 11px; font-size: 13px; line-height: 18px;
+	display: inline-flex; align-items: center; vertical-align: top; max-width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 3px 5px 3px 11px; font-size: 13px; line-height: 18px;
 	border-radius: 12px; background: var(--wa-glass); -webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
+	cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 0.15s;
 }
+.chat-page .composer .from:active { transform: scale(0.96); }
+.chat-page .composer .from .from-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Flechita: se esconde a la derecha */
+.from-x, .from-dot { display: none; }
+.chat-page .composer .from .from-x { display: grid; place-items: center; flex-shrink: 0; margin-left: 2px; color: var(--muted); }
+.chat-page .composer .from .from-x .ic { width: 14px; height: 14px; stroke-width: 2.3; }
+/* Escondido: bolita de vidrio con la inicial de la cuenta en su color, arriba del micrófono */
+.chat-page.from-min .composer .from { display: none; }
+.chat-page.from-min .from-dot {
+	display: grid; place-items: center; position: absolute; right: 23px; top: -28px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+	font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 1; color: var(--c); cursor: pointer; -webkit-tap-highlight-color: transparent;
+	background: var(--wa-glass); -webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur);
+	box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent), var(--wa-glass-edge);
+}
+.chat-page.from-min .from-dot::before { content: ""; position: absolute; inset: -9px; }
+.chat-page.from-min .from-dot:active { transform: scale(0.9); }
+.chat-page.from-min .from-dot.off::after { content: ""; position: absolute; top: -1px; right: -1px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 1.5px var(--chat-bg); }
+/* Que la bolita no tape la hora de la última burbuja */
+.chat-page.from-min .msgs { padding-bottom: calc(var(--chat-bottom, 60px) + 32px); }
 /* Avisos de arriba de la barra (sugerencia del asistente, ventana de 24 h): en una cápsula para que se lean sobre el fondo */
 .chat-page .suggest:not([hidden]):not(:empty), .chat-page .hint24:not([hidden]) {
 	margin: 0 0 8px; padding: 7px 12px; border-radius: 18px; background: var(--wa-glass);
