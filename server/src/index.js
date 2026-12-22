@@ -729,6 +729,7 @@ const baileysSession = req => {
 }
 app.post('/api/messages/:id/:msgId/edit', route(req => baileysSession(req).editMessage(req.params.msgId, req.body.text)))
 app.post('/api/messages/:id/:msgId/delete', route(req => baileysSession(req).deleteForEveryone(req.params.msgId)))
+app.post('/api/messages/:id/:msgId/resend', route(req => baileysSession(req).resendSame(req.params.msgId)))
 
 // ---- Perfil de WhatsApp de cada número (foto, nombre, info) ----
 app.get('/api/accounts/:id/profile', route(req => baileysSession(req).getProfile()))

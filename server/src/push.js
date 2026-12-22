@@ -33,6 +33,25 @@ export function onPush(fn) {
 	return () => listeners.delete(fn)
 }
 
+// Número como en la app: +52 1 782 883 7537
+export function fmtPhone(p) {
+	const d = String(p || '').replace(/\D/g, '')
+	if (!d) return ''
+	if (/^521\d{10}$/.test(d)) return `+52 1 ${d.slice(3, 6)} ${d.slice(6, 9)} ${d.slice(9)}`
+	if (/^52\d{10}$/.test(d)) return `+52 ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}`
+	if (/^1\d{10}$/.test(d)) return `+1 ${d.slice(1, 4)} ${d.slice(4, 7)} ${d.slice(7)}`
+	return '+' + d
+}
+
+/** Título de la notificación, como en WhatsApp: solo quién escribe (sin la cuenta por la que llegó) */
+export function chatTitle(conv, jid = conv?.jid) {
+	if (conv?.isGroup) return conv.name || 'Grupo'
+	const name = conv?.savedName || conv?.name
+	if (name) return name
+	const phone = conv?.phone || (/@s\.whatsapp\.net$/.test(jid || '') ? jid.split('@')[0] : '')
+	return phone ? fmtPhone(phone) : 'Número oculto'
+}
+
 export function sendPush({ title, body, jid, url, badge }) {
 	for (const fn of listeners) { try { fn({ title, body, jid, url, badge }) } catch {} }
 	const subs = db.prepare('SELECT endpoint, data FROM push_subscriptions').all()

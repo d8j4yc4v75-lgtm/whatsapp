@@ -16,7 +16,7 @@ self.addEventListener('push', event => {
 			tag: data.jid || data.url || 'multiwa',
 			renotify: true,
 			icon: '/icons/icon-192.png',
-			badge: '/icons/icon-192.png',
+			badge: '/icons/badge-96.png',
 			data: { jid: data.jid, url: data.url }
 		})
 	})())

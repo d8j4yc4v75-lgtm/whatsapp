@@ -1,6 +1,6 @@
 import { db } from './db.js'
 import { note } from './sessions.js'
-import { sendPush } from './push.js'
+import { chatTitle, sendPush } from './push.js'
 import { setRest } from './health.js'
 import { CloudSession, normalizePhone } from './cloud.js'
 import { goodLocalTime, localHour } from './smart.js'
@@ -140,7 +140,7 @@ function startReminders(manager) {
 					const { accountId, jid } = parseKey(r.conv_key)
 					conv = manager.conversation(accountId, jid)
 				} catch {}
-				const who = conv?.name || (conv?.phone ? '+' + conv.phone : 'Cliente')
+				const who = conv ? chatTitle(conv) : 'Cliente'
 				sendPush({ title: `⏰ ${who}`, body: r.text || 'Recordatorio', jid: r.conv_key, badge: manager.totalUnread() })
 				manager.emit('event', { type: 'reminder', data: { key: r.conv_key, text: r.text, name: who } })
 				if (conv) manager.emit('event', { type: 'conversation.update', data: manager.conversation(conv.accountId, conv.jid) })
@@ -160,7 +160,7 @@ let sendingScheduled = false
 
 function finishScheduled(manager, r, conv, ok, result) {
 	db.prepare('UPDATE reminders SET done = 1, result = ?, done_at = ? WHERE id = ?').run(result, Date.now(), r.id)
-	const who = conv?.name || (conv?.phone ? '+' + conv.phone : 'Cliente')
+	const who = conv ? chatTitle(conv) : 'Cliente'
 	if (!ok) sendPush({ title: `⚠️ ${who}`, body: `No se envió el mensaje programado: ${result}.`, jid: r.conv_key, badge: manager.totalUnread() })
 	manager.emit('event', { type: 'scheduled', data: { key: r.conv_key, name: who, ok, result } })
 	if (conv) manager.emit('event', { type: 'conversation.update', data: manager.conversation(conv.accountId, conv.jid) || conv })

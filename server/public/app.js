@@ -1803,6 +1803,8 @@ function openMsgMenu(m) {
 	const canChange = m.fromMe && !m.deleted && account(m.accountId)?.kind !== 'cloud'
 	const acts = []
 	if (m.fromMe && m.status === 0 && m.type === 'text' && m.text) acts.push({ act: 'msg-resend', text: 'Reenviar', icon: IC.send })
+	// Se quedó con el reloj: se manda otra vez con el mismo identificador (si ya le había llegado, no lo ve repetido)
+	if (canChange && m.status === 1 && age > 2 * 60000) acts.push({ act: 'msg-resend-same', text: 'Volver a enviar', icon: IC.send })
 	if (m.text && !m.deleted) acts.push({ act: 'msg-copy', text: 'Copiar', icon: IC.copy })
 	if (canChange && m.type === 'text' && age < 15 * 60000) acts.push({ act: 'msg-edit', text: 'Editar', icon: IC.pencil })
 	if (canChange && age < 2 * 864e5) acts.push({ act: 'msg-delete', text: 'Eliminar para todos', icon: IC.trash, danger: true })
@@ -4146,6 +4148,11 @@ document.addEventListener('click', async e => {
 				const sent = await api('POST', '/send', { accountId: m.accountId, jid: m.jid, text: m.text })
 				insertMsg(sent); renderMessages(true); toast('Reenviado')
 			} catch (err) { toast(err.message) }
+			return
+		}
+		case 'msg-resend-same': {
+			const m = S.menuMsg; if (!m) return
+			try { insertMsg(await api('POST', `/messages/${m.accountId}/${enc(m.id)}/resend`)); renderMessages(false); toast('Enviado otra vez') } catch (err) { toast(err.message, 6000) }
 			return
 		}
 		case 'msg-copy': {

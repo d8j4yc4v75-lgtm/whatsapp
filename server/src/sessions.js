@@ -24,9 +24,9 @@ import makeWASocket, {
 } from 'baileys'
 import NodeCache from '@cacheable/node-cache'
 import { db } from './db.js'
-import { smartIncoming, INTENTS } from './smart.js'
+import { smartIncoming, INTENTS, localHour } from './smart.js'
 import { DATA_DIR } from './config.js'
-import { sendPush } from './push.js'
+import { chatTitle, sendPush } from './push.js'
 import { CloudSession, normalizePhone } from './cloud.js'
 import { clearAuth, hasAuth, useSqliteAuthState } from './auth-store.js'
 import { onLidMerged, repairLids, saveLidMapping } from './lidfix.js'
@@ -427,6 +427,9 @@ export class Session {
 		})
 		this.sock = sock
 		this.setStatus('connecting')
+		// WhatsApp confirma («ack») cada mensaje que le llega, pero la librería solo avisa cuando lo rechaza: sin esto el
+		// mensaje se quedaba con el reloj hasta que el cliente lo recibía (si tenía el teléfono apagado, para siempre)
+		sock.ws.on('CB:ack,class:message', node => { try { this.onServerAck(node.attrs || {}) } catch (e) { note(this.accountId, 'ack-error', e.message) } })
 
 		sock.ev.on('creds.update', saveCreds)
 		sock.ev.on('connection.update', u => this.onConnection(u))
@@ -504,6 +507,7 @@ export class Session {
 			this.loggedOutRetries = 0
 			const phone = this.sock.user?.id ? jidNormalizedUser(this.sock.user.id).split('@')[0] : null
 			note(this.accountId, 'open')
+			this.connectedAt = Date.now()
 			markLinked(this.accountId)
 			this.setStatus('connected', phone)
 			this.probing = false
@@ -893,9 +897,9 @@ export class Session {
 				}
 			}
 			const conv = this.manager.conversation(this.accountId, jid)
-			const account = stmt.getAccount.get(this.accountId)
 			if (!conv?.muted && !conv?.archived) sendPush({
-				title: `${intent ? INTENTS[intent].tag + ' · ' : ''}${conv?.name || jid.split('@')[0]} · ${account?.name}`,
+				// Solo quién escribe; si el asistente entendió algo (pagó, promesa, queja…) va su emoji al inicio
+				title: `${intent ? INTENTS[intent].tag.split(' ')[0] + ' ' : ''}${chatTitle(conv, jid)}`,
 				body: (isGroup && row.sender_name ? `${row.sender_name}: ` : '') + preview(row),
 				jid: `${this.accountId}:${jid}`,
 				badge: this.manager.totalUnread()
@@ -995,6 +999,7 @@ export class Session {
 		if (this.sentContent.size > 200) this.sentContent.delete(this.sentContent.keys().next().value)
 		await this.relayReliable(jid, full.message, full.key.id, kind)
 		this.saveMessage(full, false)
+		this.track(full.key.id, jid, full.message)
 		const row = stmt.getMessage.get(this.accountId, full.key.id)
 		if (!row) throw new Error('Se mandó, pero no se pudo guardar en el chat. Actualiza la página.')
 		return this.manager.formatMessage(row)
@@ -1015,7 +1020,105 @@ export class Session {
 			const file = this.writeMedia(sent.key.id, localMedia.buffer, localMedia.mime, localMedia.fileName)
 			stmt.setMedia.run(file, this.accountId, sent.key.id)
 		}
+		this.track(sent.key.id, jid, sent.message)
 		return this.manager.formatMessage(stmt.getMessage.get(this.accountId, sent.key.id))
+	}
+
+	/** WhatsApp ya tiene el mensaje: pasa del reloj a una palomita (y deja de vigilarse) */
+	onServerAck({ id, error }) {
+		if (!id) return
+		this.outbox?.delete(id)
+		if (error) return // los rechazos llegan aparte como estado 0
+		if (!stmt.setStatus.run(2, this.accountId, id).changes) {
+			// Llegó antes de que el mensaje se guardara: se aplica al guardarlo
+			this.earlyAcks ||= new Map()
+			this.earlyAcks.set(id, Date.now())
+			if (this.earlyAcks.size > 300) this.earlyAcks.delete(this.earlyAcks.keys().next().value)
+			return
+		}
+		this.emitStatus(id)
+	}
+
+	emitStatus(id) {
+		const row = stmt.getMessage.get(this.accountId, id)
+		if (row?.from_me) this.manager.emit('event', { type: 'message.status', data: { accountId: this.accountId, id, status: row.status } })
+	}
+
+	/**
+	 * Vigila cada mensaje enviado hasta que WhatsApp confirme que le llegó. Si la conexión se cae justo al mandarlo
+	 * (el mensaje se pierde sin error), se vuelve a mandar solo con el mismo identificador (el cliente nunca lo ve
+	 * dos veces). Si no se puede en 20 minutos, queda como «No enviado».
+	 */
+	track(id, jid, message) {
+		if (!id || !message) return
+		this.sentContent ||= new Map()
+		this.sentContent.set(id, message)
+		if (this.sentContent.size > 200) this.sentContent.delete(this.sentContent.keys().next().value)
+		if (this.earlyAcks?.delete(id)) { stmt.setStatus.run(2, this.accountId, id); this.emitStatus(id); return }
+		this.outbox ||= new Map()
+		this.outbox.set(id, { jid, message, sock: this.sock, at: Date.now(), first: Date.now(), tries: 0 })
+		if (!this.outboxTimer) {
+			this.outboxTimer = setInterval(() => this.checkOutbox().catch(e => note(this.accountId, 'outbox-error', e.message)), 15000)
+			this.outboxTimer.unref?.()
+		}
+	}
+
+	async checkOutbox() {
+		if (!this.outbox?.size || this.outboxBusy) return
+		this.outboxBusy = true
+		try {
+			for (const [id, e] of [...this.outbox]) {
+				const row = stmt.getMessage.get(this.accountId, id)
+				// Ya tiene palomita (o se entregó, lo rechazó WhatsApp o se borró)
+				if (!row || row.status !== 1 || row.deleted) { this.outbox.delete(id); continue }
+				const now = Date.now()
+				if (e.tries >= 3 || now - e.first > 20 * 60e3) {
+					this.outbox.delete(id)
+					this.notSent(row, 'No llegó a WhatsApp: se cayó la conexión del número. Vuelve a enviarlo.')
+					continue
+				}
+				const sock = this.sock
+				if (!sock || this.status !== 'connected') continue
+				// Con la misma conexión se espera más (a veces la confirmación tarda); si se reconectó, se manda ya
+				if (now - Math.max(e.at, this.connectedAt || 0) < (e.sock === sock ? 90e3 : 15e3)) continue
+				// Nunca fuera del horario legal (7 a 22 h en la hora del cliente)
+				const h = localHour(String(row.jid).split('@')[0], now)
+				if (h < 7 || h >= 22) {
+					this.outbox.delete(id)
+					this.notSent(row, 'No llegó a WhatsApp y ya es fuera de horario (7 a 22 h del cliente). Vuelve a enviarlo mañana.')
+					continue
+				}
+				e.tries++
+				e.at = now
+				e.sock = sock
+				note(this.accountId, 'reenvio', `${id} intento ${e.tries}`)
+				try { await sock.relayMessage(e.jid, e.message, { messageId: id }) } catch (err) { note(this.accountId, 'send-error', `reenvío: ${err.message}`) }
+				await new Promise(r => setTimeout(r, 2000 + Math.random() * 4000))
+			}
+		} finally {
+			this.outboxBusy = false
+		}
+	}
+
+	notSent(row, why) {
+		stmt.forceStatus.run(0, why, this.accountId, row.id)
+		this.emitStatus(row.id)
+		// Si era de un envío masivo, queda como fallido para poder usar «Reintentar fallidos»
+		try { db.prepare("UPDATE campaign_items SET status = 'failed', error = ? WHERE message_id = ? AND status = 'sent'").run(why, row.id) } catch {}
+	}
+
+	/** «Volver a enviar» un mensaje que se quedó con el reloj: mismo identificador, así nunca llega repetido */
+	async resendSame(id) {
+		const row = stmt.getMessage.get(this.accountId, id)
+		if (!row || !row.from_me) throw new Error('No se encontró el mensaje')
+		if (row.status !== 1) return this.manager.formatMessage(row)
+		const message = this.sentContent?.get(id) || (row.raw ? JSON.parse(row.raw, BufferJSON.reviver).message : row.text ? { extendedTextMessage: { text: row.text } } : null)
+		if (!message) throw new Error('Este mensaje no se puede volver a enviar')
+		const sock = this.requireSocket()
+		await sock.relayMessage(row.remote_jid, message, { messageId: id })
+		note(this.accountId, 'reenvio', `${id} a mano`)
+		this.track(id, row.remote_jid, message)
+		return this.manager.formatMessage(stmt.getMessage.get(this.accountId, id))
 	}
 
 	/** Ubicación normal de WhatsApp (pin con nombre y dirección) */
@@ -1226,12 +1329,14 @@ export class Session {
 
 	async stop() {
 		this.stopped = true
+		clearInterval(this.outboxTimer); this.outboxTimer = null
 		try { this.sock?.end(undefined) } catch {}
 		this.sock = null
 	}
 
 	async logout() {
 		this.stopped = true
+		clearInterval(this.outboxTimer); this.outboxTimer = null
 		try { await this.sock?.logout() } catch {}
 		this.sock = null
 		clearAuth(this.accountId, this.authDir)

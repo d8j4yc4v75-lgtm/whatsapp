@@ -1,0 +1,15 @@
+<!-- Ícono de MultiWA (original): fuente de los PNG de esta carpeta -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#45DB8C"/><stop offset="1" stop-color="#0A9A5C"/></linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0" r="0.85"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="front" gradientUnits="userSpaceOnUse" x1="0" y1="300" x2="0" y2="800"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6f6ec"/></linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#04471f" flood-opacity=".32"/></filter>
+<filter id="sh2" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#04471f" flood-opacity=".16"/></filter>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/><rect width="1024" height="1024" fill="url(#glow)"/>
+<g transform="translate(0 0) scale(1)">
+<g filter="url(#sh2)"><g opacity=".42" fill="#fff"><ellipse cx="619" cy="392" rx="238" ry="202"/><path d="M839.6 467.8 C838 525.3 833.2 569.8 845.1 600.1 C804.6 602.1 761.8 592 730.9 570.4 Z"/></g></g>
+<g fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="5"><ellipse cx="619" cy="392" rx="238" ry="202"/><path stroke="none" d="M839.6 467.8 C838 525.3 833.2 569.8 845.1 600.1 C804.6 602.1 761.8 592 730.9 570.4 Z"/></g>
+<g filter="url(#sh)" fill="url(#front)"><ellipse cx="449" cy="540" rx="282" ry="242"/><path d="M187.6 630.8 C189.6 699.7 195.2 753 181.1 789.3 C229 791.7 279.8 779.6 316.5 753.7 Z"/></g>
+</g></svg>

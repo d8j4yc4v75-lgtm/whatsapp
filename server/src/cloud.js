@@ -3,7 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { db } from './db.js'
 import { MEDIA_DIR, note, preview, stmt } from './sessions.js'
-import { sendPush } from './push.js'
+import { chatTitle, sendPush } from './push.js'
 import { smartIncoming, INTENTS } from './smart.js'
 
 // API oficial de WhatsApp (Cloud API de Meta)
@@ -344,9 +344,8 @@ export class CloudSession {
 				}
 			}
 			const conv = this.manager.conversation(this.accountId, row.jid)
-			const account = stmt.getAccount.get(this.accountId)
 			if (!conv?.muted) sendPush({
-				title: `${intent ? INTENTS[intent].tag + ' · ' : ''}${conv?.name || '+' + row.jid.split('@')[0]} · ${account?.name}`,
+				title: `${intent ? INTENTS[intent].tag.split(' ')[0] + ' ' : ''}${chatTitle(conv, row.jid)}`,
 				body: preview(row),
 				jid: `${this.accountId}:${row.jid}`,
 				badge: this.manager.totalUnread()
