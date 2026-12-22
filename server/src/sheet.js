@@ -37,6 +37,9 @@ try { db.exec('ALTER TABLE reminders ADD COLUMN source TEXT') } catch {}
 try { db.exec('ALTER TABLE sheet_promises ADD COLUMN broken INTEGER NOT NULL DEFAULT 0') } catch {}
 try { db.exec('ALTER TABLE sheet_promises ADD COLUMN sheet_state TEXT') } catch {}
 try { db.exec('ALTER TABLE sheet_promises ADD COLUMN rows TEXT') } catch {}
+// Cuánto pagó (lo que marcaste en la app o lo que dice PAGADO) y lo último que se vio en la hoja
+try { db.exec('ALTER TABLE sheet_promises ADD COLUMN paid_amount REAL') } catch {}
+try { db.exec('ALTER TABLE sheet_promises ADD COLUMN sheet_paid REAL') } catch {}
 // Lo que marcaste en la app y el código de la hoja todavía no anota
 db.exec(`CREATE TABLE IF NOT EXISTS sheet_edits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,6 +49,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS sheet_edits (
   applied_at INTEGER,
   result TEXT
 )`)
+try { db.exec('ALTER TABLE sheet_edits ADD COLUMN amount REAL') } catch {}
 
 const setting = {
 	get: key => db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key)?.value,
@@ -287,7 +291,8 @@ function outcomeNote(p, outcome) {
 	const today = localDate(zoneOf(p.phone))
 	const next = db.prepare('SELECT * FROM sheet_promises WHERE phone = ? AND in_sheet = 1 AND paid = 0 AND broken = 0 AND pay_date >= ? AND key != ? ORDER BY pay_date LIMIT 1').get(p.phone, today, p.key)
 	const amt = x => x.amount ? ' ' + money(x.amount) : ''
-	const head = outcome === 'paid' ? `🤖 Pagó${amt(p)} (${shortDate(p.pay_date)}, según tu hoja)`
+	const paidAmt = p.paid_amount ? ` ${money(p.paid_amount)}${p.amount && p.amount !== p.paid_amount ? ' de ' + money(p.amount) : ''}` : amt(p)
+	const head = outcome === 'paid' ? `🤖 Pagó${paidAmt} (${shortDate(p.pay_date)}, según tu hoja)`
 		: outcome === 'broken' ? `🤖 No pagó su promesa${p.amount ? ' de ' + money(p.amount) : ''} (${shortDate(p.pay_date)})`
 		: `🤖 Promesa: pagar${amt(p)} el ${longDate(p.pay_date)}`
 	return head + (next && outcome !== 'pending' ? ` · próximo pago:${amt(next)} el ${longDate(next.pay_date)}` : '')
@@ -316,8 +321,8 @@ function syncChatPromises(onlyKey = null, touched = new Set()) {
 		const st = stateOf(p)
 		// Sin marca en la hoja no se toca (la app la da por incumplida al día siguiente), salvo que la desmarques en la app
 		const want = st === 'paid' ? 'kept' : st === 'broken' ? 'broken' : onlyKey ? 'pending' : r.status
-		if (want === r.status) continue
-		set.run(want, want === 'pending' ? null : now, r.id)
+		if (want === r.status && !onlyKey) continue
+		if (want !== r.status) set.run(want, want === 'pending' ? null : now, r.id)
 		changed.set(r.conv_key, [p, st])
 	}
 	for (const [convKey, [p, st]] of changed) {
@@ -328,14 +333,16 @@ function syncChatPromises(onlyKey = null, touched = new Set()) {
 }
 
 // ---- Lo que marcas en la app y el código de la hoja anota ----
-const pendingEdits = () => db.prepare(`SELECT e.id, e.key, e.status, p.phone, p.pay_date, p.rows FROM sheet_edits e JOIN sheet_promises p ON p.key = e.key
+const pendingEdits = () => db.prepare(`SELECT e.id, e.key, e.status, e.amount, p.phone, p.pay_date, p.rows FROM sheet_edits e JOIN sheet_promises p ON p.key = e.key
 	WHERE e.applied_at IS NULL AND e.created_at > ? AND p.in_sheet = 1 ORDER BY e.id LIMIT 200`).all(Date.now() - 7 * DAY)
 const ESTADO = { paid: 'pagado', broken: 'no_pago', pending: 'pendiente' }
-function changesForSheet() {
+function changesForSheet(version = sheetVersion()) {
 	const last = JSON.parse(setting.get('sheet_last') || 'null')
 	if (!last?.layout) return { cambios: [], columnas: null }
 	return {
-		cambios: pendingEdits().map(e => ({ id: e.id, estado: ESTADO[e.status], tel: e.phone, fecha: e.pay_date, filas: JSON.parse(e.rows || '[]') })),
+		// Un monto distinto al prometido solo lo sabe escribir el código versión 3
+		cambios: pendingEdits().filter(e => e.amount == null || version >= 3)
+			.map(e => ({ id: e.id, estado: ESTADO[e.status], tel: e.phone, fecha: e.pay_date, filas: JSON.parse(e.rows || '[]'), monto: e.amount ?? null })),
 		columnas: last.layout
 	}
 }
@@ -378,7 +385,8 @@ export function syncSheet(manager, body) {
 				continue
 			}
 			const broken = !paid && isBroken(cell(cols.broken))
-			rows.push({ phone, date, name, paid, broken, amount: parseMoney(cell(cols.amount)), gestion: parseDate(cell(cols.gestion)), at: { f: i + 1, d: typeof rawDate === 'string' ? rawDate.slice(0, 40) : rawDate } })
+			const paidAmt = paid ? parseMoney(cell(cols.paid)) : null
+			rows.push({ phone, date, name, paid, paidAmt, broken, amount: parseMoney(cell(cols.amount)), gestion: parseDate(cell(cols.gestion)), at: { f: i + 1, d: typeof rawDate === 'string' ? rawDate.slice(0, 40) : rawDate } })
 		}
 	}
 	const error = !found ? 'No encontré la columna FECHA DE PAGO en la primera hoja' : noPhone && !names.length ? 'Falta la columna CELULAR (o TELÉFONO) en tu hoja' : null
@@ -387,22 +395,23 @@ export function syncSheet(manager, body) {
 	const byKey = new Map()
 	for (const r of rows) {
 		const key = `${r.phone}|${r.date}`
-		const p = byKey.get(key) || { key, phone: r.phone, pay_date: r.date, name: '', anyName: '', pending: 0, unpaid: 0, brokenRows: 0, total: 0, gestion: null, rows: [] }
+		const p = byKey.get(key) || { key, phone: r.phone, pay_date: r.date, name: '', anyName: '', pending: 0, unpaid: 0, brokenRows: 0, total: 0, paidSum: 0, gestion: null, rows: [] }
 		// El saludo va para quien tiene el pago pendiente
 		if (!p.name && r.name && !r.paid) p.name = r.name
 		if (!p.anyName && r.name) p.anyName = r.name
 		if (r.amount) p.total += r.amount
+		if (r.paidAmt > 0) p.paidSum += r.paidAmt
 		if (!r.paid) { p.unpaid++; if (r.broken) p.brokenRows++; if (r.amount) p.pending += r.amount }
 		if (p.rows.length < 20) p.rows.push(r.at)
 		if (r.gestion && (!p.gestion || r.gestion > p.gestion)) p.gestion = r.gestion
 		byKey.set(key, p)
 	}
-	const cfg = sheetConfig(), touched = new Set()
+	const cfg = sheetConfig(), touched = new Set(), paidChanged = []
 	if (!error) {
 		db.transaction(() => {
 			const get = db.prepare('SELECT * FROM sheet_promises WHERE key = ?')
-			const ins = db.prepare('INSERT INTO sheet_promises (key, phone, pay_date, name, amount, gestion, paid, broken, sheet_state, rows, in_sheet, first_seen, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
-			const upd = db.prepare('UPDATE sheet_promises SET name = ?, amount = ?, gestion = ?, paid = ?, broken = ?, sheet_state = ?, rows = ?, in_sheet = 1, updated_at = ? WHERE key = ?')
+			const ins = db.prepare('INSERT INTO sheet_promises (key, phone, pay_date, name, amount, gestion, paid, broken, paid_amount, sheet_paid, sheet_state, rows, in_sheet, first_seen, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+			const upd = db.prepare('UPDATE sheet_promises SET name = ?, amount = ?, gestion = ?, paid = ?, broken = ?, paid_amount = ?, sheet_paid = ?, sheet_state = ?, rows = ?, in_sheet = 1, updated_at = ? WHERE key = ?')
 			for (const p of byKey.values()) {
 				const state = p.unpaid === 0 ? 'paid' : p.brokenRows === p.unpaid ? 'broken' : 'pending'
 				const amount = (p.unpaid === 0 ? p.total : p.pending) || null
@@ -410,9 +419,14 @@ export function syncSheet(manager, body) {
 				p.name ||= p.anyName
 				const cur = get.get(p.key)
 				// Si en la hoja cambió, manda la hoja; si no, se queda lo que marcaste en la app
-				const s = !cur || cur.sheet_state !== state ? state : stateOf(cur)
-				if (cur) upd.run(p.name, amount, p.gestion, s === 'paid' ? 1 : 0, s === 'broken' ? 1 : 0, state, rowsJson, now, p.key)
-				else ins.run(p.key, p.phone, p.pay_date, p.name, amount, p.gestion, s === 'paid' ? 1 : 0, s === 'broken' ? 1 : 0, state, rowsJson, now, now)
+				const changed = !cur || cur.sheet_state !== state
+				const s = changed ? state : stateOf(cur)
+				// Lo pagado: si cambió en la hoja, lo de la hoja; si no, lo que escribiste en la app
+				const sheetPaid = p.paidSum > 0 ? p.paidSum : null
+				const paidAmount = s !== 'paid' ? null : changed || (cur.sheet_paid ?? null) !== sheetPaid ? sheetPaid : cur.paid_amount
+				if (cur && s === 'paid' && stateOf(cur) === 'paid' && (cur.paid_amount ?? null) !== paidAmount) paidChanged.push(p.key)
+				if (cur) upd.run(p.name, amount, p.gestion, s === 'paid' ? 1 : 0, s === 'broken' ? 1 : 0, paidAmount, sheetPaid, state, rowsJson, now, p.key)
+				else ins.run(p.key, p.phone, p.pay_date, p.name, amount, p.gestion, s === 'paid' ? 1 : 0, s === 'broken' ? 1 : 0, paidAmount, sheetPaid, state, rowsJson, now, now)
 			}
 			// Las que borraste de la hoja (o les cambiaste el teléfono o la fecha) se cancelan
 			const gone = db.prepare('UPDATE sheet_promises SET in_sheet = 0, updated_at = ? WHERE key = ?')
@@ -422,14 +436,18 @@ export function syncSheet(manager, body) {
 			db.prepare('DELETE FROM sheet_promises WHERE pay_date < ?').run(addDays(localDate(DEFAULT_ZONE, now), -60))
 			db.prepare('DELETE FROM sheet_edits WHERE created_at < ?').run(now - 30 * DAY)
 		})()
-		try { syncChatPromises(null, touched) } catch (e) { note(null, 'sheet-error', 'promesas del chat: ' + e.message) }
+		try {
+			syncChatPromises(null, touched)
+			// Cambiaste en la hoja cuánto pagó: la nota del chat lo dice
+			for (const k of paidChanged) syncChatPromises(k, touched)
+		} catch (e) { note(null, 'sheet-error', 'promesas del chat: ' + e.message) }
 	}
 	const last = { at: now, sheets: names, rows: rows.length, promises: byKey.size, problems, error, layout, version: Number(body?.version) || 1 }
 	setting.set('sheet_last', JSON.stringify(last))
 	// Con la hoja conectada, los recordatorios de promesas salen solo de la hoja
 	try { for (const k of dropChatReminders()) touched.add(k) } catch (e) { note(null, 'sheet-error', 'recordatorios del chat: ' + e.message) }
 	refreshConvs(manager, touched)
-	return { ok: !error, error, promesas: byKey.size, problemas: problems.length, ...(error ? {} : changesForSheet()) }
+	return { ok: !error, error, promesas: byKey.size, problemas: problems.length, ...(error ? {} : changesForSheet(last.version)) }
 }
 
 // ---- Lo que ve la app ----
@@ -449,7 +467,7 @@ function promiseView(p, manager, now) {
 	return {
 		key: p.key, name: p.name || '', phone: p.phone, date: p.pay_date, amount: p.amount, status, zone,
 		convKey: p.conv_key, accountId, accountStatus: accountId ? manager.sessions.get(accountId)?.status || null : null,
-		manual: Boolean(p.manual), sends, state: stateOf(p),
+		manual: Boolean(p.manual), sends, state: stateOf(p), paidAmount: p.paid ? p.paid_amount ?? null : null,
 		// Lo marcaste en la app y la hoja todavía no lo anota
 		pendingEdit: Boolean(db.prepare('SELECT 1 FROM sheet_edits WHERE key = ? AND applied_at IS NULL AND created_at > ?').get(p.key, now - 7 * DAY))
 	}
@@ -477,7 +495,7 @@ export function setupSheet({ app, route, manager }) {
 	// Cada minuto el código de la hoja pregunta si marcaste algo en la app para anotarlo
 	app.get('/hoja/cambios', (req, res) => {
 		if (!keyOk(req)) return res.status(401).json(BAD_KEY)
-		try { res.json(changesForSheet()) } catch (e) { res.status(500).json({ error: e.message }) }
+		try { res.json(changesForSheet(Number(req.query.v) || sheetVersion())) } catch (e) { res.status(500).json({ error: e.message }) }
 	})
 
 	app.get('/api/sheet', route(req => {
@@ -539,12 +557,21 @@ export function setupSheet({ app, route, manager }) {
 		const status = String(req.body.status || '')
 		if (!ESTADO[status]) throw new Error('Elige si pagó o no')
 		if (!p.in_sheet) throw new Error('Esa promesa ya no está en tu hoja')
+		// Cuánto pagó (a veces prometen $2,000 y pagan $1,500)
+		let amount = null
+		if (status === 'paid' && req.body.amount != null && req.body.amount !== '') {
+			amount = parseMoney(req.body.amount)
+			if (!(amount > 0) || amount > 1e8) throw new Error('Escribe cuánto pagó')
+			amount = Math.round(amount * 100) / 100
+		}
 		const now = Date.now()
 		db.transaction(() => {
-			db.prepare('UPDATE sheet_promises SET paid = ?, broken = ?, updated_at = ? WHERE key = ?').run(status === 'paid' ? 1 : 0, status === 'broken' ? 1 : 0, now, p.key)
+			db.prepare('UPDATE sheet_promises SET paid = ?, broken = ?, paid_amount = ?, updated_at = ? WHERE key = ?').run(status === 'paid' ? 1 : 0, status === 'broken' ? 1 : 0, amount, now, p.key)
 			db.prepare('DELETE FROM sheet_edits WHERE key = ? AND applied_at IS NULL').run(p.key)
-			// Si la hoja ya dice eso, no hay nada que anotar
-			if (p.sheet_state !== status) db.prepare('INSERT INTO sheet_edits (key, status, created_at) VALUES (?, ?, ?)').run(p.key, status, now)
+			// Si la hoja ya dice eso (con el mismo monto), no hay nada que anotar
+			const same = p.sheet_state === status && (status !== 'paid' || amount == null || amount === (p.sheet_paid ?? p.amount))
+			// Igual a lo prometido: se anota el monto de cada fila, como siempre
+			if (!same) db.prepare('INSERT INTO sheet_edits (key, status, amount, created_at) VALUES (?, ?, ?, ?)').run(p.key, status, amount != null && amount !== p.amount ? amount : null, now)
 		})()
 		const touched = syncChatPromises(p.key)
 		replanAll(manager, p.key)

@@ -1138,3 +1138,12 @@ input, textarea, select, [contenteditable] { -webkit-user-select: text; user-sel
 .sp-seg { padding: 0 16px 12px; }
 .sp-seg .seg { grid-template-columns: repeat(3, 1fr); }
 .sp-seg .seg-btn { font-size: 14px; padding: 7px 4px; }
+/* «¿Cuánto pagó?» */
+.sp-pay { display: flex; align-items: center; gap: 10px; padding: 0 16px 12px; }
+.sp-pay[hidden] { display: none; }
+.group > .sp-pay { padding: 12px 16px; }
+.sp-pay-q { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.sp-amt-wrap { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; padding: 7px 11px; border-radius: 10px; background: var(--fill); font-size: 17px; color: var(--muted); }
+.sp-amt { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; font: inherit; font-size: 17px; color: var(--text); }
+.sp-save { flex: 0 0 auto; border: 0; border-radius: 10px; padding: 8px 15px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.sp-save:active { filter: brightness(0.92); }
