@@ -486,20 +486,35 @@ matchMedia('(min-width: 900px)').addEventListener?.('change', () => { lastRoute 
 	const vv = window.visualViewport
 	if (!vv || !/iPhone|iPad|iPod/.test(navigator.userAgent)) return
 	const root = document.documentElement
-	let raf = 0
+	let raf = 0, full = 0, width = 0, wasOpen = false
+	// Solo cuando se escribe en la app (chat o buscador); en las hojas que se abren encima iOS se acomoda solo
+	const typing = () => {
+		const a = document.activeElement
+		return Boolean(a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && document.getElementById('app')?.contains(a))
+	}
 	const apply = () => {
 		raf = 0
-		// Solo cuando se escribe en la app (chat o buscador); en las hojas que se abren encima iOS se acomoda solo
-		const inApp = document.getElementById('app')?.contains(document.activeElement)
-		const open = window.innerHeight - vv.height > 120 && inApp
+		// Alto de la pantalla sin teclado: el más grande que se ha visto (en el iPhone el alto de la ventana
+		// también se encoge con el teclado, así que no sirve para compararlo). Al girar el teléfono se vuelve a medir.
+		if (window.innerWidth !== width) { width = window.innerWidth; full = 0 }
+		full = Math.max(full, window.innerHeight, vv.height)
+		const open = typing() && full - vv.height > 120
 		root.classList.toggle('kb', open)
 		root.style.setProperty('--vvh', vv.height + 'px')
 		root.style.setProperty('--vvt', (open ? vv.offsetTop : 0) + 'px')
+		// iOS empuja toda la página hacia arriba para enseñar dónde escribes (por eso se iba la cabecera):
+		// se regresa a su lugar, porque la app ya quedó acomodada arriba del teclado. Igual al cerrar el teclado.
+		if ((open || wasOpen) && window.scrollY) window.scrollTo(0, 0)
+		wasOpen = open
 	}
 	const later = () => { if (!raf) raf = requestAnimationFrame(apply) }
 	vv.addEventListener('resize', later)
 	vv.addEventListener('scroll', later)
-	addEventListener('focusin', later)
+	addEventListener('resize', later)
+	addEventListener('scroll', later, { passive: true })
+	// Por si el iPhone no avisa cuando termina de salir o de quitarse el teclado
+	addEventListener('focusin', () => { later(); for (const ms of [100, 250, 450, 800]) setTimeout(later, ms) })
+	addEventListener('focusout', () => { for (const ms of [60, 300, 700]) setTimeout(later, ms) })
 	apply()
 })()
 function render() {
