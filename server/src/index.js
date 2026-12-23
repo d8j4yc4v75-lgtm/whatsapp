@@ -839,6 +839,8 @@ wss.on('connection', ws => {
 	ws.isAlive = true
 	ws.on('pong', () => { ws.isAlive = true; touch(ws.deviceId) })
 	ws.on('close', () => touchNow(ws.deviceId))
+	// La app pregunta «ping» para saber si la conexión sigue viva (el iPhone a veces la deja muerta pero «abierta»)
+	ws.on('message', d => { if (String(d) === 'ping' && ws.readyState === 1) ws.send('{"type":"pong"}') })
 	ws.send(JSON.stringify({ type: 'hello', data: { accounts: manager.accounts() } }))
 })
 

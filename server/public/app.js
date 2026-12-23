@@ -299,18 +299,22 @@ function connectWS() {
 	if (S.ws && S.ws.readyState <= 1) return
 	const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${enc(S.token)}`)
 	S.ws = ws
-	ws.onopen = () => { S.wsOk = true; refreshStatusDot() }
+	ws.onopen = () => { S.wsOk = true; S.wsSeen = Date.now(); refreshStatusDot() }
 	ws.onclose = () => {
 		S.wsOk = false
 		refreshStatusDot()
 		if (S.ws === ws && S.token) setTimeout(() => { if (S.ws === ws) resync() }, 3000)
 	}
 	ws.onmessage = e => {
+		S.wsSeen = Date.now()
+		if (e.data === '{"type":"pong"}') return
 		try { handleEvent(JSON.parse(e.data)) } catch (err) { console.error(err) }
 	}
 }
 
 async function resync() {
+	// Primero la conexión en vivo, para no perder nada de lo que llegue mientras se carga la lista
+	connectWS()
 	try {
 		await loadAll()
 		if (S.active) await loadMessages(S.active)
@@ -318,6 +322,25 @@ async function resync() {
 	} catch {}
 	connectWS()
 }
+
+// La conexión en vivo puede quedarse «abierta» pero muerta (el iPhone la duerme en segundo plano o cambió la red)
+// y entonces la lista ya no se actualiza: se pregunta seguido si sigue viva y, si no contesta, se reconecta y se pone al día
+function checkWS(timeout = 6000) {
+	const ws = S.ws
+	if (!S.token) return
+	if (!ws || ws.readyState > 1) return resync()
+	if (ws.readyState !== 1) return
+	const asked = Date.now()
+	try { ws.send('ping') } catch { return reconnectWS() }
+	setTimeout(() => { if (S.ws === ws && (S.wsSeen || 0) < asked) reconnectWS() }, timeout)
+}
+function reconnectWS() {
+	const old = S.ws
+	S.ws = null
+	try { old?.close() } catch {}
+	resync()
+}
+setInterval(() => { if (document.visibilityState === 'visible') checkWS() }, 15000)
 
 function refreshStatusDot() {
 	const d = $('#ws-dot')
@@ -340,7 +363,26 @@ async function loadConvList() {
 	renderInbox(false)
 }
 
+// Texto del renglón en la lista de chats (igual que el servidor)
+function msgPreview(m) {
+	if (m.deleted) return '🚫 Mensaje eliminado'
+	if (m.type === 'location') return /En tiempo real/.test(m.text || '') ? '📍 Ubicación en tiempo real' : '📍 Ubicación'
+	if (m.text) return m.text
+	return ICONS[m.type] || m.fileName || ''
+}
+
+// Al mandar o llegar un mensaje el chat sube al instante en la lista, sin esperar el aviso del servidor
+function bumpConv(m) {
+	const c = S.convs.find(x => x.key === keyOf(m))
+	if (!c || (m.id !== c.lastId && m.ts <= (c.lastTs || 0))) return
+	Object.assign(c, { lastTs: Math.max(m.ts, c.lastTs || 0), lastText: msgPreview(m), lastFromMe: m.fromMe, lastId: m.id, lastStatus: m.fromMe ? m.status : null })
+	if (m.fromMe) c.unread = 0
+	upsertConv(c)
+	renderSoon()
+}
+
 function insertMsg(m) {
+	bumpConv(m)
 	const list = S.msgs[keyOf(m)]
 	if (!list) return true
 	const i = list.findIndex(x => x.id === m.id && x.accountId === m.accountId)
@@ -4788,13 +4830,19 @@ window.addEventListener('hashchange', () => {
 	if ((S.live || []).length) renderLiveUI()
 })
 
+let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
-	// iOS suspende la conexión en segundo plano: al volver se resincroniza
-	if (document.visibilityState === 'visible' && S.token) {
-		if (!S.ws || S.ws.readyState !== 1) resync()
-		else if (S.active) markRead(S.active)
-	}
+	if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+	if (!S.token) return
+	// iOS duerme la conexión en segundo plano aunque diga que sigue abierta: si la app estuvo fuera más de unos
+	// segundos se reconecta y se pone al día de inmediato; si fue un momento, solo se confirma que siga viva
+	if (!S.ws || S.ws.readyState !== 1 || Date.now() - hiddenAt > 8000) reconnectWS()
+	else checkWS(3000)
+	if (S.active) markRead(S.active)
 })
+// Volvió el internet o la página regresó de la caché del navegador
+window.addEventListener('online', () => { if (S.token) reconnectWS() })
+window.addEventListener('pageshow', e => { if (e.persisted && S.token) reconnectWS() })
 
 navigator.serviceWorker?.addEventListener('message', e => {
 	if (e.data?.type === 'open' && e.data.url) location.href = e.data.url
