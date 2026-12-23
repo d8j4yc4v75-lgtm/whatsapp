@@ -466,13 +466,16 @@ function handleEvent({ type, data }) {
 		}
 		case 'reminder':
 			toast(`⏰ ${data.name}: ${data.text || 'Recordatorio'}`, 8000)
+			loadTodaySoon()
 			return
 		case 'sheet.update':
 			if (route().name === 'sheet') loadSheetSoon()
 			if ($('#ci-prom')) refreshCiPromises()
+			loadTodaySoon()
 			return
 		case 'scheduled':
 			toast(data.ok ? `📤 Se envió el mensaje programado a ${data.name}` : `⚠️ ${data.name}: no se envió el mensaje programado (${data.result})`, 8000)
+			loadTodaySoon()
 			return
 		case 'conversation.removed':
 			S.convs = S.convs.filter(x => x.key !== data.key)
@@ -894,6 +897,145 @@ function reminderLabel(at) {
 	return `${d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`
 }
 
+// ---------- Hoy: cómo van los pagos y los mensajes del día (arriba de «Recordatorios») ----------
+// De tu hoja: quién pagó (y cuánto), quién falta y quién no pagó; y los recordatorios de ese día: enviados,
+// por salir y los que no salieron (con el porqué). Ayer / Hoy / Mañana. Se actualiza solo.
+const TD = { day: null, sel: 'pending', cache: {}, loading: false, again: false, error: null }
+const ymdAdd = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10)
+const todayShown = () => Boolean(S.filter.reminders && !S.filter.archived && !S.filter.q.trim())
+const tdKey = () => TD.day || 'hoy'
+const tdData = () => TD.cache[tdKey()]?.data || null
+function syncToday() {
+	const el = $('#today'); if (!el) return
+	if (!todayShown()) { if (!el.hidden) { el.hidden = true; el.textContent = '' } return }
+	if (el.hidden || !el.firstChild) { el.hidden = false; renderToday() }
+	const c = TD.cache[tdKey()]
+	if (!c || Date.now() - c.at > 60000) loadToday()
+}
+async function loadToday() {
+	if (TD.loading) { TD.again = true; return }
+	TD.loading = true
+	const key = tdKey()
+	try {
+		const d = await api('GET', '/today' + (TD.day ? `?day=${TD.day}` : ''))
+		TD.cache[key] = { data: d, at: Date.now() }
+		TD.error = null
+	} catch (e) { TD.error = e.message }
+	TD.loading = false
+	if (TD.again || key !== tdKey()) { TD.again = false; return loadToday() }
+	renderToday()
+}
+let todaySoonT
+function loadTodaySoon() {
+	if (!todayShown() || !$('#today')) { TD.cache = {}; return }
+	clearTimeout(todaySoonT)
+	todaySoonT = setTimeout(loadToday, 700)
+}
+setInterval(() => { if (!document.hidden && todayShown() && $('#today') && !$('#today').hidden) loadToday() }, 60000)
+
+const TD_TILES = {
+	paid: ['#25D366', n => n === 1 ? 'Pagó' : 'Pagaron'],
+	pending: ['#FF9500', (n, past) => past ? 'Sin marcar' : n === 1 ? 'Pendiente' : 'Pendientes'],
+	broken: ['#FF3B30', n => n === 1 ? 'No pagó' : 'No pagaron']
+}
+const mxTime = t => new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Mexico_City' })
+function renderToday() {
+	const el = $('#today'); if (!el || el.hidden) return
+	const d = tdData()
+	const today = d?.today || TD.cache.hoy?.data?.today || mxDay(Date.now())
+	const day = TD.day || today
+	const seg = `<div class="td-seg"><div class="seg" role="tablist" aria-label="Día">${[[ymdAdd(today, -1), 'Ayer'], [today, 'Hoy'], [ymdAdd(today, 1), 'Mañana']]
+		.map(([v, t]) => `<button class="seg-btn${v === day ? ' on' : ''}" role="tab" aria-selected="${v === day}" data-act="td-day" data-val="${v === today ? '' : v}">${t}</button>`).join('')}</div></div>`
+	if (!d) { el.innerHTML = seg + `<div class="td-card"><p class="td-wait">${TD.error ? esc(TD.error) : 'Cargando…'}</p></div>`; return }
+	// Con un número elegido arriba, solo lo de ese número
+	const acc = S.filter.account
+	const pays = acc ? d.pays.filter(p => p.accountId === acc) : d.pays
+	const rems = acc ? d.reminders.filter(r => r.accountId === acc) : d.reminders
+	const by = st => pays.filter(p => p.state === st)
+	const sum = (l, f) => l.reduce((n, x) => n + (Number(f(x)) || 0), 0)
+	const paid = by('paid'), pending = by('pending'), broken = by('broken')
+	const got = sum(paid, p => p.paidAmount ?? p.amount), promised = sum(pays, p => p.amount)
+	const past = day < today
+	const dateLabel = new Date(day + 'T12:00:00Z').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+	// Barra: lo cobrado (verde) y lo que no pagaron (rojo), sobre lo prometido (o sobre cuántos, si no hay montos)
+	const base = promised || pays.length
+	const share = v => base ? Math.min(100, v / base * 100) : 0
+	const greenW = share(promised ? got : paid.length), redW = Math.min(100 - greenW, share(promised ? sum(broken, p => p.amount) : broken.length))
+	const pct = base ? Math.round(greenW) : 0
+	const head = !pays.length ? `<b>${d.connected || d.pays.length ? 'Nadie tiene pago este día' : 'Sin pagos para este día'}</b>`
+		: promised ? `<b>${pesos(got)}</b><span>de ${pesos(promised)} · ${pct}%</span>` : `<b>${paid.length} de ${pays.length}</b><span>pagaron · ${pct}%</span>`
+	const tile = (st, list, amount) => {
+		const [color, label] = TD_TILES[st]
+		return `<button class="td-tile${TD.sel === st ? ' on' : ''}" style="--c:${color}" data-act="td-sel" data-val="${st}" aria-pressed="${TD.sel === st}"><b>${list.length}</b><span>${label(list.length, past)}</span><small>${amount ? pesos(amount) : '&nbsp;'}</small></button>`
+	}
+	// Los mensajes del día
+	const sends = rems.filter(r => r.kind === 'send')
+	const nSent = sends.filter(r => r.state === 'sent').length, nWait = sends.filter(r => r.state === 'pending' || r.state === 'sending').length, nFail = sends.filter(r => r.state === 'failed').length
+	const mine = rems.filter(r => r.kind === 'me').length
+	const next = sends.filter(r => r.state === 'pending').sort((a, b) => a.at - b.at)[0]
+	const remParts = [nSent ? `✓ ${nSent} enviado${nSent === 1 ? '' : 's'}` : '', nWait ? `⏳ ${nWait} por salir${next ? ` (${mxTime(next.at)})` : ''}` : '', nFail ? `<span class="sh-bad">⚠️ ${nFail} no ${nFail === 1 ? 'salió' : 'salieron'}</span>` : '', mine ? `⏰ ${mine} para ti` : ''].filter(Boolean)
+	const remRow = `<button class="td-rem${TD.sel === 'rem' ? ' on' : ''}" data-act="td-sel" data-val="rem" aria-pressed="${TD.sel === 'rem'}"><span class="grow"><b>Mensajes del día</b><small>${remParts.length ? remParts.join(' · ') : 'Ninguno programado'}</small></span>${IC.chevron}</button>`
+	el.innerHTML = seg + `<div class="td-card">
+			<div class="td-date">${esc(dateLabel)}${acc ? ` · ${esc(account(acc)?.name || '')}` : ''}${d.connected ? '' : ' · promesas de los chats'}</div>
+			<div class="td-head">${head}</div>
+			${pays.length ? `<div class="td-bar" role="img" aria-label="${pct}% cobrado"><i style="width:${greenW}%;background:#25D366"></i><i style="width:${redW}%;background:#FF3B30"></i></div>` : ''}
+			<div class="td-tiles">${tile('paid', paid, got)}${tile('pending', pending, sum(pending, p => p.amount))}${tile('broken', broken, sum(broken, p => p.amount))}</div>
+			${remRow}
+		</div>` + tdList(TD.sel, { paid, pending, broken }, rems, past) + `<div class="section td-next">Próximos recordatorios</div>`
+}
+function tdList(sel, groups, rems, past) {
+	if (sel === 'rem') {
+		const by = f => rems.filter(f).sort((a, b) => a.at - b.at)
+		const parts = [
+			['No salieron', by(r => r.kind === 'send' && r.state === 'failed')],
+			['Por salir', by(r => r.kind === 'send' && (r.state === 'pending' || r.state === 'sending'))],
+			['Enviados', by(r => r.kind === 'send' && r.state === 'sent')],
+			['Para ti', by(r => r.kind === 'me')]
+		].filter(([, l]) => l.length)
+		return parts.length ? parts.map(([t, l]) => `<div class="section">${t} (${l.length})</div><div class="group">${l.map(tdRemRow).join('')}</div>`).join('')
+			: '<p class="hint td-none">No hay mensajes programados para este día.</p>'
+	}
+	const list = groups[sel] || []
+	const title = { paid: 'Pagaron', pending: past ? 'Sin marcar' : 'Pendientes', broken: 'No pagaron' }[sel]
+	const none = { paid: past ? 'Nadie pagó este día.' : 'Todavía nadie ha pagado.', pending: past ? 'Todos quedaron marcados.' : 'No falta nadie por pagar.', broken: 'Nadie quedó como no pagado.' }[sel]
+	return list.length ? `<div class="section">${title} (${list.length})</div><div class="group">${list.map(tdPayRow).join('')}</div>` : `<p class="hint td-none">${none}</p>`
+}
+function tdPayRow(p) {
+	const name = titleName(p.name) || p.chatName || '+52 ' + p.phone
+	const amount = p.state === 'paid' && p.paidAmount != null && p.amount && p.paidAmount !== p.amount ? `${pesos(p.paidAmount)}<small>de ${pesos(p.amount)}</small>` : p.amount ? pesos(p.amount) : ''
+	const sends = (p.sends || []).filter(s => !s.removed && s.at).map(s => {
+		const when = esc(sendWhen(s.at, p.zone))
+		return !s.done ? `⏳ ${when}` : s.result === 'Enviado' ? `✓ ${when}` : s.result === 'Enviando…' ? `… ${when}` : `<span class="sh-bad">⚠️ ${when} no salió</span>`
+	})
+	const bits = [
+		p.accountId ? accountTag(p.accountId) + (BAD_ACC[p.accountStatus] ? ` <span class="sh-bad">${BAD_ACC[p.accountStatus]}</span>` : '') : p.source === 'sheet' ? '<span class="sh-bad">⚠️ sin chat</span>' : '',
+		sends.length ? `📤 ${sends.join(' · ')}` : '',
+		p.status === 'skip' ? '🚫 sin mensajes' : '',
+		p.pendingEdit ? '⏳ anotándolo en tu hoja' : '',
+		p.source === 'chat' && p.text ? `💬 ${esc(p.text)}` : ''
+	].filter(Boolean).join(' ')
+	return `<button class="item td-row" data-act="td-pay" data-val="${esc(p.key)}"><span class="grow">${esc(name)}${bits ? `<small>${bits}</small>` : ''}</span>${amount ? `<b class="td-amt">${amount}</b>` : ''}</button>`
+}
+function tdRemRow(r) {
+	const name = titleName(r.name) || r.chatName || 'Chat'
+	const what = r.kind === 'me' ? '⏰ Para ti' : r.slot === 'd1' ? '📤 Un día antes del pago' : r.slot === 'd0' ? '📤 El día del pago' : '📤 Mensaje programado'
+	const st = r.kind === 'me' ? (r.state === 'done' ? ' · ✓ ya te avisó' : '')
+		: r.state === 'failed' ? ` · <span class="sh-bad">no salió: ${esc(r.result || '')}</span>` : r.state === 'sent' ? ' · ✓ enviado' : r.state === 'sending' ? ' · enviando…' : ''
+	return `<button class="item td-row" data-act="td-open" data-val="${esc(r.key)}"><span class="grow">${esc(name)}<small>${what}${st}</small><small class="td-txt">${esc(r.text)}</small></span><span class="td-time">${mxTime(r.at)}</span></button>`
+}
+function tdPayMenu(key) {
+	const p = tdData()?.pays.find(x => x.key === key); if (!p) return
+	const actions = []
+	if (p.convKey) actions.push({ text: 'Abrir chat', act: 'sh-open', val: p.convKey })
+	if (p.source === 'sheet') {
+		actions.push({ text: p.state === 'paid' ? '✅ Cambiar cuánto pagó' : '✅ Ya pagó', act: 'sp-paid-ask', val: key })
+		if (p.state !== 'broken') actions.push({ text: '❌ No pagó', act: 'sp-set', val: `broken@@${key}` })
+		if (p.state !== 'pending') actions.push({ text: 'Quitar la marca (pendiente)', act: 'sp-set', val: `pending@@${key}` })
+	}
+	if (!actions.length) return
+	actionSheet(`${titleName(p.name) || p.chatName || '+52 ' + p.phone}${p.amount ? ' · ' + pesos(p.amount) : ''}`, actions)
+}
+
 function renderInbox(full) {
 	const view = $('#view')
 	if (full) {
@@ -902,6 +1044,7 @@ function renderInbox(full) {
 			${!isStandalone() && /iPhone|iPad/.test(navigator.userAgent) ? `<div class="install"><b>Instala la app</b>Toca <b style="display:inline">Compartir ⬆︎</b> y luego <b style="display:inline">«Añadir a pantalla de inicio»</b>. Así se abre como app y recibe notificaciones.</div>` : ''}
 			<div class="search"><input id="q" type="search" placeholder="Buscar" value="${esc(S.filter.q)}"></div>
 			<div class="chips" id="chips"></div>
+			<div id="today" class="today" hidden></div>
 			<button class="arch-row" id="arch-row" data-act="f-archived">${IC.archive}<span>Archivados</span></button>
 			<ul class="list" id="convs"></ul>
 			<div id="msg-results"></div>
@@ -958,8 +1101,9 @@ function renderInboxList() {
 	const el = $('#convs')
 	const f = S.filter, ar = $('#arch-row')
 	if (ar) ar.hidden = Boolean(f.archived || f.q.trim() || f.unread || f.waiting || f.reminders || f.account || f.label)
+	syncToday()
 	if (!list.length) {
-		el.innerHTML = `<li class="empty"><div class="big">${S.accounts.length ? '📭' : '📱'}</div>
+		el.innerHTML = todayShown() ? '<li class="empty td-empty">No hay recordatorios por salir.</li>' : `<li class="empty"><div class="big">${S.accounts.length ? '📭' : '📱'}</div>
 			${S.accounts.length ? 'Sin conversaciones.' : 'Aún no hay cuentas. Ve a <a href="#/accounts">Cuentas</a> y vincula tu primer WhatsApp.'}</li>`
 		el._rows = null
 		return
@@ -1385,6 +1529,7 @@ async function savePaid(box, key) {
 		if (box?.closest('#sheet') && !$('#ci-prom')) closeSheet()
 		refreshCiPromises()
 		if (route().name === 'sheet') loadSheet()
+		loadTodaySoon()
 	} catch (err) { toast(err.message) }
 }
 async function refreshCiPromises() {
@@ -3427,7 +3572,7 @@ function sendWhen(at, zone) {
 	const tz = zone || 'America/Mexico_City'
 	const ymd = t => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t)
 	const d = ymd(new Date(at))
-	const day = d === ymd(new Date()) ? 'hoy' : d === ymd(new Date(Date.now() + 864e5)) ? 'mañana' : new Intl.DateTimeFormat('es', { timeZone: tz, weekday: 'short', day: 'numeric' }).format(new Date(at)).replace(',', '')
+	const day = d === ymd(new Date()) ? 'hoy' : d === ymd(new Date(Date.now() + 864e5)) ? 'mañana' : d === ymd(new Date(Date.now() - 864e5)) ? 'ayer' : new Intl.DateTimeFormat('es', { timeZone: tz, weekday: 'short', day: 'numeric' }).format(new Date(at)).replace(',', '')
 	return `${day} ${new Intl.DateTimeFormat('es', { timeZone: tz, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at))}`
 }
 function sheetRow(p) {
@@ -4254,6 +4399,10 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'sh-row': return sheetRowMenu(val)
+		case 'td-day': { TD.day = val || null; renderToday(); const c = TD.cache[tdKey()]; if (!c || Date.now() - c.at > 15000) loadToday(); return }
+		case 'td-sel': { TD.sel = val; return renderToday() }
+		case 'td-pay': return tdPayMenu(val)
+		case 'td-open': return go('#/chat/' + enc(val))
 		case 'sh-open': return go('#/chat/' + enc(val))
 		case 'sh-pick': return sheetPickAccount(val)
 		case 'sh-acc': {
@@ -4270,7 +4419,7 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'sp-paid-ask': {
-			const p = S.sheet?.promises.find(x => x.key === val); if (!p) return
+			const p = S.sheet?.promises.find(x => x.key === val) || tdData()?.pays.find(x => x.key === val); if (!p) return
 			sheet('¿Cuánto pagó?', `<p class="hint" style="margin-top:4px">${esc(titleName(p.name) || '+52 ' + p.phone)}${p.amount ? ` prometió <b>${pesos(p.amount)}</b>` : ''} para el ${esc(shortDay(p.date))}. Si pagó otra cantidad, cámbiala: se anota en la columna PAGADO de tu hoja.</p>
 				<div class="group">${paidEditor(p, false)}</div>`, bg => { const inp = bg.querySelector('.sp-amt'); setTimeout(() => { inp.focus(); inp.select() }, 350) })
 			return
@@ -4284,6 +4433,7 @@ document.addEventListener('click', async e => {
 				toast(r.version >= 2 ? `${what}${r.promise.pendingEdit ? ': se anota en tu hoja en menos de un minuto' : ''}` : `${what} en la app. Para que se anote solo en tu hoja, actualiza su código (Ajustes › Hoja de pagos)`, 6000)
 				refreshCiPromises()
 				if (route().name === 'sheet') loadSheet()
+				loadTodaySoon()
 			} catch (err) { toast(err.message) }
 			return
 		}
@@ -4409,7 +4559,7 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'f-waiting': S.filter.waiting = !S.filter.waiting; if (S.filter.waiting) S.filter.reminders = false; return renderInbox(false)
-		case 'f-reminders': S.filter.reminders = !S.filter.reminders; if (S.filter.reminders) S.filter.waiting = false; return renderInbox(false)
+		case 'f-reminders': S.filter.reminders = !S.filter.reminders; if (S.filter.reminders) { S.filter.waiting = false; TD.day = null; TD.sel = 'pending' } return renderInbox(false)
 		case 'f-unread': S.filter.unread = !S.filter.unread; return renderInbox(false)
 		case 'f-account': S.filter.account = S.filter.account === Number(val) ? null : Number(val); return renderInbox(false)
 		case 'f-label': S.filter.label = S.filter.label === Number(val) ? null : Number(val); return renderInbox(false)

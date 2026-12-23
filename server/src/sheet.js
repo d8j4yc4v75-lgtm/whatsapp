@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { db } from './db.js'
 import { note } from './sessions.js'
 import { zoneFor, promiseOutcome, dropChatReminders } from './smart.js'
+import { chatTitle } from './push.js'
 
 // ---- Hoja de pagos (Google Sheets) ----
 // Un script dentro de la hoja de Google manda sus filas aquí cada vez que cambia (y cada 5 minutos).
@@ -473,6 +474,58 @@ function promiseView(p, manager, now) {
 	}
 }
 
+// ---- Cómo va el día: los pagos de esa fecha y los recordatorios que salen ese día ----
+// El día es el de México (el tuyo). Con la hoja conectada, los pagos son los de tu hoja; sin hoja,
+// las promesas que la app detectó en los chats.
+const YMD_RE = /^\d{4}-\d{2}-\d{2}$/
+const parseConvKey = key => { const i = String(key || '').indexOf(':'); return i > 0 ? { accountId: Number(key.slice(0, i)), jid: key.slice(i + 1) } : {} }
+function reminderState(r) {
+	if (r.kind !== 'send') return r.done ? 'done' : 'pending'
+	if (!r.done) return 'pending'
+	return r.result === 'Enviado' ? 'sent' : r.result === 'Enviando…' ? 'sending' : 'failed'
+}
+export function daySummary(manager, day, now = Date.now()) {
+	const today = localDate(DEFAULT_ZONE, now)
+	if (!YMD_RE.test(String(day || '')) || Math.abs(Date.parse(day + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) > 60 * DAY) day = today
+	const start = zonedTime(day, '00:00', DEFAULT_ZONE), end = zonedTime(addDays(day, 1), '00:00', DEFAULT_ZONE)
+	const connected = Boolean(setting.get('sheet_key'))
+	const titleOf = key => { const { accountId, jid } = parseConvKey(key); const c = accountId ? manager.conversation(accountId, jid) : null; return c ? chatTitle(c) : null }
+	let pays = []
+	if (connected) {
+		pays = db.prepare('SELECT * FROM sheet_promises WHERE pay_date = ? AND in_sheet = 1 ORDER BY name').all(day)
+			.map(p => ({ ...promiseView(p, manager, now), source: 'sheet', chatName: p.conv_key ? titleOf(p.conv_key) : null }))
+	} else {
+		let rows = []
+		try { rows = db.prepare("SELECT * FROM promises WHERE at >= ? AND at < ? AND status IN ('pending', 'kept', 'broken') ORDER BY at").all(start, end) } catch {}
+		pays = rows.map(p => {
+			const { accountId, jid } = parseConvKey(p.conv_key)
+			return {
+				key: 'chat-' + p.id, source: 'chat', name: '', chatName: titleOf(p.conv_key), phone: phoneOfConv(p.conv_key) || String(jid || '').split('@')[0],
+				date: day, at: p.at, amount: p.amount || null, convKey: p.conv_key, accountId, accountStatus: manager.sessions.get(accountId)?.status || null,
+				state: p.status === 'kept' ? 'paid' : p.status === 'broken' ? 'broken' : 'pending', paidAmount: null, sends: [], text: (p.text || '').slice(0, 140)
+			}
+		})
+	}
+	// Qué recordatorio de la hoja es cada uno (un día antes o el día del pago) y de quién
+	const slotOf = new Map()
+	for (const p of db.prepare('SELECT key, name, pay_date, slots FROM sheet_promises WHERE pay_date BETWEEN ? AND ?').all(day, addDays(day, 1))) {
+		let slots = {}
+		try { slots = JSON.parse(p.slots || '{}') } catch {}
+		for (const [slot, id] of Object.entries(slots)) if (id) slotOf.set(id, { slot, key: p.key, name: p.name, payDate: p.pay_date })
+	}
+	const reminders = db.prepare('SELECT id, conv_key, at, text, kind, source, done, result FROM reminders WHERE done IN (0, 1) AND at >= ? AND at < ? ORDER BY at').all(start, end).map(r => {
+		const s = slotOf.get(r.id)
+		const state = reminderState(r)
+		return {
+			id: r.id, key: r.conv_key, at: r.at, kind: r.kind === 'send' ? 'send' : 'me', source: r.source || null, state,
+			result: state === 'failed' ? r.result || 'no se pudo enviar' : null, text: String(r.text || '').slice(0, 160),
+			name: s?.name || '', chatName: titleOf(r.conv_key), accountId: parseConvKey(r.conv_key).accountId || null,
+			slot: s?.slot || null, payDate: s?.payDate || null, promiseKey: s?.key || null
+		}
+	})
+	return { day, today, connected, pays, reminders }
+}
+
 const sha = s => crypto.createHash('sha256').update(String(s)).digest()
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const sheetVersion = () => JSON.parse(setting.get('sheet_last') || 'null')?.version || 1
@@ -509,6 +562,8 @@ export function setupSheet({ app, route, manager }) {
 		const list = db.prepare('SELECT * FROM sheet_promises WHERE pay_date >= ? ORDER BY pay_date, name LIMIT 800').all(addDays(localDate(DEFAULT_ZONE, now), -3))
 		return { key, last, cfg: sheetConfig(), defaults: DEFAULT_TEXTS, promises: list.map(p => promiseView(p, manager, now)) }
 	}))
+
+	app.get('/api/today', route(req => daySummary(manager, String(req.query.day || ''))))
 
 	app.post('/api/sheet/key', route(() => {
 		const key = crypto.randomBytes(24).toString('base64url')
