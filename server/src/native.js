@@ -1,6 +1,6 @@
 import { onPush } from './push.js'
 
-// App de Android: su servicio escucha aquí los avisos (mensajes nuevos, recordatorios, correos) y los muestra
+// App de Android: su servicio escucha aquí los avisos (mensajes nuevos y recordatorios) y los muestra
 // como notificaciones del teléfono. Solo se activa con NATIVE_KEY y solo responde dentro del mismo teléfono.
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 

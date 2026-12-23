@@ -562,8 +562,6 @@ matchMedia('(min-width: 900px)').addEventListener?.('change', () => { lastRoute 
 function render() {
 	if (!S.token) return
 	const r = route()
-	// La pestaña Correos se quitó: un enlace viejo a ella abre los chats
-	if (r.name === 'mail') return location.replace('#/')
 	const key = r.name + ':' + r.arg
 	const prevKey = lastRoute
 	const changed = key !== lastRoute
