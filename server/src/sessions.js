@@ -4,6 +4,7 @@ import path from 'node:path'
 import pino from 'pino'
 import QRCode from 'qrcode'
 import makeWASocket, {
+	areJidsSameUser,
 	Browsers,
 	BufferJSON,
 	DisconnectReason,
@@ -33,6 +34,7 @@ import { onLidMerged, repairLids, saveLidMapping } from './lidfix.js'
 import { accountHealth, markLinked, markUnlinked, maybeRest, setRest } from './health.js'
 import { ensureAssigned, onProxyFailure, onProxyOk, quarantineProxyOf, rebalance } from './proxies.js'
 import { banSummary, nextBlockedCheck, priorBlock, recordBan } from './bans.js'
+import { adoptPhotos, clearPhoto, photoDue, refreshPhoto, savePhoto, savePhotoUrl } from './photos.js'
 
 // Los avisos de Baileys también se guardan en el diagnóstico
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' }, {
@@ -472,7 +474,11 @@ export class Session {
 		})
 		sock.ev.on('lid-mapping.update', m => rememberLid(m.lid, m.pn))
 		sock.ev.on('contacts.upsert', c => this.saveContacts(c))
-		sock.ev.on('contacts.update', c => this.saveContacts(c))
+		sock.ev.on('contacts.update', c => {
+			this.saveContacts(c)
+			// Cambiaste la foto de este número desde el teléfono
+			if (c.some(x => x.imgUrl && this.isMe(x.id))) this.photoSoon(2000 + Math.random() * 3000, true)
+		})
 		sock.ev.on('chats.upsert', chats => chats.forEach(c => this.saveChat(c, false)))
 		sock.ev.on('chats.update', chats => {
 			for (const c of chats) {
@@ -538,6 +544,9 @@ export class Session {
 			note(this.accountId, 'open')
 			this.connectedAt = Date.now()
 			markLinked(this.accountId)
+			// Se vinculó con otro teléfono: la foto guardada era del anterior
+			const before = stmt.getAccount.get(this.accountId)?.phone, other = Boolean(phone) && before !== phone
+			if (other && before) clearPhoto(this.accountId)
 			this.setStatus('connected', phone)
 			this.probing = false
 			this.probeFails = 0
@@ -545,6 +554,7 @@ export class Session {
 			// ¿Está restringida? (se pregunta unos segundos después de conectar)
 			clearTimeout(this.restrictionTimer)
 			this.restrictionTimer = setTimeout(() => this.checkRestriction(), 10000 + Math.random() * 20000)
+			this.photoSoon(other ? 3000 + Math.random() * 3000 : 8000 + Math.random() * 40000, other)
 		}
 		if (connection === 'close') {
 			const code = lastDisconnect?.error?.output?.statusCode
@@ -800,7 +810,20 @@ export class Session {
 			sock.profilePictureUrl(me, 'image').catch(() => null),
 			sock.fetchStatus(me).then(list => { const st = list?.[0]?.status; return typeof st === 'string' ? st : st?.status ?? null }).catch(() => null)
 		])
+		if (picture) savePhotoUrl(this.accountId, picture).then(changed => changed && this.tellApp()).catch(() => {})
 		return { phone: me.split('@')[0], name: sock.user?.name || sock.authState?.creds?.me?.name || '', status: status || '', picture }
+	}
+	isMe(jid) { const u = this.sock?.user; return Boolean(jid && u && (areJidsSameUser(jid, u.id) || (u.lid && areJidsSameUser(jid, u.lid)))) }
+	tellApp() { this.manager.emit('event', { type: 'account.update', data: this.manager.accountInfo(this.accountId) }) }
+	/** Foto de este número para Cuentas y Envíos: se pide una vez al día, o cuando la cambias */
+	photoSoon(ms, force) {
+		if (!force && !photoDue(this.accountId)) return
+		clearTimeout(this.photoTimer)
+		this.photoTimer = setTimeout(async () => {
+			if (this.stopped || this.status !== 'connected' || !this.sock) return
+			if (await refreshPhoto(this.accountId, this.sock).catch(() => false)) this.tellApp()
+		}, ms)
+		this.photoTimer.unref?.()
 	}
 	async setProfileName(name) {
 		const n = String(name || '').trim()
@@ -820,10 +843,12 @@ export class Session {
 		if (!Buffer.isBuffer(jpeg) || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('La foto debe ser JPG')
 		const sock = this.requireSocket()
 		await sock.query({ tag: 'iq', attrs: { to: 's.whatsapp.net', type: 'set', xmlns: 'w:profile:picture' }, content: [{ tag: 'picture', attrs: { type: 'image' }, content: jpeg }] })
+		if (await savePhoto(this.accountId, jpeg).catch(() => false)) this.tellApp()
 	}
 	async removeProfilePhoto() {
 		const sock = this.requireSocket()
 		await sock.removeProfilePicture(jidNormalizedUser(sock.user.id))
+		if (clearPhoto(this.accountId)) this.tellApp()
 	}
 
 	applyEdit(id, content) {
@@ -1514,6 +1539,7 @@ export class SessionManager extends EventEmitter {
 
 	async startAll() {
 		let started = 0
+		try { adoptPhotos() } catch (e) { note(null, 'photo-error', e.message) }
 		for (const { id } of db.prepare('SELECT id FROM accounts').all()) {
 			// Solo se reconectan automáticamente las cuentas ya vinculadas
 			if (stmt.getAccount.get(id)?.kind === 'cloud') {
@@ -1595,7 +1621,7 @@ export class SessionManager extends EventEmitter {
 		const a = stmt.getAccount.get(id)
 		if (!a) return null
 		const s = this.sessions.get(id)
-		const info = { id: a.id, name: a.name, color: a.color, phone: a.phone, status: s?.status || a.status, qr: s?.qr || null, kind: a.kind || 'baileys' }
+		const info = { id: a.id, name: a.name, color: a.color, phone: a.phone, photo: a.photo_at || null, status: s?.status || a.status, qr: s?.qr || null, kind: a.kind || 'baileys' }
 		if (a.kind !== 'cloud') {
 			info.health = accountHealth(id, info.status)
 			info.device = deviceLabel(a.device)

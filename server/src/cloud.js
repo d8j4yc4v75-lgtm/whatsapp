@@ -5,6 +5,7 @@ import { db } from './db.js'
 import { MEDIA_DIR, note, preview, stmt } from './sessions.js'
 import { chatTitle, sendPush } from './push.js'
 import { smartIncoming, INTENTS } from './smart.js'
+import { clearPhoto, photoDue, savePhotoUrl } from './photos.js'
 
 // API oficial de WhatsApp (Cloud API de Meta)
 const GRAPH = `${process.env.GRAPH_BASE || 'https://graph.facebook.com'}/${process.env.GRAPH_VERSION || 'v23.0'}`
@@ -112,6 +113,10 @@ export class CloudSession {
 			await this.graph(`${wabaId}/subscribed_apps`, { method: 'POST' }).catch(e => note(this.accountId, 'subscribe-error', e.message))
 			note(this.accountId, 'open', 'cloud')
 			this.setStatus('connected', String(this.info.display_phone_number || '').replace(/\D/g, ''))
+			if (photoDue(this.accountId)) this.graph(`${phoneNumberId}/whatsapp_business_profile?fields=profile_picture_url`).then(async r => {
+				const url = r.data?.[0]?.profile_picture_url
+				if (url ? await savePhotoUrl(this.accountId, url) : clearPhoto(this.accountId)) this.manager.emit('event', { type: 'account.update', data: this.manager.accountInfo(this.accountId) })
+			}).catch(() => {})
 		} catch (e) {
 			this.error = e.message
 			note(this.accountId, 'cloud-error', e.message)

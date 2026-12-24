@@ -310,15 +310,19 @@ export class CampaignRunner {
 		const c = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(id)
 		if (!c) return null
 		const counts = Object.fromEntries(db.prepare('SELECT status, COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? GROUP BY status').all(id).map(r => [r.status, r.n]))
-		const read = db.prepare(`
-			SELECT COUNT(*) AS n FROM campaign_items i JOIN messages m ON m.account_id = i.sent_by AND m.id = i.message_id
-			WHERE i.campaign_id = ? AND m.status >= 4`).get(id).n
+		// Lo que lleva cada número en este envío (y de ahí sale el total)
+		const by = {}
+		const add = (rows, k) => rows.reduce((n, r) => { if (r.id) (by[r.id] ||= { sent: 0, failed: 0, read: 0, replied: 0 })[k] += r.n; return n + r.n }, 0)
+		for (const s of ['sent', 'failed']) add(db.prepare('SELECT sent_by AS id, COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = ? GROUP BY sent_by').all(id, s), s)
+		const read = add(db.prepare(`
+			SELECT i.sent_by AS id, COUNT(*) AS n FROM campaign_items i JOIN messages m ON m.account_id = i.sent_by AND m.id = i.message_id
+			WHERE i.campaign_id = ? AND m.status >= 4 GROUP BY i.sent_by`).all(id), 'read')
 		const withChat = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'skipped' AND error LIKE 'Ya tiene chat%'").get(id).n
 		const optout = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'skipped' AND error = ?").get(id, OPTOUT_SKIP).n
-		const replied = db.prepare(`
-			SELECT COUNT(*) AS n FROM campaign_items i
+		const replied = add(db.prepare(`
+			SELECT i.sent_by AS id, COUNT(*) AS n FROM campaign_items i
 			WHERE i.campaign_id = ? AND i.status = 'sent' AND EXISTS (
-				SELECT 1 FROM messages m WHERE m.account_id = i.sent_by AND m.jid = i.jid AND m.from_me = 0 AND m.ts > i.sent_at)`).get(id).n
+				SELECT 1 FROM messages m WHERE m.account_id = i.sent_by AND m.jid = i.jid AND m.from_me = 0 AND m.ts > i.sent_at) GROUP BY i.sent_by`).all(id), 'replied')
 		return {
 			id: c.id,
 			kind: c.kind || 'cloud',
@@ -346,6 +350,7 @@ export class CampaignRunner {
 			status: c.status,
 			note: c.note,
 			createdAt: c.created_at,
+			byAccount: by,
 			counts: { pending: counts.pending || 0, sent: counts.sent || 0, failed: counts.failed || 0, skipped: counts.skipped || 0, withChat, optout, read, replied },
 			// Cuándo sale el siguiente mensaje y desde qué número (modo seguro)
 			next: c.kind === 'safe' && c.status === 'running' ? this.nextSend(c) : null,

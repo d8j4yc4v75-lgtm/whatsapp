@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { hasFfmpeg, toM4a, toMp4, toOpus } from './ffmpeg.js'
 import { smallCopy } from './thumbs.js'
+import { clearPhoto, photoFile } from './photos.js'
 import { CloudSession, validSignature, webhookVerifyToken } from './cloud.js'
 import { CampaignRunner } from './campaigns.js'
 import { WarmupManager, library as warmupLibrary } from './warmup.js'
@@ -382,6 +383,7 @@ setInterval(() => { try { waitingAlert(); numbersSummary() } catch (e) { note(nu
 app.delete('/api/accounts/:id', route(async req => {
 	const id = accountParam(req)
 	await manager.remove(id)
+	clearPhoto(id)
 	db.prepare('DELETE FROM accounts WHERE id = ?').run(id)
 	// Las conversaciones que quedaron sin ninguna cuenta pierden sus etiquetas
 	db.prepare('DELETE FROM conversation_labels WHERE jid LIKE ?').run(`${id}:%`)
@@ -818,6 +820,12 @@ app.post('/api/messages/:id/:msgId/resend', route(req => baileysSession(req).res
 
 // ---- Perfil de WhatsApp de cada número (foto, nombre, info) ----
 app.get('/api/accounts/:id/profile', route(req => baileysSession(req).getProfile()))
+// Foto guardada de tu número (chica). El enlace lleva la fecha de la foto, así que se puede guardar para siempre
+app.get('/api/accounts/:id/photo', route((req, res) => {
+	const f = photoFile(accountParam(req))
+	if (!f) return res.status(404).end()
+	return res.type('image/jpeg').set('Cache-Control', 'private, max-age=31536000, immutable').sendFile(f)
+}))
 app.put('/api/accounts/:id/profile', route(async req => {
 	const s = baileysSession(req)
 	if (req.body.name !== undefined) await s.setProfileName(req.body.name)

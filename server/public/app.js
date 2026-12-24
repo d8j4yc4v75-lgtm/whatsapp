@@ -182,6 +182,12 @@ const spin = text => {
 	for (let i = 0; i < 6 && /\{[^{}]*\|[^{}]*\}/.test(s); i++) s = s.replace(/\{([^{}]*\|[^{}]*)\}/g, (m, o) => { const a = o.split('|'); return a[Math.floor(Math.random() * a.length)] })
 	return s
 }
+// La primera variante de cada {una|otra}, para enseñar el texto sin que cambie
+const firstSpin = text => {
+	let s = String(text || '')
+	for (let i = 0; i < 6 && /\{[^{}]*\|[^{}]*\}/.test(s); i++) s = s.replace(/\{([^{}|]*)\|[^{}]*\}/g, '$1')
+	return s
+}
 const avatarURL = c => `/api/avatar/${enc(c.key)}?token=${enc(S.token)}`
 // Silueta gris como la de WhatsApp cuando no hay foto
 // Foto por defecto como WhatsApp: silueta chica en medio, sobre un tono que depende del número
@@ -295,6 +301,7 @@ const IC = {
 	chevron: svg('<path d="m9 6 6 6-6 6"/>', 'chev'),
 	chevUp: svg('<path d="m6 15 6-6 6 6"/>'),
 	chevDown: svg('<path d="m6 9 6 6 6-6"/>'),
+	checkS: svg('<path d="m5.5 12.5 4.3 4.3 8.7-9.300"/>'),
 	reply: svg('<path d="M9.5 6 4 11.5 9.5 17"/><path d="M4.5 11.5h9a6.5 6.5 0 0 1 6.5 6.5v.5"/>'),
 	pushpin: svg('<path d="M9 3.5h6l-.8 6.2 3.3 3.3v1.5h-11V13l3.3-3.3Z"/><path d="M12 14.5V21"/>'),
 	pushpinF: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 3h6.8l-.8 6.4 3.6 3.6v2.2h-5.3V21l-.9 1-.9-1v-5.8H5.8V13l3.6-3.6Z" fill="currentColor"/></svg>',
@@ -311,6 +318,7 @@ const IC = {
 	pencil: svg('<path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/><path d="m14.5 5.5 3 3"/>'),
 	ban: svg('<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>'),
 	user: svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
+	noSignal: svg('<path d="M4.6 12.2a10.6 10.6 0 0 1 3.6-2.3M19.4 12.2a10.6 10.6 0 0 0-7.2-3M8 15.700a5.8 5.8 0 0 1 3.4-1.600M12 19.200v.1M4.500 4.500l15 15"/>'),
 	call: svg('<path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4Z"/>'),
 	bell: svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
 	bolt: svg('<path d="M13 3 5.5 13.500h5.700L10.3 21 18.5 10.300h-6Z"/>'),
@@ -323,6 +331,7 @@ const IC = {
 	users: svg('<circle cx="9" cy="8.3" r="3.5"/><path d="M2.7 19.500a6.3 6.3 0 0 1 12.6 0M15.7 5.100a3.5 3.5 0 0 1 0 6.400M17.8 14a6.3 6.3 0 0 1 3.5 5.5"/>'),
 	repeat: svg('<path d="M4 11V9.500A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.500a3.5 3.5 0 0 1-3.5 3.500H5M8 21l-3-3 3-3"/>'),
 	download: svg('<path d="M12 4v11M8 11.300l4 4 4-4M5 19.500h14"/>'),
+	money: svg('<path d="M12 3.500v17M16.300 7.600c-.5-1.500-2.200-2.300-4.300-2.300-2.500 0-4.200 1.200-4.200 3.100 0 4.400 8.700 2.300 8.700 6.900 0 2.100-1.900 3.400-4.500 3.400-2.400 0-4.200-1-4.600-2.800"/>'),
 	calCheck: svg('<rect x="4" y="5" width="16" height="15.5" rx="2.6"/><path d="M4 9.800h16M8.5 3v4M15.5 3v4M9 14.800l2.2 2.2 4-4.2"/>'),
 	globe: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.500c2.5 2.6 3.6 5.5 3.6 8.500s-1.1 5.9-3.6 8.500c-2.5-2.6-3.6-5.5-3.6-8.500S9.5 6.1 12 3.500Z"/>'),
 	warnT: svg('<path d="M12 4.2 3.3 19a.8.8 0 0 0 .7 1.200h16a.8.8 0 0 0 .7-1.200Z"/><path d="M12 10v4.200M12 17.200v.1"/>'),
@@ -594,7 +603,7 @@ function handleEvent({ type, data }) {
 			const i = S.accounts.findIndex(a => a.id === data.id)
 			if (i >= 0) S.accounts[i] = data
 			else S.accounts.push(data)
-			if (route().name === 'campaigns') renderCampaignList()
+			if (['campaigns', 'envio'].includes(route().name)) renderCampaignList()
 			break
 		}
 		case 'account.removed':
@@ -630,14 +639,14 @@ function handleEvent({ type, data }) {
 			break
 		case 'campaign.removed':
 			S.campaigns = S.campaigns.filter(c => c.id !== data.id)
-			if (route().name === 'campaigns') renderCampaignList()
+			if (['campaigns', 'envio'].includes(route().name)) renderCampaignList()
 			return
 		case 'campaign.update': {
 			if (!data) return
 			const i = S.campaigns.findIndex(c => c.id === data.id)
 			if (i >= 0) S.campaigns[i] = data
 			else S.campaigns.unshift(data)
-			if (route().name === 'campaigns') renderCampaignList()
+			if (['campaigns', 'envio'].includes(route().name)) renderCampaignList()
 			return
 		}
 		case 'reminder':
@@ -781,6 +790,8 @@ function render() {
 	const key = r.name + ':' + r.arg
 	const prevKey = lastRoute
 	const changed = key !== lastRoute
+	// A un número se llega desde Cuentas o desde Envíos: «Atrás» regresa a donde estabas
+	if (changed && r.name === 'account' && !prevKey.startsWith('chat:')) S.accFrom = prevKey.startsWith('envio:') ? { hash: '#/envio/' + prevKey.slice(6), text: 'Envío', page: 'envio' } : prevKey.startsWith('campaigns:') ? { hash: '#/campaigns', text: 'Envíos', page: 'campaigns' } : null
 	lastRoute = key
 	// Al cambiar de pantalla la lista aparece ya acomodada (solo se desliza cuando la estás viendo)
 	S.still = changed
@@ -841,6 +852,7 @@ function render() {
 	updateBadge()
 	if (r.name === 'campaigns') renderCampaigns(fresh)
 	else if (r.name === 'accounts') renderAccounts(fresh)
+	else if (r.name === 'envio') renderCampaignPage(Number(r.arg), fresh)
 	else if (r.name === 'account') renderAccount(Number(r.arg), fresh)
 	else if (r.name === 'settings') { if (fresh) renderSettings() }
 	else if (r.name === 'warmup') { if (fresh) renderWarmupPage() }
@@ -866,10 +878,10 @@ const nativeBackSwipe = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !i
 let edgeTouchAt = 0
 const sysSwipe = () => nativeBackSwipe() && Date.now() - edgeTouchAt < 1500
 // Pantallas de detalle y la pestaña a la que pertenecen
-const NAV_PARENT = { account: 'accounts', proxies: 'accounts', warmup: 'settings', sheet: 'settings', 'settings/': 'settings' }
+const NAV_PARENT = { envio: 'campaigns', account: 'accounts', proxies: 'accounts', warmup: 'settings', sheet: 'settings', 'settings/': 'settings' }
 // «settings:etiquetas» es una pantalla dentro de Ajustes; «settings:null» es el índice
 const navId = k => { const i = k.indexOf(':'), n = i < 0 ? k : k.slice(0, i), a = i < 0 ? '' : k.slice(i + 1); return n === 'settings' && a && a !== 'null' ? 'settings/' : n }
-const navUp = id => NAV_PARENT[id] || ''
+const navUp = id => (id === 'account' && S.accFrom?.page) || NAV_PARENT[id] || ''
 function navDir(prev, next) {
 	const p = navId(prev), n = navId(next)
 	if (reduceMotion() || isWide() || !p) return ''
@@ -1134,7 +1146,7 @@ function clearTapped() { for (const li of document.querySelectorAll('li.tapped')
 
 function tabs(active) {
 	const list = [['inbox', IC.chats, 'Chats', '#/'], S.accounts.length && ['campaigns', IC.send, 'Envíos', '#/campaigns'], ['accounts', IC.phone, 'Cuentas', '#/accounts'], ['settings', IC.gear, 'Ajustes', '#/settings']].filter(Boolean)
-	const on = name => active === name || NAV_PARENT[active] === name
+	const on = name => active === name || (active === 'account' && S.accFrom ? 'campaigns' : NAV_PARENT[active]) === name
 	const links = list.map(([name, icon, text, href]) => `<a href="${href}" class="${on(name) ? 'active' : ''}">${icon}<span>${text}</span>${name === 'inbox' ? '<i class="badge" id="tab-badge" hidden></i>' : ''}</a>`).join('')
 	// La burbuja de vidrio de la pestaña activa se desliza a la nueva (como en iOS 26)
 	return `<nav class="tabs" style="--n:${list.length};--i:${list.findIndex(([name]) => on(name))}"><i class="tab-lens" aria-hidden="true"></i>${links}</nav>`
@@ -3206,28 +3218,37 @@ function openLabelsSheet(key = S.active) {
 
 // ---------- Nuevo chat ----------
 function openNewChat(prefill) {
-	const connected = S.accounts.filter(a => a.status === 'connected')
+	const connected = bySafe(S.accounts.filter(a => a.status === 'connected'))
 	if (!connected.length) return toast('No hay cuentas conectadas')
+	const one = (a, i) => `<label class="fc"><input type="radio" name="nc-from" value="${a.id}"${i ? '' : ' checked'}><span class="face${accOut(a) ? ' off' : ''}" style="--c:${esc(a.color)}">${ring(100)}<span class="pic">${esc(accInitials(a.name))}${accPhoto(a)}</span><i class="why sel">${IC.checkS}</i></span><small>${esc(a.name)}</small><em style="color:${riskTone(a)}">${riskText(a)}</em></label>`
 	sheet('Nuevo chat', `
 		<div class="section">Enviar desde</div>
-		<div class="group"><div class="item"><select id="nc-from">${connected.map(a => `<option value="${a.id}">${esc(a.name)}${a.phone ? ' (+' + esc(a.phone) + ')' : ''}${a.kind === 'cloud' ? ' · API' : ''}</option>`).join('')}</select></div></div>
+		<div class="group nc-from"><div class="faces fpick">${connected.map(one).join('')}</div><p id="nc-who"></p></div>
 		<div class="section">Número (10 dígitos o con código de país)</div>
 		<div class="group"><div class="item"><input type="tel" id="nc-phone" placeholder="Ej. 8112345678" inputmode="tel" value="${esc(prefill || '')}"></div></div>
 		<div id="nc-body"></div>
 		<div class="pad"><button class="btn primary" id="nc-go">Enviar</button></div>`, el => {
-		const accId = () => Number($('#nc-from', el).value)
+		const accId = () => Number($('[name=nc-from]:checked', el).value)
+		let kind = null
 		const body = async () => {
 			const a = account(accId())
-			if (a?.kind === 'cloud') {
+			const out = accOut(a)
+			$('#nc-who', el).textContent = [a.phone ? fmtPhone(a.phone) : '', out ? out.text : a.kind === 'cloud' ? 'API oficial' : a.id === connected[0].id && connected.length > 1 ? 'el más maduro y seguro' : `madurez ${accMature(a)} de 100`].filter(Boolean).join(' · ')
+			// Al cambiar de número se conserva lo que ya escribiste
+			if (a?.kind !== 'cloud' && kind === 'normal') return
+			kind = a?.kind === 'cloud' ? 'cloud' : 'normal'
+			if (kind === 'cloud') {
 				$('#nc-body', el).innerHTML = '<p class="hint">Cargando plantillas…</p>'
-				$('#nc-body', el).innerHTML = await templateForm(a.id)
+				const html = await templateForm(a.id)
+				if (accId() !== a.id) return
+				$('#nc-body', el).innerHTML = html
 			} else {
 				$('#nc-body', el).innerHTML = `<div class="section">Mensaje (opcional)</div>
 					<div class="group"><div class="item"><textarea id="nc-text" rows="3" placeholder="Escribe un mensaje"></textarea></div></div>`
 			}
 			bindTemplateForm(el)
 		}
-		$('#nc-from', el).onchange = body
+		for (const r of el.querySelectorAll('[name=nc-from]')) r.onchange = body
 		body()
 		$('#nc-go', el).onclick = async () => {
 			const accountId = accId()
@@ -3329,11 +3350,11 @@ async function renderCampaigns(full) {
 		${largeBar('Envíos', `<button class="icon-btn" data-act="new-campaign" aria-label="Nuevo envío">${IC.plus}</button>`)}
 		<div class="settings">
 			<div id="camp-list"></div>
-			<div class="group">
+			<div class="group cmp-tools">
 				<button class="item set-row" data-act="promises"><span class="set-ic" style="--c:#FF9500">${IC.calCheck}</span><span class="grow">Promesas de pago<small id="prom-sum">${esc(S.setVals?.prom || 'Las de hoy, vencidas, próximas y cumplidas')}</small></span>${IC.chevron}</button>
 				<button class="item set-row" data-act="payment-excel"><span class="set-ic" style="--c:#1D8F4E">${IC.table}</span><span class="grow">Revisar Excel de pagos<small>Compara tu archivo con tus chats</small></span>${IC.chevron}</button>
 			</div>
-			<div class="section">Resultados</div>
+			<h2 class="sec-big">Resultados</h2>
 			<div class="seg seg3">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días']].map(([d, t]) => `<button class="seg-btn ${S.statsDays === d ? 'on' : ''}" data-act="stats-days" data-val="${d}">${t}</button>`).join('')}</div>
 			<div id="stats"></div>
 			<p class="hint">Los envíos terminados o cancelados se borran solos, con su lista, un día después. Si quieres conservar el resultado, descarga antes su Excel.</p>
@@ -3442,26 +3463,25 @@ async function loadStats() {
 function drawStats() {
 	const el = $('#stats'), st = S.stats?.[S.statsDays]
 	if (!el) return
-	if (!st) { if (!el.firstChild) el.innerHTML = `<div class="stats-grid">${'<div class="stat ghost"><b>0</b><small>…</small></div>'.repeat(6)}</div>`; return }
+	if (!st) { if (!el.firstChild) el.innerHTML = `<div class="res-tiles">${'<div class="res-tile ghost"></div>'.repeat(6)}</div>`; return }
 	el.classList.remove('busy')
 	const t = st.total, pay = st.pay || { promises: 0, paid: 0, money: 0 }
 	const rate = t.campaignSent ? Math.round(t.campaignReplied / t.campaignSent * 100) : null
-	const card = (n, text, cls = '') => `<div class="stat"><b class="${cls}">${n}</b><small>${text}</small></div>`
+	const tile = (color, icon, n, text, sub = '') => `<div class="res-tile" style="--c:${color}"><span class="res-ic">${icon}</span><b>${n}</b><small>${text}${sub ? `<em>${sub}</em>` : ''}</small></div>`
 	const rows = st.perAccount.filter(a => a.sent || a.received).sort((a, b) => b.sent - a.sent)
-	const camp = rows.some(a => a.campaignSent), shown = S.statsAll || rows.length <= 7 ? rows : rows.slice(0, 6)
+	const top = Math.max(1, ...rows.map(a => a.sent)), shown = S.statsAll || rows.length <= 7 ? rows : rows.slice(0, 6)
 	patch(el, `
-		<div class="stats-grid">
-			${card(num(t.sent), 'mensajes enviados')}
-			${card(num(t.people), 'personas escribieron')}
-			${card(rate == null ? '—' : `${rate}%`, t.campaignSent ? `respondieron a envíos (${num(t.campaignReplied)} de ${num(t.campaignSent)})` : 'respondieron a envíos')}
-			${card(num(pay.promises), pay.from === 'sheet' ? 'promesas de tu hoja' : 'promesas de pago')}
-			${card(num(pay.paid), `pagaron${pay.money ? ` · $${num(pay.money)}` : ''}`, pay.paid ? 'ok' : '')}
-			${card(num(t.rejected), 'rechazados por WhatsApp', t.rejected ? 'bad' : '')}
+		<div class="res-tiles">
+			${tile('#0A84FF', IC.send, num(t.sent), 'Enviados')}
+			${tile('#30B455', IC.chats, num(t.people), 'Te escribieron')}
+			${tile('#AF52DE', IC.reply, rate == null ? '—' : `${rate}%`, 'Contestan', t.campaignSent ? `${num(t.campaignReplied)} de ${num(t.campaignSent)}` : '')}
+			${tile('#FF9500', IC.calCheck, num(pay.promises), 'Promesas', pay.from === 'sheet' ? 'de tu hoja' : '')}
+			${tile('#1D8F4E', IC.money, num(pay.paid), 'Pagaron', pay.money ? `$${num(pay.money)}` : '')}
+			${tile(t.rejected ? '#FF3B30' : '#8E8E93', IC.warnT, num(t.rejected), 'Rechazados', t.rejected ? 'por WhatsApp' : '')}
 		</div>
 		${st.series.length > 1 ? chartHtml(st.series) : ''}
-		${rows.length ? `<div class="group acc-table ${camp ? 'c3' : ''}">
-			<div class="at-row at-head"><span>Por número</span><span>Enviados</span><span>Escriben</span>${camp ? '<span>Contestan</span>' : ''}</div>
-			${shown.map(a => { const x = account(a.accountId); return `<div class="at-row" data-key="s${a.accountId}"><span class="at-name"><i class="lab-dot" style="--c:${esc(x?.color || '#8E8E93')}"></i><span>${esc(x?.name || '?')}${a.rejected ? `<small class="bad">${plural(a.rejected, 'rechazado', 'rechazados')}</small>` : ''}</span></span><span>${num(a.sent)}</span><span>${num(a.people)}</span>${camp ? `<span>${a.campaignSent ? Math.round(a.campaignReplied / a.campaignSent * 100) + '%' : '—'}</span>` : ''}</div>` }).join('')}
+		${rows.length ? `<div class="section">Por número</div><div class="group use">
+			${shown.map(a => { const x = account(a.accountId); return `<a class="item use-row" data-key="s${a.accountId}" href="#/account/${a.accountId}">${x ? accAvatar(x, 'sm') : ''}<span class="grow"><b>${esc(x?.name || '?')}</b><i class="use-bar"><u style="width:${(a.sent / top * 100).toFixed(1)}%"></u></i><small>${a.people ? `${num(a.people)} ${a.people === 1 ? 'escribió' : 'escribieron'}` : 'nadie escribió'}${a.campaignSent ? ` · contestan ${share(a.campaignReplied, a.campaignSent)}` : ''}${a.rejected ? ` · <span class="bad">${plural(a.rejected, 'rechazado', 'rechazados')}</span>` : ''}</small></span><span class="use-n">${num(a.sent)}</span></a>` }).join('')}
 			${shown.length < rows.length ? `<button class="btn" data-act="stats-all">Ver los otros ${rows.length - shown.length}</button>` : ''}
 		</div>` : '<p class="hint">Sin actividad en este periodo.</p>'}`)
 }
@@ -3510,93 +3530,195 @@ setInterval(() => {
 	}
 }, 1000)
 
-// ¿Por qué un número no está mandando en este envío? (se muestra tachado)
-function campAccOut(id, c) {
-	const a = account(id)
-	if (!a) return 'Ya no existe'
-	if (c.disabledIds.includes(id)) return 'Apartado de este envío'
-	if (a.status === 'logged_out') return 'WhatsApp lo quitó o se desvinculó'
-	if (a.status === 'blocked') return 'Bloqueado'
-	if (a.status !== 'connected') return 'Desconectado'
+// ¿Por qué un número no puede mandar ahorita? (null = sí puede). El dibujo se pone sobre su foto
+function accOut(a) {
 	const h = a.health
-	if (h?.restrictedUntil) return 'Restringido por WhatsApp'
-	if (h?.restUntil && !(a.restAllow > 0)) return 'Descansando'
-	if (h?.level === 'red') return h.reason || 'No disponible'
-	return ''
+	if (a.status === 'blocked') return { text: 'Bloqueado por WhatsApp', icon: IC.ban }
+	if (a.status === 'logged_out') return { text: 'Sin vincular', icon: IC.noSignal }
+	if (['connecting', 'reconnecting'].includes(a.status)) return { text: 'Reconectando…', icon: '', soft: true }
+	if (a.status !== 'connected') return { text: statusText(a), icon: IC.noSignal }
+	if (h?.restrictedUntil) return { text: `Restringido por WhatsApp hasta ${shortWhen(h.restrictedUntil)}`, icon: IC.lock }
+	if (h?.restUntil && !(a.restAllow > 0)) return { text: `Descansa hasta ${shortWhen(h.restUntil)}`, icon: IC.moon }
+	if (h?.level === 'red') return { text: h.reason || 'No se entregan sus mensajes', icon: IC.warnT }
+	return null
 }
-// «hoy como a las 5:40 p.m.», «mañana como a las 11:00 a.m.», «el sáb 27 dic»
-function etaText(ts) {
-	const at = new Date(Math.ceil(ts / 600000) * 600000), days = Math.round((dayStart(at) - dayStart(Date.now())) / 864e5)
-	if (days < 0) return ''
-	if (days < 2) return `${days ? 'mañana' : 'hoy'} como a las ${fmtDate(at, 'es-MX', { hour: 'numeric', minute: '2-digit' })}`
-	return `el ${fmtDate(at, 'es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}`
+// En qué orden salen los números: los que mandan, los que descansan, los que hay que vincular y hasta abajo los bloqueados
+function accRank(a) {
+	const out = accOut(a)
+	return a.status === 'blocked' ? 3 : !out || out.soft ? 0 : a.status === 'connected' ? 1 : 2
+}
+const byState = list => [...list].sort((a, b) => accRank(a) - accRank(b))
+// Para mandar uno individual: primero el más maduro y con menor riesgo de bloqueo (0 a 100 cada cosa)
+const accMature = a => a.health?.warmup?.score ?? Math.min(100, Math.round((a.health?.ageDays || 0) / 30 * 100))
+const accSafe = a => accMature(a) - (a.health?.risk?.score ?? 50)
+const bySafe = list => [...list].sort((a, b) => accRank(a) - accRank(b) || (a.kind === 'cloud') - (b.kind === 'cloud') || accSafe(b) - accSafe(a))
+const riskText = a => a.kind === 'cloud' ? 'API oficial' : accOut(a) ? 'en pausa' : a.health?.risk ? `riesgo ${a.health.risk.label.toLowerCase()}` : ''
+const riskTone = a => a.kind === 'cloud' || accOut(a) ? 'var(--muted)' : RISK_COLOR[a.health?.risk?.level] || 'var(--muted)'
+const campAccOut = (id, c) => {
+	const a = account(id)
+	return !a ? { text: 'Ya no existe', icon: IC.x } : c.disabledIds.includes(id) ? { text: 'Apartado de este envío', icon: IC.pause } : accOut(a)
+}
+// A qué hora o qué día: «5:40 p.m.», «mañana 11:00 a.m.», «el viernes», «el 2 ene»
+function whenText(ts, time = true) {
+	const d = new Date(ts), days = Math.round((dayStart(d) - dayStart(Date.now())) / 864e5), t = fmtDate(d, 'es-MX', { hour: 'numeric', minute: '2-digit' })
+	if (days < 1) return `las ${t}`
+	if (days === 1) return `mañana ${t}`
+	return (days < 7 ? `el ${fmtDate(d, 'es-MX', { weekday: 'long' })}` : `el ${plainDate(d, { day: 'numeric', month: 'short' })}`) + (time ? ` ${t}` : '')
 }
 const minText = (a, b) => { const x = Math.round(a / 60), y = Math.round(b / 60); return x === y ? `${x} min` : `${x} a ${y} min` }
+const campOf = id => S.campaigns.find(x => x.id === Number(id))
+const campIds = c => c.kind === 'safe' ? c.accountIds : [c.accountId]
+const campLive = c => c.status === 'running' || c.status === 'paused'
+const campPct = c => { const n = c.counts, goal = n.pending + n.sent + n.failed; return goal ? Math.round((n.sent + n.failed) / goal * 100) : 0 }
+const share = (v, of) => of ? `${Math.round(v / of * 100)}%` : ''
 // Cómo sale un envío (se lee en su menú ⋯)
 function campInfo(c) {
 	if (c.kind !== 'safe') return `Plantilla ${c.template} · ${c.perHour} por hora · de ${c.startHour}:00 a ${c.endHour}:00`
 	if (c.forced) return `Urgente: sin topes ni horario del envío · pausas de ${minText(c.minDelay, c.maxDelay)} · solo de 7:00 a 22:00 (hora de cada cliente)`
 	return `Modo seguro: ${c.autoRamp ? 'sube poco a poco hasta ' : ''}${c.dailyPerNumber} al día por número · ${c.hourlyPerNumber || 8} por hora · pausas de ${minText(c.minDelay, c.maxDelay)} · de ${c.startHour}:00 a ${c.endHour}:00`
 }
-function campCard(c) {
-	const n = c.counts, live = c.status === 'running' || c.status === 'paused', safe = c.kind === 'safe'
-	const baja = n.optout ?? Math.max(0, n.skipped - (n.withChat || 0))
-	const goal = n.pending + n.sent + n.failed, done = n.sent + n.failed
-	const pct = goal ? Math.round(done / goal * 100) : 0
-	const waiting = c.note === 'limit' || c.note === 'limit-safe' || /^Esperando/.test(c.note || '')
-	const later = c.startAt && c.status === 'running'
-	const why = later ? `Empieza ${shortWhen(c.startAt)}${dayStart(c.startAt) === dayStart(Date.now()) ? '' : ` a las ${hhmm(new Date(c.startAt))}`}.`
+// En qué va: una palabra con su color, un renglón y, si hace falta, el porqué
+function campState(c) {
+	const later = c.startAt && c.status === 'running', waiting = c.status === 'running' && (c.note === 'limit' || c.note === 'limit-safe' || /^Esperando/.test(c.note || ''))
+	const [word, tone] = later ? ['Programado', 'blue'] : waiting ? ['En espera', 'orange'] : { running: [c.forced ? 'Urgente' : 'Enviando', 'green'], paused: ['En pausa', 'orange'], done: ['Terminado', 'gray'], cancelled: ['Cancelado', 'gray'] }[c.status]
+	const end = c.eta && c.status === 'running' ? whenText(Math.ceil(c.eta / 600000) * 600000, false) : ''
+	const more = later ? `empieza ${whenText(c.startAt).replace(/^las/, 'a las')}` : !end ? '' : waiting ? `termina ${end.replace(/^las/, 'a las')}` : `hasta ${end}`
+	const why = later || !campLive(c) ? ''
 		: c.note === 'limit' ? 'Se alcanzó el límite diario de Meta. Sigue solo.'
-		: c.note === 'limit-safe' ? (c.forced ? 'Espera a que algún número pueda enviar (conectado y sin rechazos).' : 'Los números ya mandaron su máximo de hoy; sigue solo mañana. Para mandar unos más hoy sin quitar las pausas toca «Más hoy»; si urge, «Enviar ya».')
-		: c.note || ''
-	const [text, cls] = later ? ['Programado', 'info'] : c.status === 'running' ? (waiting ? ['Esperando', 'warn'] : ['Enviando', 'ok live']) : c.status === 'paused' ? ['En pausa', 'warn'] : c.status === 'done' ? ['Terminado', ''] : ['Cancelado', 'bad']
-	// Pocos números: su nombre; muchos: solo sus círculos (al tocarlos se ve la lista)
-	const ids = safe ? c.accountIds : [c.accountId], out = id => safe && live && campAccOut(id, c)
-	const who = ids.length <= 3
-		? ids.map(id => out(id) ? `<span class="tag-out" title="${esc(out(id))}">${accountTag(id)}</span>` : accountTag(id)).join('')
-		: `<button class="who-stack" data-act="camp-who" data-val="${c.id}" aria-label="Ver los números de este envío">${ids.slice(0, 9).map(id => { const a = account(id); return a ? `<i style="--c:${esc(a.color)}" class="${out(id) ? 'out' : ''}">${esc(accInitials(a.name))}</i>` : '' }).join('')}<span>${ids.length} números${live && safe && ids.some(out) ? ` · ${ids.filter(id => !out(id)).length} mandando` : ''}</span></button>`
-	const cell = (v, label, sub) => `<div><b>${num(v)}${sub ? `<em>${sub}</em>` : ''}</b><small>${label}</small></div>`
-	const of = v => n.sent ? `${Math.round(v / n.sent * 100)}%` : ''
-	const extra = [n.failed && plural(n.failed, 'fallido', 'fallidos'), baja && `${num(baja)} con BAJA`, n.withChat && `${num(n.withChat)} ya tenían chat con todos tus números`].filter(Boolean).join(' · ')
-	const next = c.next && c.status === 'running' && !later ? (c.next.sending
-		? `<div class="next-send" data-at="${c.next.at}" data-sending="1"><i class="typing"><u></u><u></u><u></u></i><span>Escribiendo desde</span>${accountTag(c.next.accountId)}${c.next.typing > 1 ? `<span>y ${c.next.typing - 1} más</span>` : ''}</div>`
-		: `<div class="next-send" data-at="${c.next.at}">${IC.clock}<span>Siguiente <b class="cd">${esc(nextWhen(c.next.at))}</b> desde</span>${accountTag(c.next.accountId)}</div>${c.next.night ? '<p class="camp-note">Ya es tarde para cobrar: por ley solo se escribe de 7:00 a 22:00 en la hora de cada cliente.</p>' : ''}`) : ''
-	const b = (act, label, cls = '') => `<button class="btn-soft ${cls}" data-act="${act}" data-val="${c.id}">${label}</button>`
-	const btns = [
-		c.status === 'running' ? `<button class="btn-soft" data-act="camp" data-val="${c.id}:pause">${IC.pause}Pausar</button>` : '',
-		c.status === 'paused' ? `<button class="btn-soft main" data-act="camp" data-val="${c.id}:resume">${IC.play}Reanudar</button>` : '',
-		safe && live && n.pending ? b('camp-force', c.forced ? 'Quitar urgente' : `${IC.bolt}Enviar ya`, c.forced ? '' : 'warn') : '',
-		safe && live && n.pending && !c.forced ? b('camp-extra', `${IC.plus}Más hoy${c.extraToday ? ` (+${c.extraToday})` : ''}`) : '',
-		n.failed && c.status !== 'cancelled' ? b('camp-retry', `${IC.repeat}Reintentar ${num(n.failed)}`) : '',
-		baja && c.status !== 'cancelled' ? b('camp-optouts', `Enviar a ${num(baja)} con BAJA`) : '',
-		safe && !live && n.sent > n.replied ? `<button class="btn-soft" data-act="camp-repeat" data-who="noreply" data-val="${c.id}">${IC.reply}Seguimiento a los que no contestaron</button>` : ''
-	].join('')
-	return `<article class="group camp" data-key="c${c.id}">
-		<header><b>${esc(c.name)}</b>${c.forced && live ? '<span class="pill warn">Urgente</span>' : ''}<span class="pill ${cls}">${text}</span><button class="icon-btn" data-act="camp-menu" data-val="${c.id}" aria-label="Más opciones">${IC.dots}</button></header>
-		<div class="camp-who">${who}${c.allSenders ? `<small>${c.accountIds.length} mensajes a cada contacto</small>` : ''}</div>
-		<div class="camp-bar"><i style="width:${goal ? n.sent / goal * 100 : 0}%"></i><i class="f" style="width:${goal ? n.failed / goal * 100 : 0}%"></i></div>
-		<div class="camp-prog"><span><b>${num(done)}</b> de ${num(goal)} · ${pct}%</span>${c.eta && c.status === 'running' ? `<span>Termina ${esc(etaText(c.eta))}</span>` : ''}</div>
-		<div class="camp-nums">${cell(n.sent, 'Enviados')}${cell(n.read, 'Leídos', of(n.read))}${cell(n.replied, 'Contestaron', of(n.replied))}${cell(n.pending, 'Faltan')}</div>
-		${extra ? `<p class="camp-note">${extra}</p>` : ''}
-		${why ? `<p class="camp-note ${!waiting && !later && /rechaz|error|pausó|bloque|restring|no se pudo|ningún/i.test(why) ? 'bad' : ''}">${esc(why)}</p>` : ''}
-		${next}
-		${btns ? `<div class="camp-btns">${btns}</div>` : ''}
+		: c.note === 'limit-safe' ? (c.forced ? 'Espera a que algún número pueda enviar.' : 'Tus números ya mandaron lo de hoy. Sigue solo mañana.')
+		: c.next?.night ? 'Ya es tarde para cobrar: por ley solo se escribe de 7:00 a 22:00 en la hora de cada cliente.' : c.note || ''
+	return { word: c.forced && campLive(c) && !later ? IC.bolt + word : word, tone, more, why, later, waiting, bad: !waiting && /rechaz|error|pausó|bloque|restring|no se pudo|ningún/i.test(why) }
+}
+
+// Aro de avance, como los de Actividad (p de 0 a 100)
+const ring = p => `<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45" pathLength="100" style="stroke-dasharray:${p > 0 ? Math.max(1, p) : 0} 100${p > 0 ? '' : ';opacity:0'}"/></svg>`
+// Un número dentro de un envío: su foto con un aro que se llena con lo que lleva hoy. Si no está mandando se ve en gris
+function face(a, out, now) {
+	const q = accQuota(a), p = q?.cap && !out ? Math.min(100, Math.round(q.sent / q.cap * 100)) : 0
+	return `<span class="face${out && !out.soft ? ' off' : ''}${now ? ' now' : ''}" style="--c:${esc(a.color)}">${ring(p)}<span class="pic">${esc(accInitials(a.name))}${accPhoto(a)}</span>${now ? '<i class="typing"><u></u><u></u><u></u></i>' : out?.icon ? `<i class="why">${out.icon}</i>` : ''}</span>`
+}
+// Los números del envío, en el mismo orden (los apartados de este envío van con los que no mandan)
+const campFaces = c => campIds(c).map(id => ({ a: account(id), out: c.kind === 'safe' ? campAccOut(id, c) : null })).filter(x => x.a).map(x => ({ ...x, n: Math.max(accRank(x.a), x.out && !x.out.soft ? 1 : 0) })).sort((x, y) => x.n - y.n)
+function facesHtml(c) {
+	const list = campFaces(c), n = list.length, many = n > 5, cols = n <= 8 ? n : Math.min(8, Math.ceil(n / 2))
+	return `<a class="faces${many ? ' many' : ''}"${many ? ` style="--cols:${cols}"` : ''} href="#/envio/${c.id}" aria-label="Ver los ${n} números">${list.map(({ a, out }) => `<span class="fc" data-key="n${a.id}" title="${esc(a.name)}${out ? ' · ' + esc(out.text) : ''}">${face(a, out, c.next?.sending && c.next.accountId === a.id)}${many ? '' : `<small>${esc(a.name)}</small>`}</span>`).join('')}</a>`
+}
+// Fotos encimadas, para los renglones chicos
+function facePile(ids) {
+	const list = ids.map(account).filter(Boolean), more = list.length > 3 ? list.length - 2 : 0
+	return `<span class="pile n${Math.min(3, list.length)}">${list.slice(0, more ? 2 : 3).map(a => accAvatar(a, 'xs')).join('')}${more ? `<span class="acc-av xs plus">+${more}</span>` : ''}</span>`
+}
+// Cuándo sale el que sigue y desde qué número
+function campNext(c, st) {
+	if (!c.next || c.status !== 'running' || st.later) return ''
+	const a = account(c.next.accountId); if (!a) return ''
+	return `<div class="cmp-next next-send" data-at="${c.next.at}" data-sending="${c.next.sending ? 1 : 0}">${accAvatar(a, 'sm')}<span class="grow"><small>${c.next.sending ? 'Escribiendo ahora' : 'Sigue'}</small><b>${esc(a.name)}${c.next.typing > 1 ? ` y ${c.next.typing - 1} más` : ''}</b></span>${c.next.sending ? '<i class="typing"><u></u><u></u><u></u></i>' : `<span class="cd">${esc(nextWhen(c.next.at))}</span>`}</div>`
+}
+// Botones con su dibujo arriba, como los de un contacto en el iPhone
+const actTile = (act, val, icon, text, cls = '') => `<button class="act ${cls}" data-act="${act}" data-val="${val}">${icon}<span>${text}</span></button>`
+function campActs(c, all) {
+	const n = c.counts, live = campLive(c), safe = c.kind === 'safe', quiet = safe && !live && n.sent > n.replied
+	return [
+		c.status === 'running' && actTile('camp', `${c.id}:pause`, IC.pause, 'Pausar'),
+		c.status === 'paused' && actTile('camp', `${c.id}:resume`, IC.play, 'Reanudar', 'main'),
+		safe && live && n.pending && actTile('camp-force', c.id, IC.bolt, c.forced ? 'Quitar urgente' : 'Enviar ya', c.forced ? 'on' : ''),
+		safe && live && n.pending && !c.forced && actTile('camp-extra', c.id, IC.plus, c.extraToday ? `+${c.extraToday} hoy` : 'Más hoy'),
+		(all || !live) && quiet && `<button class="act" data-act="camp-repeat" data-who="noreply" data-val="${c.id}">${IC.reply}<span>Seguimiento</span></button>`,
+		all && safe && !live && actTile('camp-repeat', c.id, IC.repeat, 'Repetir'),
+		all && `<a class="act" href="/api/campaigns/${c.id}/export?token=${enc(S.token)}" download>${IC.download}<span>Excel</span></a>`
+	].filter(Boolean).join('')
+}
+function campCard(c) {
+	const n = c.counts, st = campState(c), pct = campPct(c), acts = campActs(c)
+	const cell = (label, v, sub) => `<div><small>${label}</small><b>${num(v)}</b><em>${sub || '&nbsp;'}</em></div>`
+	return `<article class="group cmp ${st.tone}" data-key="c${c.id}">
+		<header><a class="cmp-top" href="#/envio/${c.id}"><span class="cmp-ring">${ring(pct)}<b>${pct}<i>%</i></b></span><span class="grow"><b>${esc(c.name)}</b><small><em>${st.word}</em>${st.more ? ` · ${esc(st.more)}` : ''}</small></span></a><button class="icon-btn" data-act="camp-menu" data-val="${c.id}" aria-label="Más opciones">${IC.dots}</button></header>
+		${facesHtml(c)}
+		<div class="cmp-nums">${cell('Enviados', n.sent, `de ${num(n.pending + n.sent + n.failed)}`)}${cell('Leídos', n.read, share(n.read, n.sent))}${cell('Contestaron', n.replied, share(n.replied, n.sent))}${cell('Faltan', n.pending, n.failed ? `<span class="bad">${plural(n.failed, 'fallido', 'fallidos')}</span>` : '')}</div>
+		${st.why ? `<p class="cmp-why ${st.bad ? 'bad' : ''}">${st.bad ? IC.warnT : IC.info}<span>${esc(st.why)}</span></p>` : ''}
+		${campNext(c, st)}
+		${acts ? `<div class="acts">${acts}</div>` : ''}
 	</article>`
 }
+// Los que ya terminaron ocupan un renglón
+function campRow(c) {
+	const n = c.counts
+	return `<a class="item cmp-row" data-key="c${c.id}" href="#/envio/${c.id}">${facePile(campIds(c))}<span class="grow"><b>${esc(c.name)}</b><small>${[c.status === 'cancelled' ? 'Cancelado' : '', plural(n.sent, 'enviado', 'enviados'), n.sent ? n.replied ? `${share(n.replied, n.sent)} contestó` : 'sin respuestas' : '', n.failed ? `<span class="bad">${plural(n.failed, 'fallido', 'fallidos')}</span>` : ''].filter(Boolean).join(' · ')}</small></span>${IC.chevron}</a>`
+}
+// Pone al día lo que esté a la vista: la lista de envíos o la página de uno
 function renderCampaignList() {
+	const r = route()
+	if (r.name === 'envio') return renderCampaignPage(Number(r.arg))
 	const el = $('#camp-list')
 	if (!el) return
 	if (!S.campaigns.length) {
-		patch(el, S.campOk ? `<div class="group camp-empty"><span class="set-ic" style="--c:var(--accent)">${IC.send}</span><b>Aún no hay envíos</b><p>Manda recordatorios a una lista: se reparten entre tus números, poco a poco y en horario.</p><button class="btn-soft main" data-act="new-campaign">Nuevo envío</button></div>` : '<div class="group camp ghost"><header><b>…</b></header><div class="camp-bar"></div></div>')
+		patch(el, S.campOk ? `<div class="cmp-empty"><span>${IC.send}</span><b>Sin envíos</b><p>Manda recordatorios a una lista: se reparten entre tus números, poco a poco y en horario.</p><button class="btn-soft main" data-act="new-campaign">Nuevo envío</button></div>` : '<div class="group cmp ghost"></div>')
 		return
 	}
-	// Primero los que están saliendo, luego los que están en pausa y al final los que ya terminaron
-	const rank = { running: 0, paused: 1, done: 2, cancelled: 3 }
-	patch(el, [...S.campaigns].sort((a, b) => rank[a.status] - rank[b.status] || b.id - a.id).map(campCard).join(''))
+	// Primero los que están saliendo, luego los que esperan, los programados y los pausados; los que ya terminaron van juntos abajo
+	const turn = c => { const st = campState(c); return c.status === 'paused' ? 3 : st.later ? 2 : st.waiting ? 1 : 0 }
+	const live = S.campaigns.filter(campLive).sort((a, b) => turn(a) - turn(b) || b.id - a.id)
+	const old = S.campaigns.filter(c => !campLive(c)).sort((a, b) => b.id - a.id)
+	const shown = S.campAll || old.length <= 5 ? old : old.slice(0, 4)
+	patch(el, `${live.length ? `<div class="cmp-live" data-key="live">${live.map(campCard).join('')}</div>` : ''}
+		${old.length ? `<div class="section" data-key="ot">Terminados</div><div class="group" data-key="old">${shown.map(campRow).join('')}${shown.length < old.length ? `<button class="btn" data-act="camp-all">Ver los otros ${old.length - shown.length}</button>` : ''}</div>` : ''}`)
+}
+
+// ---------- Página de un envío ----------
+function renderCampaignPage(id, fresh) {
+	const view = $('#view')
+	if (fresh || !$('#cmp-page')) {
+		view.innerHTML = `${navBar('', '#/campaigns', 'Envíos', `<button class="icon-btn" data-act="camp-menu" data-val="${id}" aria-label="Más opciones">${IC.dots}</button>`)}<div class="settings cmp-page" id="cmp-page"></div>`
+		if (fresh) api('GET', '/campaigns').then(list => { S.campaigns = list; S.campOk = true; if (route().name === 'envio') renderCampaignPage(Number(route().arg)) }).catch(e => toast(e.message))
+	}
+	const c = campOf(id), el = $('#cmp-page')
+	if (!c) return patch(el, S.campOk ? '<div class="cmp-empty"><b>Este envío ya no existe</b><p>Los terminados se borran solos un día después.</p></div>' : '<div class="group cmp ghost"></div>')
+	const n = c.counts, st = campState(c), pct = campPct(c), safe = c.kind === 'safe', live = campLive(c)
+	const baja = n.optout ?? Math.max(0, n.skipped - (n.withChat || 0))
+	const row = (text, v, sub = '', act = '') => `<${act ? 'button' : 'div'} class="item kv"${act ? ` data-act="${act}" data-val="${c.id}"` : ''}><span class="grow">${text}</span>${sub ? `<span class="muted">${sub}</span>` : ''}<b>${num(v)}</b>${act ? IC.chevron : ''}</${act ? 'button' : 'div'}>`
+	const mine = ({ a, out }) => {
+		const b = c.byAccount?.[a.id] || { sent: 0, replied: 0 }, q = accQuota(a)
+		const sub = live && out ? `<small class="acc-h${out.soft ? '' : ' red'}">${esc(out.text)}</small>` : `<small>${[live && q?.cap ? `${q.sent} de ${Math.max(q.cap, q.sent)} hoy` : '', b.replied ? `contestan ${share(b.replied, b.sent)}` : b.sent ? 'sin respuestas' : ''].filter(Boolean).join(' · ') || 'No mandó'}</small>`
+		return `<a class="item acc-row" data-key="n${a.id}" href="#/account/${a.id}">${accAvatar(a, '', live ? out : accOut(a))}<span class="grow"><b>${esc(a.name)}</b>${sub}</span><span class="cmp-mine"><b>${num(b.sent)}</b><small>envió</small></span>${IC.chevron}</a>`
+	}
+	const faces = campFaces(c), free = safe && live && S.accounts.some(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id))
+	const shown = S.campNums || faces.length <= 7 ? faces : faces.slice(0, 6)
+	const extra = [
+		n.failed && c.status !== 'cancelled' && `<button class="item" data-act="camp-retry" data-val="${c.id}"><span class="set-ic" style="--c:#FF9500">${IC.repeat}</span><span class="grow">Reintentar ${plural(n.failed, 'fallido', 'fallidos')}</span>${IC.chevron}</button>`,
+		baja && c.status !== 'cancelled' && `<button class="item" data-act="camp-optouts" data-val="${c.id}"><span class="set-ic" style="--c:#8E8E93">${IC.ban}</span><span class="grow">Enviar también a ${num(baja)} con BAJA</span>${IC.chevron}</button>`,
+		safe && live && `<button class="item" data-act="camp-repeat" data-val="${c.id}"><span class="set-ic" style="--c:#5856D6">${IC.repeat}</span><span class="grow">Repetir este envío</span>${IC.chevron}</button>`
+	].filter(Boolean)
+	const text = c.kind === 'safe' ? c.message === '{{1}}' ? '' : c.message : ''
+	patch(el, `
+		<div class="cmp-hero ${st.tone}">
+			<span class="cmp-ring big">${ring(pct)}<b>${pct}<i>%</i></b></span>
+			<h2>${esc(c.name)}</h2>
+			<p><em>${st.word}</em>${st.more ? ` · ${esc(st.more)}` : ''}</p>
+		</div>
+		<div class="acts wide">${campActs(c, true)}</div>
+		${st.why ? `<p class="cmp-why out ${st.bad ? 'bad' : ''}">${st.bad ? IC.warnT : IC.info}<span>${esc(st.why)}</span></p>` : ''}
+		${campNext(c, st)}
+		<div class="section">Resultados</div>
+		<div class="group">
+			${row('Enviados', n.sent, `de ${num(n.pending + n.sent + n.failed)}`)}
+			${row('Leídos', n.read, share(n.read, n.sent))}
+			${row('Contestaron', n.replied, share(n.replied, n.sent))}
+			${live ? row('Faltan', n.pending) : ''}
+			${n.failed ? row('Fallidos', n.failed, '', 'camp-failed') : ''}
+			${baja ? row('Con BAJA (no se les mandó)', baja) : ''}
+			${n.withChat ? row('Ya tenían chat con tus números', n.withChat) : ''}
+		</div>
+		${extra.length ? `<div class="group" style="margin-top:20px">${extra.join('')}</div>` : ''}
+		<div class="section">${faces.length === 1 ? 'Número' : `${faces.length} números`}</div>
+		<div class="group">${shown.map(mine).join('')}${shown.length < faces.length ? `<button class="btn" data-act="camp-nums">Ver los otros ${faces.length - shown.length}</button>` : ''}${free ? `<button class="btn" data-act="camp-add-acc" data-val="${c.id}">Agregar números</button>` : ''}</div>
+		${c.allSenders ? `<p class="hint">Cada contacto recibe un mensaje de cada número.</p>` : ''}
+		${text ? `<div class="section">Mensaje</div><div class="sf-bubble"><div>${esc(firstSpin(text)).replace(/\{\{(\d+)\}\}/g, '<i class="var">dato $1</i>')}</div></div>` : ''}
+		<p class="hint">${esc(campInfo(c))}</p>
+		<div class="group" style="margin-top:20px">${live ? `<button class="btn danger" data-act="camp" data-val="${c.id}:cancel">Cancelar envío</button>` : `<button class="btn danger" data-act="camp-del" data-val="${c.id}">Eliminar</button>`}</div>`)
 }
 function campMenu(id) {
-	const c = S.campaigns.find(x => x.id === id); if (!c) return
-	const n = c.counts, live = c.status === 'running' || c.status === 'paused', safe = c.kind === 'safe'
+	const c = campOf(id); if (!c) return
+	const n = c.counts, live = campLive(c), safe = c.kind === 'safe'
 	actionSheet(campInfo(c), [
 		safe && live && n.pending && S.accounts.some(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id)) && { act: 'camp-add-acc', val: id, text: 'Agregar números', icon: IC.plus },
 		safe && { act: 'camp-repeat', val: id, text: 'Repetir este envío', icon: IC.repeat },
@@ -3604,15 +3726,6 @@ function campMenu(id) {
 		{ href: `/api/campaigns/${id}/export?token=${enc(S.token)}`, text: 'Descargar Excel', icon: IC.download },
 		live ? { act: 'camp', val: `${id}:cancel`, text: 'Cancelar envío', icon: IC.x, danger: true } : { act: 'camp-del', val: id, text: 'Eliminar', icon: IC.trash, danger: true }
 	].filter(Boolean))
-}
-// Los números de un envío: quién está mandando y por qué los demás no
-function campWho(id) {
-	const c = S.campaigns.find(x => x.id === id); if (!c) return
-	const rows = c.accountIds.map(account).filter(Boolean).map(a => {
-		const out = campAccOut(a.id, c), q = accQuota(a), h = shortHealth(a)
-		return `<a class="item acc-row" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}</b><small class="acc-h ${out ? 'red' : h?.[0] || ''}">${esc(out || h?.[1] || '')}</small></span>${q?.cap && !out ? `<span class="set-val">${q.sent} de ${Math.max(q.cap, q.sent)} hoy</span>` : ''}</a>`
-	})
-	sheet('Números del envío', `<div class="group" style="margin-top:10px">${rows.join('')}</div>`)
 }
 // Volver a mandar un envío: a todos, a los que no han contestado o a los que se quedaron sin mensaje
 async function repeatCampaign(id, who) {
@@ -3673,7 +3786,7 @@ const hourOpts = (from, to, sel) => Array.from({ length: to - from + 1 }, (_, i)
 
 // Envío con tus números (modo seguro). «pre» trae un envío anterior para repetirlo
 function openNewSafeCampaign(pre) {
-	const normal = S.accounts.filter(a => a.kind !== 'cloud' && !['logged_out', 'blocked'].includes(a.status))
+	const normal = byState(S.accounts.filter(a => a.kind !== 'cloud' && !['logged_out', 'blocked'].includes(a.status)))
 	if (!normal.length) return toast('Primero vincula un número de WhatsApp en Cuentas')
 	const d = pre || S.campDraft || {}
 	const own = pre ? pre.message === '{{1}}' && pre.rows.every(r => r.params.length === 1) : Boolean(d.perline)
@@ -3682,7 +3795,7 @@ function openNewSafeCampaign(pre) {
 	const usable = a => a.status === 'connected'
 	const checked = a => usable(a) && (picked ? picked.has(a.id) : !a.reserve)
 	const sw = (id, text, sub, on) => swRow(text, sub, `id="${id}"`, on)
-	const accRow = a => { const h = shortHealth(a); return `<label class="item sf-num"><input type="checkbox" class="sf-acc" value="${a.id}"${usable(a) ? '' : ' disabled'}${checked(a) ? ' checked' : ''}><i class="lab-dot" style="--c:${esc(a.color)}"></i><span class="grow">${esc(a.name)}${a.reserve ? ' <em>Reserva</em>' : ''}${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span><span class="set-val" data-cap="${a.id}">${usable(a) ? '' : statusText(a)}</span></label>` }
+	const accRow = a => { const h = shortHealth(a); return `<label class="item sf-num"><input type="checkbox" class="sf-acc" value="${a.id}"${usable(a) ? '' : ' disabled'}${checked(a) ? ' checked' : ''}>${accAvatar(a, 'sm')}<span class="grow">${esc(a.name)}${a.reserve ? ' <em>Reserva</em>' : ''}${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span><span class="set-val" data-cap="${a.id}">${usable(a) ? '' : statusText(a)}</span></label>` }
 	sheet(pre ? 'Repetir envío' : 'Nuevo envío', `
 		${!pre && d.list ? '<p class="hint sf-back">Seguiste donde te quedaste. <button type="button" class="link" id="sf-clean">Empezar de cero</button></p>' : ''}
 		<div class="group" style="margin-top:10px"><div class="item"><input type="text" id="sf-name" maxlength="80" placeholder="Nombre del envío, ej. Recordatorios lunes" value="${esc(d.name || '')}"></div></div>
@@ -4009,12 +4122,16 @@ function accInitials(name) {
 	return (first + tail).toUpperCase()
 }
 const accState = a => a.status === 'connected' ? 'on' : ['qr', 'connecting', 'reconnecting'].includes(a.status) ? 'wait' : 'off'
-const accAvatar = (a, cls = '') => `<span class="acc-av ${cls}" style="--c:${esc(a.color)}">${esc(accInitials(a.name))}<i class="acc-dot ${accState(a)}"></i></span>`
+// Foto de perfil del número; si no tiene (o no carga) se ven sus iniciales. En gris cuando no puede mandar
+const accPhoto = a => a.photo ? `<img src="/api/accounts/${a.id}/photo?v=${a.photo}&token=${enc(S.token)}" alt="" decoding="async" onerror="this.remove()">` : ''
+const accAvatar = (a, cls = '', out = accOut(a)) => `<span class="acc-av ${cls}${out && !out.soft ? ' off' : ''}" style="--c:${esc(a.color)}"><span class="pic">${esc(accInitials(a.name))}${accPhoto(a)}</span>${/\b(xs|sm)\b/.test(cls) ? '' : `<i class="acc-dot ${accState(a)}"></i>`}</span>`
 // «hoy 5:00 p.m.», «mañana 9:00 a.m.», «sáb 27 dic»
+// Fecha corta sin comas ni «de»: «vie 25 dic» (cada navegador las escribe distinto)
+const plainDate = (d, o) => fmtDate(d, 'es-MX', o).replace(/ de |, /g, ' ').replace(/\./g, '')
 function shortWhen(ts) {
 	const d = new Date(ts), days = Math.round((dayStart(d) - dayStart(Date.now())) / 864e5)
 	const time = fmtDate(d, 'es-MX', { hour: 'numeric', minute: '2-digit' })
-	return days === 0 ? `hoy ${time}` : days === 1 ? `mañana ${time}` : fmtDate(d, 'es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
+	return days === 0 ? `hoy ${time}` : days === 1 ? `mañana ${time}` : plainDate(d, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 // La salud del número en pocas palabras (todo el detalle está al abrirlo)
 function shortHealth(a) {
@@ -4049,16 +4166,17 @@ function renderAccounts(fresh) {
 		// Al entrar se piden los números al día (cuántos lleva cada uno hoy)
 		api('GET', '/accounts').then(list => { S.accounts = list; if (route().name === 'accounts') renderAccounts() }).catch(() => {})
 	}
-	const list = S.accounts, on = list.filter(a => a.status === 'connected')
+	const list = byState(S.accounts), on = list.filter(a => a.status === 'connected')
 	const quotas = list.map(accQuota).filter(Boolean)
 	const care = list.filter(a => a.status !== 'connected' || a.health?.level === 'red' || a.health?.risk?.score >= 60).length
 	const row = a => {
-		const h = shortHealth(a), q = accQuota(a)
-		const right = a.status !== 'connected' ? `<span class="acc-st" style="color:${statusColor(a)}">${statusText(a)}</span>`
-			: !q ? ''
-				: q.cap ? `<span class="acc-cap" title="Envíos masivos en las últimas 24 h"><span><b>${q.sent}</b> de ${Math.max(q.cap, q.sent)}</span><i><u style="width:${Math.min(100, Math.round(q.sent / Math.max(1, q.cap, q.sent) * 100))}%"></u></i></span>`
-					: '<span class="acc-st muted">En pausa</span>'
-		return `<a class="item acc-row" data-key="a${a.id}" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}${a.reserve ? '<em>Reserva</em>' : ''}</b><small>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}</small>${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span>${right}${IC.chevron}</a>`
+		const q = accQuota(a), on = a.status === 'connected', soft = ['qr', 'connecting', 'reconnecting'].includes(a.status)
+		let h = shortHealth(a)
+		if (!on) h = [soft ? 'yellow' : 'red', statusText(a) + (h ? ` · ${h[1][0].toLowerCase()}${h[1].slice(1)}` : '')]
+		const right = !on || !q ? ''
+			: q.cap ? `<span class="acc-cap" title="Envíos masivos en las últimas 24 h"><span><b>${q.sent}</b> de ${Math.max(q.cap, q.sent)}</span><i><u style="width:${Math.min(100, Math.round(q.sent / Math.max(1, q.cap, q.sent) * 100))}%"></u></i></span>`
+				: '<span class="acc-st muted">En pausa</span>'
+		return `<a class="item acc-row" data-key="a${a.id}" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}</b>${a.phone || a.reserve ? `<small>${[a.phone ? esc(fmtPhone(a.phone)) : '', a.reserve ? '<em>Reserva</em>' : ''].filter(Boolean).join(' · ')}</small>` : ''}${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span>${right}${IC.chevron}</a>`
 	}
 	patch($('#acc-page'), `
 		${accountsBanner()}
@@ -4289,7 +4407,7 @@ async function uploadProfilePhoto(id, file) {
 function renderAccHead(a) {
 	const pic = S.profiles?.[a.id]?.picture, live = a.kind !== 'cloud' && a.status === 'connected', st = accState(a)
 	patch($('#ac-head'), `<div class="acc-head">
-		<button class="acc-photo" ${live ? `data-act="pf-menu" data-val="${a.id}" aria-label="Cambiar foto"` : 'disabled'} style="--c:${esc(a.color)}">${pic ? `<img src="${esc(pic)}" alt="">` : esc(accInitials(a.name))}${live ? `<span class="cam">${IC.camera}</span>` : ''}</button>
+		<button class="acc-photo${accOut(a) && !accOut(a).soft ? ' off' : ''}" ${live ? `data-act="pf-menu" data-val="${a.id}" aria-label="Cambiar foto"` : 'disabled'} style="--c:${esc(a.color)}">${esc(accInitials(a.name))}${accPhoto(a)}${pic && live ? `<img src="${esc(pic)}" alt="" onerror="this.remove()">` : ''}${live ? `<span class="cam">${IC.camera}</span>` : ''}</button>
 		<h2>${esc(a.name)}</h2>
 		<p>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}</p>
 		<div><span class="pill ${st === 'on' ? 'ok' : st === 'wait' ? 'warn' : 'bad'}">${statusText(a)}</span>${a.reserve ? '<span class="pill">Reserva</span>' : ''}</div>
@@ -4348,7 +4466,7 @@ function renderAccount(id, full) {
 	const cloud = a.kind === 'cloud'
 	if (full || !$('#ac-head')) {
 		view.innerHTML = `
-			${navBar('', '#/accounts', 'Cuentas').replace('id="nav-title"', 'id="ac-title"')}
+			${navBar('', S.accFrom?.hash || '#/accounts', S.accFrom?.text || 'Cuentas').replace('id="nav-title"', 'id="ac-title"')}
 			<div class="settings acc-page">
 				<div id="ac-head"></div>
 				<div id="ac-link"></div>
@@ -5031,8 +5149,7 @@ function sheetRowMenu(key) {
 }
 function sheetPickAccount(key) {
 	const p = S.sheet?.promises.find(x => x.key === key); if (!p) return
-	const st = { connected: '', blocked: ' · bloqueado', logged_out: ' · desvinculado', qr: ' · desvinculado' }
-	actionSheet('¿Desde qué número se le manda?', S.accounts.map(a => ({ text: `${a.name}${a.id === p.accountId ? ' ✓' : ''}${st[a.status] ?? ` · ${a.status === 'connecting' || a.status === 'reconnecting' ? 'conectando' : 'desconectado'}`}`, act: 'sh-acc', val: `${a.id}@@${key}` })))
+	sheet('¿Desde qué número?', `<div class="group">${bySafe(S.accounts).map(a => { const out = accOut(a); return `<button class="item acc-row" data-act="sh-acc" data-val="${a.id}@@${esc(key)}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}</b><small${out ? ' class="acc-h red"' : ''}>${esc(out ? out.text : a.kind === 'cloud' ? 'API oficial' : `Madurez ${accMature(a)} de 100 · ${riskText(a)}`)}</small></span>${a.id === p.accountId ? `<span class="set-val" style="color:var(--accent)">${IC.checkS}</span>` : ''}</button>` }).join('')}</div>`)
 }
 
 function renderWarmupPage() {
@@ -5774,7 +5891,6 @@ document.addEventListener('click', async e => {
 		}
 		case 'fold': return toggleFold(el, val)
 		case 'camp-menu': return campMenu(Number(val))
-		case 'camp-who': return campWho(Number(val))
 		case 'camp-repeat': return repeatCampaign(Number(val), el.dataset.who)
 		case 'camp-repeat-go': { const [id, who] = val.split(':'); return repeatCampaign(Number(id), who) }
 		case 'stats-all': S.statsAll = true; return drawStats()
@@ -5846,6 +5962,7 @@ document.addEventListener('click', async e => {
 		case 'sh-pick': return sheetPickAccount(val)
 		case 'sh-acc': {
 			const i = val.indexOf('@@')
+			closeSheet()
 			try { await api('POST', `/sheet/promises/${enc(val.slice(i + 2))}/account`, { accountId: Number(val.slice(0, i)) }); toast('Listo: se le manda desde ese número'); loadSheet() } catch (err) { toast(err.message) }
 			return
 		}
@@ -6117,9 +6234,11 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'camp-failed': return showFailed(Number(val))
+		case 'camp-all': S.campAll = true; return renderCampaignList()
+		case 'camp-nums': S.campNums = true; return renderCampaignList()
 		case 'camp-del': {
 			if (!await ask('¿Eliminar este envío y su lista? No se puede deshacer.')) return
-			try { await api('DELETE', `/campaigns/${val}`); S.campaigns = S.campaigns.filter(x => x.id !== Number(val)); renderCampaignList() } catch (err) { toast(err.message) }
+			try { await api('DELETE', `/campaigns/${val}`); S.campaigns = S.campaigns.filter(x => x.id !== Number(val)); if (route().name === 'envio') go('#/campaigns'); else renderCampaignList() } catch (err) { toast(err.message) }
 			return
 		}
 		case 'sound-toggle': store.set('sound', el.checked); if (el.checked) beep(); return
@@ -6147,8 +6266,8 @@ document.addEventListener('click', async e => {
 		}
 		case 'camp-add-acc': {
 			const c = S.campaigns.find(x => x.id === Number(val)); if (!c) return
-			const free = S.accounts.filter(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id))
-			return sheet('Agregar números al envío', `<div class="group" style="margin-top:12px">${free.map(a => `<label class="item"><input type="checkbox" class="ca-acc" value="${a.id}" ${a.status === 'connected' ? 'checked' : ''}><span class="grow">${accountTag(a.id)} ${a.phone ? esc(fmtPhone(a.phone)) : ''}</span><small style="display:inline;color:${statusColor(a)}">${statusText(a)}</small></label>`).join('')}</div>
+			const free = byState(S.accounts.filter(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id)))
+			return sheet('Agregar números al envío', `<div class="group" style="margin-top:12px">${free.map(a => `<label class="item"><input type="checkbox" class="ca-acc" value="${a.id}" ${a.status === 'connected' ? 'checked' : ''}>${accAvatar(a, 'sm')}<span class="grow">${esc(a.name)}<small>${a.phone ? esc(fmtPhone(a.phone)) : ''}</small></span><small style="display:inline;color:${statusColor(a)}">${statusText(a)}</small></label>`).join('')}</div>
 				<p class="hint">Empiezan a mandar en este envío con sus propios topes, pausas y horario. Un número recién vinculado arranca con pocos al día (puedes subirlo en Cuentas › número › Envíos al día a mano).</p>
 				<div class="pad"><button class="btn primary" data-act="camp-add-acc-go" data-val="${c.id}">Agregar</button></div>`)
 		}
