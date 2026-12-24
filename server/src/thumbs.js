@@ -38,6 +38,57 @@ async function turn(fn) {
 	try { return await fn() } finally { running--; waiting.shift()?.() }
 }
 
+// Medidas de una foto leyendo solo el principio de su archivo (JPEG, PNG, WebP o GIF)
+function readSize(file) {
+	const fd = fs.openSync(file, 'r')
+	try {
+		const at = (pos, len) => { const b = Buffer.alloc(len); return fs.readSync(fd, b, 0, len, pos) === len ? b : null }
+		const h = at(0, 30)
+		if (!h) return null
+		if (h.readUInt32BE(0) === 0x89504e47) return { w: h.readUInt32BE(16), h: h.readUInt32BE(20) }
+		if (h.toString('latin1', 0, 3) === 'GIF') return { w: h.readUInt16LE(6), h: h.readUInt16LE(8) }
+		if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') {
+			const kind = h.toString('latin1', 12, 16)
+			if (kind === 'VP8X') return { w: h.readUIntLE(24, 3) + 1, h: h.readUIntLE(27, 3) + 1 }
+			if (kind === 'VP8L') { const b = h.readUInt32LE(21); return { w: (b & 0x3fff) + 1, h: ((b >>> 14) & 0x3fff) + 1 } }
+			if (kind === 'VP8 ') return { w: h.readUInt16LE(26) & 0x3fff, h: h.readUInt16LE(28) & 0x3fff }
+			return null
+		}
+		if (h.readUInt16BE(0) !== 0xffd8) return null
+		// JPEG: se salta de bloque en bloque hasta el que trae las medidas; si la cámara la guardó de lado, van volteadas
+		let side = false
+		for (let pos = 2, i = 0; i < 60; i++) {
+			const m = at(pos, 10)
+			if (!m || m[0] !== 0xff) return null
+			const mark = m[1], len = m.readUInt16BE(2)
+			if (mark >= 0xc0 && mark <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mark)) {
+				const a = m.readUInt16BE(5), b = m.readUInt16BE(7)
+				return side ? { w: a, h: b } : { w: b, h: a }
+			}
+			if (mark === 0xe1 && m.toString('latin1', 4, 8) === 'Exif') {
+				const x = at(pos + 10, Math.min(len - 8, 4096)), le = x?.toString('latin1', 0, 2) === 'II'
+				if (x) {
+					const u16 = o => le ? x.readUInt16LE(o) : x.readUInt16BE(o), dir = le ? x.readUInt32LE(4) : x.readUInt32BE(4)
+					for (let k = 0, n = dir + 2 < x.length ? u16(dir) : 0; k < n && dir + 12 + k * 12 < x.length; k++) if (u16(dir + 2 + k * 12) === 0x0112) side = u16(dir + 10 + k * 12) >= 5
+				}
+			}
+			pos += 2 + len
+		}
+		return null
+	} finally { fs.closeSync(fd) }
+}
+const sizes = new Map()
+/** Medidas de un archivo que no las trae anotadas: con ellas el chat le aparta su lugar y nada brinca al cargar */
+export function photoSize(file) {
+	if (sizes.has(file)) return sizes.get(file)
+	let out = null
+	try { out = readSize(file) } catch {}
+	if (out && !(out.w > 0 && out.h > 0)) out = null
+	if (sizes.size > 5000) sizes.clear()
+	sizes.set(file, out)
+	return out
+}
+
 /** Copia ligera de una foto o portada de un video: { data, type }, o null si conviene mandar el original */
 export function smallCopy(file, kind) {
 	const have = cache.get(file)

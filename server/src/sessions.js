@@ -26,6 +26,7 @@ import makeWASocket, {
 import NodeCache from '@cacheable/node-cache'
 import { db } from './db.js'
 import { smartIncoming, INTENTS, localHour } from './smart.js'
+import { photoSize } from './thumbs.js'
 import { DATA_DIR } from './config.js'
 import { chatTitle, sendPush } from './push.js'
 import { CloudSession, normalizePhone } from './cloud.js'
@@ -289,10 +290,11 @@ function quotedOf(content) {
 const parse = (t, or = null) => { try { return t ? JSON.parse(t) : or } catch { return or } }
 /** Medidas, duración y forma de la onda de un archivo (sin leer todo el mensaje original) */
 function mediaFacts(r) {
-	if (!r.raw || !['image', 'video', 'sticker', 'audio'].includes(r.type)) return null
-	const num = k => { const m = new RegExp(`"${k}":(\\d+)`).exec(r.raw); return m ? Number(m[1]) : undefined }
-	if (r.type === 'audio') return { secs: num('seconds'), wave: /"waveform":\{"type":"Buffer","data":"([A-Za-z0-9+/=]{4,200})"/.exec(r.raw)?.[1] }
-	return { w: num('width'), h: num('height'), secs: r.type === 'video' ? num('seconds') : undefined }
+	if (!['image', 'video', 'sticker', 'audio'].includes(r.type) || r.deleted) return null
+	const num = k => { const m = r.raw && new RegExp(`"${k}":(\\d+)`).exec(r.raw); return m ? Number(m[1]) || undefined : undefined }
+	if (r.type === 'audio') return r.raw ? { secs: num('seconds'), wave: /"waveform":\{"type":"Buffer","data":"([A-Za-z0-9+/=]{4,200})"/.exec(r.raw)?.[1] } : null
+	const f = { w: num('width'), h: num('height'), secs: r.type === 'video' ? num('seconds') : undefined }
+	return f.w && f.h || r.type === 'video' || !r.media_path ? f : { ...f, ...photoSize(r.media_path) }
 }
 
 export function preview(row) {

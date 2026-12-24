@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import { hasFfmpeg, toM4a, toMp4, toOpus } from './ffmpeg.js'
 import { smallCopy } from './thumbs.js'
 import { compressJson, compressStatic } from './compress.js'
+import { setupSplash } from './splash.js'
 import { clearPhoto, photoFile } from './photos.js'
 import { CloudSession, validSignature, webhookVerifyToken } from './cloud.js'
 import { CampaignRunner } from './campaigns.js'
@@ -50,6 +51,7 @@ app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { req.rawBody = 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
 app.use(compressStatic(PUBLIC_DIR))
 app.use(express.static(PUBLIC_DIR, { maxAge: 0, etag: true }))
+setupSplash(app, PUBLIC_DIR)
 // Huella de los archivos de la app: con ella el teléfono sabe si hay versión nueva sin tener que bajarla
 const APP_VERSION = (() => {
 	const h = crypto.createHash('sha256')

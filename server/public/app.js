@@ -31,20 +31,58 @@ function patch(el, html) {
 	patchKids(el, t.content)
 }
 const sameNode = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.id === b.id && a.getAttribute('data-key') === b.getAttribute('data-key')))
+const nodeKey = n => n.nodeType === 1 ? n.getAttribute('data-key') || (n.id ? '#' + n.id : '') : ''
 function patchKids(el, nu) {
+	// Lo que trae llave se reconoce aunque haya cambiado de lugar: se mueve y conserva su foto, en vez de crearse otra vez
+	let had = null
+	for (let n = el.firstChild; n; n = n.nextSibling) { const k = nodeKey(n); if (k) (had ||= new Map()).set(k, n) }
+	const want = new Set()
+	if (had) for (let n = nu.firstChild; n; n = n.nextSibling) { const k = nodeKey(n); if (k) want.add(k) }
 	let a = el.firstChild
+	const next = n => { while (n && had && nodeKey(n) && !want.has(nodeKey(n))) { const x = n.nextSibling; n.remove(); n = x } return n }
 	for (let b = nu.firstChild; b;) {
-		const next = b.nextSibling
-		if (!a) el.appendChild(b)
-		else {
-			const old = a
-			a = a.nextSibling
-			if (sameNode(old, b)) patchNode(old, b)
-			else el.replaceChild(b, old)
+		const nb = b.nextSibling, k = nodeKey(b)
+		a = next(a)
+		if (k) {
+			const old = had?.get(k)
+			if (old && old.nodeName === b.nodeName) {
+				had.delete(k)
+				if (old === a) a = a.nextSibling
+				else el.insertBefore(old, a)
+				patchNode(old, b)
+			} else el.insertBefore(b, a)
+		} else {
+			let u = a
+			while (u && nodeKey(u)) u = u.nextSibling
+			if (!u) el.insertBefore(b, a)
+			else {
+				if (u === a) a = a.nextSibling
+				else el.insertBefore(u, a)
+				if (sameNode(u, b)) patchNode(u, b)
+				else el.replaceChild(b, u)
+			}
 		}
-		b = next
+		b = nb
 	}
 	while (a) { const n = a.nextSibling; a.remove(); a = n }
+}
+// Al ponerse al día, lo que cambia de lugar se desliza a su nuevo sitio (no brinca) y lo nuevo aparece suave
+function patchFlow(el, html) {
+	if (!el || el._html === html) return
+	if (!el._html || S.nav || S.still || reduceMotion() || !el.animate || !el.offsetParent || document.visibilityState !== 'visible') return patch(el, html)
+	const list = () => el.querySelectorAll('[data-key]'), was = new Map()
+	for (const n of list()) was.set(n, n.getBoundingClientRect().top)
+	patch(el, html)
+	const all = [...list()].map(n => ({ n, r: n.getBoundingClientRect() })), by = new Map(), run = []
+	for (const { n, r } of all) {
+		const up = by.get(n.parentElement.closest('[data-key]')) || 0
+		if (!was.has(n)) { by.set(n, up); if (!up && r.top < innerHeight && r.bottom > 0) run.push([n, 0]); continue }
+		const d = was.get(n) - r.top
+		by.set(n, d)
+		if (Math.abs(d - up) > 1 && Math.min(r.top, was.get(n)) < innerHeight && Math.max(r.top, was.get(n)) + r.height > 0) run.push([n, d - up])
+	}
+	if (run.length > 60) return
+	for (const [n, d] of run) n.animate(d ? [{ transform: `translate3d(0, ${d}px, 0)` }, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 340, easing: NAV.ease })
 }
 function patchNode(a, b) {
 	if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return }
@@ -59,6 +97,24 @@ const COLORS = ['#25D366', '#007AFF', '#FF9500', '#AF52DE', '#FF2D55', '#00B8D9'
 const ICONS = { image: '📷 Foto', video: '🎥 Video', audio: '🎤 Audio', document: '📄 Documento', sticker: '🏷️ Sticker' }
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+// En iPhone los interruptores son los del sistema: se arrastran con el dedo, se ven como los de Ajustes y vibran al tocarlos
+const REAL_SWITCH = IOS && 'switch' in HTMLInputElement.prototype
+if (REAL_SWITCH) document.documentElement.classList.add('real-sw')
+// Toquecito al mantener presionado o llegar al tope de un gesto. El iPhone no deja vibrar a las apps web, pero sus
+// interruptores sí vibran: se usa uno que no se ve (donde ya no funcione, simplemente no se siente nada)
+function tick(ms = 10) {
+	if (navigator.vibrate) return navigator.vibrate(ms)
+	if (!REAL_SWITCH) return
+	const l = document.createElement('label')
+	l.innerHTML = '<input type="checkbox" switch>'
+	l.style.display = 'none'
+	l.onclick = e => e.stopPropagation()
+	document.head.appendChild(l)
+	l.click()
+	l.remove()
+}
+// Acercar con dos dedos agrandaría toda la app; las fotos tienen su propio acercamiento
+document.addEventListener('gesturestart', e => e.preventDefault())
 // App de Android (el servidor corre en el mismo teléfono): notificaciones, batería y descargas nativas
 const AND = window.MultiWAAndroid || null
 let netPollTimer = null
@@ -299,6 +355,15 @@ function avatarHtml(c, fresh) {
 	const img = c.isGroup || !(c.hasAvatar || fresh) ? '' : `<img src="${avatarURL(c)}${fresh ? '&fresh=1' : ''}" alt="" loading="lazy" onerror="this.remove()">`
 	return `<div class="avatar ${tint(c.key)}">${c.isGroup ? PH_GROUP : PH_PERSON}${img}</div>`
 }
+// La primera vez que llega una foto de perfil aparece suave encima de la silueta
+document.addEventListener('load', e => {
+	const i = e.target
+	if (i.tagName !== 'IMG' || !i.parentElement?.matches('.avatar, .pic, .acc-av')) return
+	const src = i.getAttribute('src')
+	if (SEEN.has(src)) return
+	SEEN.add(src)
+	if (performance.now() > 2500 && !reduceMotion()) i.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' })
+}, true)
 // Chats sin leer (como el globo de WhatsApp), no mensajes sueltos
 const totalUnread = () => S.convs.reduce((n, c) => n + (c.unread ? 1 : 0), 0)
 const shortCount = n => n > 999 ? '999+' : String(n)
@@ -1844,7 +1909,7 @@ function bindRows(ul) {
 		if (!row || S.sel || e.touches.length > 1 || e.target.closest('.sw')) return
 		const t = e.touches[0]
 		g = { li, row, x: t.clientX, y: t.clientY, on: false, base: li === S.swiped ? li._sw : 0, dx: 0, v: 0, lx: t.clientX, t: e.timeStamp }
-		if (li !== S.swiped) timer = setTimeout(() => { timer = null; g = null; navigator.vibrate?.(10); S.pressAt = Date.now(); openRowMenu(cOf(li), row, null, true) }, 430)
+		if (li !== S.swiped) timer = setTimeout(() => { timer = null; g = null; tick(10); S.pressAt = Date.now(); openRowMenu(cOf(li), row, null, true) }, 430)
 	}, { passive: true })
 	ul.addEventListener('touchmove', e => {
 		if (!g) return
@@ -1864,7 +1929,7 @@ function bindRows(ul) {
 		let x = g.base + t.clientX - g.x
 		g.raw = x
 		const full = Math.abs(x) > W * 0.6
-		if (full !== g.full) { g.full = full; navigator.vibrate?.(8); g.li.classList.toggle('sw-full', full) }
+		if (full !== g.full) { g.full = full; tick(8); g.li.classList.toggle('sw-full', full) }
 		if (!full && Math.abs(x) > max) x = Math.sign(x) * (max + (Math.abs(x) - max) * 0.55)
 		const dt = e.timeStamp - g.t
 		if (dt > 0) { g.v = 0.7 * ((t.clientX - g.lx) / dt) + 0.3 * g.v; g.lx = t.clientX; g.t = e.timeStamp }
@@ -1976,8 +2041,16 @@ async function rowAct(c, act) {
 		case 'select': S.sel = new Set([key]); return renderInbox(false)
 		case 'delete':
 			if (!await ask('¿Eliminar esta conversación y sus mensajes? No se puede deshacer.')) return
-			try { await api('DELETE', `/conversations/${enc(key)}`); S.convs = S.convs.filter(x => x.key !== key); updateBadge(); renderInboxList(); toast('Conversación eliminada'); if (S.active === key) go('#/') } catch (e) { toast(e.message) }
+			return dropConv(c)
 	}
+}
+// Se quita de inmediato; si el servidor no pudo, regresa
+async function dropConv(c) {
+	if (S.active === c.key) go('#/')
+	S.convs = S.convs.filter(x => x.key !== c.key)
+	updateBadge()
+	renderInboxList()
+	try { await api('DELETE', `/conversations/${enc(c.key)}`); toast('Conversación eliminada') } catch (e) { upsertConv(c); updateBadge(); renderSoon(); toast(e.message) }
 }
 
 async function selDo(kind, labelId) {
@@ -1988,18 +2061,28 @@ async function selDo(kind, labelId) {
 		if (!S.labels.length) return toast('Primero crea etiquetas en Ajustes')
 		return sheet('Etiquetar seleccionados', `<div class="group" style="margin-top:12px">${S.labels.map(l => `<button class="btn" data-act="sel-label" data-val="${l.id}"><span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span></button>`).join('')}</div>`)
 	}
-	toast(`Aplicando a ${keys.length} chat(s)…`, 20000)
-	let fail = 0
-	for (const key of keys) {
-		try {
-			if (kind === 'read') await api('POST', `/conversations/${enc(key)}/read`)
-			else if (kind === 'archive') await api('POST', `/conversations/${enc(key)}/archive`, { archived: !S.filter.archived })
-			else if (kind === 'delete') await api('DELETE', `/conversations/${enc(key)}`)
-			else if (kind === 'label') await api('PUT', `/conversations/${enc(key)}/labels`, { labelIds: [...new Set([...(conv(key)?.labelIds || []), labelId])] })
-		} catch { fail++ }
-	}
+	// Se ve hecho al momento; lo que el servidor no pueda, regresa como estaba
+	const was = new Map(keys.map(k => [k, conv(k)]).filter(([, c]) => c)), gone = kind === 'archive' || kind === 'delete'
+	const ids = k => [...new Set([...(was.get(k)?.labelIds || []), labelId])]
 	S.sel = null
-	toast(fail ? `Listo, ${fail} no se pudieron` : 'Listo ✅')
+	if (gone) S.convs = S.convs.filter(c => !was.has(c.key))
+	else S.convs = S.convs.map(c => was.has(c.key) ? { ...c, ...(kind === 'read' ? { unread: 0 } : { labelIds: ids(c.key) }) } : c)
+	updateBadge()
+	renderInbox(false)
+	let fail = 0
+	const left = [...keys], one = async () => {
+		for (let key; (key = left.shift());) {
+			try {
+				if (kind === 'read') await api('POST', `/conversations/${enc(key)}/read`)
+				else if (kind === 'archive') await api('POST', `/conversations/${enc(key)}/archive`, { archived: !S.filter.archived })
+				else if (kind === 'delete') await api('DELETE', `/conversations/${enc(key)}`)
+				else if (kind === 'label') await api('PUT', `/conversations/${enc(key)}/labels`, { labelIds: ids(key) })
+			} catch { fail++; if (was.get(key)) upsertConv(was.get(key)) }
+		}
+	}
+	await Promise.all([one(), one(), one()])
+	const n = keys.length - fail, what = { read: ['marcado como leído', 'marcados como leídos'], archive: S.filter.archived ? ['desarchivado', 'desarchivados'] : ['archivado', 'archivados'], delete: ['eliminado', 'eliminados'], label: ['etiquetado', 'etiquetados'] }[kind]
+	toast(`${plural(n, 'chat', 'chats')} ${n === 1 ? what[0] : what[1]}${fail ? ` · ${fail} no se ${fail === 1 ? 'pudo' : 'pudieron'}` : ''}`)
 	loadConvList()
 }
 
@@ -2145,7 +2228,41 @@ function watchEnd(box) {
 		if (up && box.scrollTop < 1400 && !box._part) autoOlder(box)
 	}, { passive: true })
 	// Una foto que termina de cargar no te saca del final del chat
-	for (const ev of ['load', 'loadedmetadata']) box.addEventListener(ev, () => { if (box._atEnd) box.scrollTop = box.scrollHeight }, true)
+	for (const ev of ['load', 'loadedmetadata', 'error']) box.addEventListener(ev, e => { (ev === 'error' ? photoMiss : photoIn)(box, e.target); if (box._atEnd) box.scrollTop = box.scrollHeight }, true)
+	// Las fotos se piden una pantalla y media antes de llegar a ellas: al subir ya están
+	box._near = window.IntersectionObserver ? new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { box._near.unobserve(e.target); e.target.loading = 'eager' } }, { root: box, rootMargin: '1400px 0px' }) : null
+}
+// Fotos que ya se vieron en esta sesión: salen de inmediato, sin aparecer otra vez
+const SEEN = new Set()
+function photoIn(box, img) {
+	if (img.tagName !== 'IMG' || !img.naturalWidth) return
+	const src = img.getAttribute('src'), el = img.closest('.msg'), pic = img.closest('.vid') || img
+	if (!SEEN.has(src)) {
+		if (SEEN.size > 1500) SEEN.clear()
+		SEEN.add(src)
+		if (!reduceMotion() && !src.startsWith('blob:')) img.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' })
+	}
+	// Sin medidas guardadas: se anotan, para que la próxima vez ya tenga apartado su lugar
+	if (!el || !pic.classList.contains('guess')) return
+	const m = (S.msgs[S.active] || []).find(x => x.id === el.dataset.mid && String(x.accountId) === el.dataset.acc), it = box._items?.find(x => x.node === el)
+	if (!m || !it) return
+	m.w = img.naturalWidth; m.h = img.naturalHeight
+	const now = messageItems().find(x => x.key === it.key)
+	if (!now) return
+	it.html = now.html
+	pic.classList.remove('guess')
+	pic.style.setProperty('--ar', (m.w / m.h).toFixed(4))
+	boxSave(S.active)
+}
+// Una foto que ya no está en WhatsApp (o que no bajó) deja su recuadro, del mismo tamaño; al tocarlo se intenta otra vez
+function photoMiss(box, img) {
+	if (img.tagName !== 'IMG' || img.dataset.act !== 'view-media') return
+	const b = document.createElement('button')
+	b.className = img.className + ' miss'
+	b.style.cssText = img.style.cssText
+	b.dataset.act = 'media-retry'
+	b.innerHTML = `${IC.image}<span>Foto no disponible</span>`
+	img.replaceWith(b)
 }
 function toEndBtn(box, left = fromEnd(box)) {
 	const b = $('#to-end')
@@ -2238,7 +2355,7 @@ function renderProxies(st) {
 		${mode === 'list' ? `<div class="group"><div class="item"><textarea id="px-list" rows="7" spellcheck="false" autocapitalize="off" placeholder="http://usuario:contraseña@host:puerto&#10;host:puerto:usuario:contraseña&#10;socks5://usuario:contraseña@host:puerto"></textarea></div></div>` : ''}
 		${mode === 'gateway' ? `<div class="group"><div class="item"><input type="text" id="px-gw" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="http://usuario-session-{sesion}:contraseña@gate.proveedor.com:7000"></div></div>
 			<p class="hint">Ejemplos (cambia usuario y contraseña por los tuyos):<br>Decodo/Smartproxy: <code>http://user-USUARIO-country-mx-session-{sesion}-sessionduration-1440:CLAVE@gate.decodo.com:7000</code><br>Bright Data: <code>http://brd-customer-ID-zone-ZONA-country-mx-session-{sesion}:CLAVE@brd.superproxy.io:33335</code><br>IPRoyal: <code>http://USUARIO:CLAVE_country-mx_session-{sesion}_lifetime-24h@geo.iproyal.com:12321</code></p>` : ''}
-		${mode !== 'off' ? `<div class="group"><div class="item"><span class="grow">Si ningún proxy funciona, conectar sin proxy<small>Así el número no se queda desconectado mientras se arregla</small></span><label class="switch"><input type="checkbox" id="px-fallback" ${st.fallback ? 'checked' : ''}><i></i></label></div></div>` : ''}
+		${mode !== 'off' ? `<div class="group"><div class="item"><span class="grow">Si ningún proxy funciona, conectar sin proxy<small>Así el número no se queda desconectado mientras se arregla</small></span><label class="switch"><input type="checkbox" switch id="px-fallback" ${st.fallback ? 'checked' : ''}><i></i></label></div></div>` : ''}
 		<div class="pad"><button class="btn primary" data-act="px-save">${mode === 'off' ? 'Guardar' : 'Guardar y probar'}</button></div>
 		${st.warnings.length ? `<div class="wu-caution" style="margin-top:4px">${st.warnings.map(w => `⚠️ ${esc(w)}`).join('<br>')}</div>` : ''}
 		${st.mode === 'list' && st.list.length ? `<div class="section">Tus proxies (${st.list.length})${st.checking ? ' · probando…' : ''}</div>
@@ -2582,8 +2699,8 @@ function ciRest(key, cc, info, sh) {
 		</div>
 
 		<div class="group" style="margin-top:22px">
-			<div class="item"><span class="ci-ic">${IC.bell}</span><span class="grow">Silenciar notificaciones</span><label class="switch"><input type="checkbox" data-act="ci-mute"${cc.muted ? ' checked' : ''}><i></i></label></div>
-			<div class="item"><span class="ci-ic">${IC.ban}</span><span class="grow">BAJA (no enviarle masivos)</span><label class="switch"><input type="checkbox" data-act="ci-optout"${info.optedOut ? ' checked' : ''}><i></i></label></div>
+			<div class="item"><span class="ci-ic">${IC.bell}</span><span class="grow">Silenciar notificaciones</span><label class="switch"><input type="checkbox" switch data-act="ci-mute"${cc.muted ? ' checked' : ''}><i></i></label></div>
+			<div class="item"><span class="ci-ic">${IC.ban}</span><span class="grow">BAJA (no enviarle masivos)</span><label class="switch"><input type="checkbox" switch data-act="ci-optout"${info.optedOut ? ' checked' : ''}><i></i></label></div>
 		</div>
 
 		<div class="group" style="margin-top:22px">
@@ -2593,20 +2710,19 @@ function ciRest(key, cc, info, sh) {
 }
 
 // ---------- Notas y recordatorios ----------
-function openNote(key = S.active) {
+function openNote(key = S.active, draft) {
 	const c = conv(key)
 	sheet('Nota del cliente', `
 		<div class="group"><div class="item"><textarea id="nt-text" rows="6" placeholder="Ej. Prometió pagar $500 el viernes. Prefiere que le escriban por la tarde."></textarea></div></div>
 		<p class="hint">Solo tú la ves. Aparece arriba del chat y puedes buscarla desde la bandeja.</p>
 		<div class="pad"><button class="btn primary" id="nt-save">Guardar nota</button></div>`, el => {
-		$('#nt-text', el).value = c?.note || ''
+		$('#nt-text', el).value = draft ?? (c?.note || '')
 		$('#nt-save', el).onclick = async () => {
-			try {
-				const updated = await api('PUT', `/conversations/${enc(key)}/note`, { text: $('#nt-text', el).value })
-				if (updated) upsertConv(updated)
-				closeSheet()
-				renderChatHeader()
-			} catch (e) { toast(e.message) }
+			const text = $('#nt-text', el).value, put = x => { if (x) upsertConv(x); if (S.active === key) renderChatHeader(); renderSoon() }
+			closeSheet()
+			if (c) put({ ...conv(key), note: text.trim() || null })
+			// Si no se pudo guardar, se abre otra vez con lo que escribiste
+			try { put(await api('PUT', `/conversations/${enc(key)}/note`, { text })) } catch (e) { if (conv(key)) put({ ...conv(key), note: c?.note || null }); toast(e.message); openNote(key, text) }
 		}
 	})
 }
@@ -2818,7 +2934,7 @@ function quoteWho(q, key) {
 const personName = (c, key) => c?.savedName || c?.name || (c ? convName(c) : fmtPhone(jidOf(key).split('@')[0]))
 const quoteHtml = (q, m) => q ? `<div class="quote ${q.me ? 'mine' : ''}" data-act="jump" data-val="${esc(q.id)}"><span class="q-body"><b>${esc(quoteWho(q, keyOf(m)))}</b><span>${esc(quoteText(q))}</span></span>${q.type === 'image' || q.type === 'sticker' || q.type === 'video' ? `<img src="${mediaURL({ accountId: m.accountId, id: q.id, type: q.type }, true)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>` : ''
 // Con las medidas de la foto se aparta su lugar desde antes: al cargar no se mueve la conversación
-const sized = m => m.w && m.h ? ` style="--ar:${(m.w / m.h).toFixed(4)}"` : ''
+const sized = m => ` style="--ar:${m.w && m.h ? (m.w / m.h).toFixed(4) : 0.75}"`
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 // Si no hay portada del video (servidor sin ffmpeg), se usa el propio video en pausa
 const vidTag = url => `<video src="${esc(url)}#t=0.1" muted playsinline preload="metadata" tabindex="-1"></video>`
@@ -2827,11 +2943,11 @@ function msgContent(m) {
 	const cap = m.text ? `<div class="text">${linkify(m.text)}</div>` : ''
 	switch (m.type) {
 		case 'image':
-			return `<img class="${m.w ? 'sized' : ''}"${sized(m)} src="${mediaURL(m, true)}" loading="lazy" decoding="async" data-act="view-media" data-val="${esc(m.id)}" alt="Foto">${cap}`
+			return `<img class="sized${m.w ? '' : ' guess'}"${sized(m)} src="${mediaURL(m, true)}" loading="lazy" decoding="async" data-act="view-media" data-val="${esc(m.id)}" alt="Foto">${cap}`
 		case 'sticker':
 			return `<img class="sticker" src="${mediaURL(m)}" loading="lazy" alt="Sticker" onerror="this.outerHTML='<span class=&quot;sticker-miss&quot;>🏷️ Sticker</span>'">`
 		case 'video':
-			return `<div class="vid ${m.w ? 'sized' : ''}"${sized(m)} data-act="view-media" data-val="${esc(m.id)}">${LOCAL.has(m.id) ? vidTag(mediaURL(m)) : `<img src="${mediaURL(m, true)}" loading="lazy" decoding="async" alt="Video" data-vid="${esc(mediaURL(m))}" onerror="this.outerHTML=vidTag(this.dataset.vid)">`}<span class="vid-play">${IC.play}</span>${m.secs ? `<small>${mmss(m.secs)}</small>` : ''}</div>${cap}`
+			return `<div class="vid sized${m.w ? '' : ' guess'}"${sized(m)} data-act="view-media" data-val="${esc(m.id)}">${LOCAL.has(m.id) ? vidTag(mediaURL(m)) : `<img src="${mediaURL(m, true)}" loading="lazy" decoding="async" alt="Video" data-vid="${esc(mediaURL(m))}" onerror="this.outerHTML=vidTag(this.dataset.vid)">`}<span class="vid-play">${IC.play}</span>${m.secs ? `<small>${mmss(m.secs)}</small>` : ''}</div>${cap}`
 		case 'audio':
 			return voiceHtml(m)
 		case 'document':
@@ -2891,7 +3007,7 @@ function messageItems() {
 			incoming: !m.fromMe,
 			reacts: reactsHtml(m),
 			sending: m.pending && m.type !== 'text',
-			html: `<div data-mid="${esc(m.id)}" data-acc="${m.accountId}" class="msg ${m.fromMe ? 'me' : ''} ${first ? 'first' : ''} ${['image', 'video', 'sticker'].includes(m.type) && !m.text ? 'media' : ''}${m.text && ['image', 'video'].includes(m.type) && !m.deleted ? `media-cap${m.w ? ' fit' : ''}` : ''}${m.edited && !m.deleted ? ' was-edited' : ''}" style="--c:${esc(a?.color || '#8E8E93')}">
+			html: `<div data-mid="${esc(m.id)}" data-acc="${m.accountId}" class="msg ${m.fromMe ? 'me' : ''} ${first ? 'first' : ''} ${['image', 'video', 'sticker'].includes(m.type) && !m.text ? 'media' : ''}${m.text && ['image', 'video'].includes(m.type) && !m.deleted ? 'media-cap fit' : ''}${m.edited && !m.deleted ? ' was-edited' : ''}" style="--c:${esc(a?.color || '#8E8E93')}">
 				${first && isGroup && !m.fromMe ? `<div class="head"><span class="sender">${esc(m.senderName || fmtPhone((m.sender || '').split('@')[0]))}</span></div>` : ''}
 				${m.deleted ? '' : quoteHtml(m.quoted, m)}${msgContent(m)}
 				${m.fromMe && m.error ? `<div class="err">⚠︎ ${esc(m.error)}</div>` : ''}
@@ -3000,7 +3116,7 @@ function bindMsgPress(box) {
 		if (!el || e.touches.length > 1 || e.target.closest('.v-wave')) return
 		const t = e.touches[0]
 		g = { el, x: t.clientX, y: t.clientY, on: false, dx: 0 }
-		if (!e.target.closest('a')) timer = setTimeout(() => { timer = null; g = null; navigator.vibrate?.(10); open(el, null, true) }, 420)
+		if (!e.target.closest('a')) timer = setTimeout(() => { timer = null; g = null; tick(10); open(el, null, true) }, 420)
 	}, { passive: true })
 	box.addEventListener('touchmove', e => {
 		if (!g) return
@@ -3017,7 +3133,7 @@ function bindMsgPress(box) {
 		}
 		if (e.cancelable) e.preventDefault()
 		const d = Math.max(0, t.clientX - g.x), x = d < 72 ? d : 72 + (d - 72) * 0.2, hit = d > 54
-		if (hit && !g.hit) navigator.vibrate?.(8)
+		if (hit && !g.hit) tick(8)
 		g.hit = hit
 		g.dx = x
 		g.el.style.transform = `translate3d(${x}px,0,0)`
@@ -3302,6 +3418,10 @@ function makeNode(item) {
 		if (!node.querySelector('.text')) node.classList.add('no-text')
 		setReacts(node, item.reacts)
 	}
+	for (const img of node.querySelectorAll('img[loading=lazy]')) {
+		if (SEEN.has(img.getAttribute('src'))) { img.loading = 'eager'; img.decoding = 'sync' }
+		else $('#msgs')?._near?.observe(img)
+	}
 	return node
 }
 
@@ -3547,11 +3667,10 @@ function openLabelsSheet(key = S.active) {
 		<input type="checkbox" data-label="${l.id}" ${c.labelIds.includes(l.id) ? 'checked' : ''}></label>`).join('')}</div>`, el => {
 		el.querySelectorAll('input[data-label]').forEach(cb => {
 			cb.onchange = async () => {
-				const ids = [...el.querySelectorAll('input[data-label]:checked')].map(x => Number(x.dataset.label))
-				try {
-					upsertConv(await api('PUT', `/conversations/${enc(key)}/labels`, { labelIds: ids }))
-					renderChatHeader()
-				} catch (e) { toast(e.message) }
+				const ids = [...el.querySelectorAll('input[data-label]:checked')].map(x => Number(x.dataset.label)), was = conv(key)?.labelIds || []
+				const put = x => { if (x) upsertConv(x); if (S.active === key) renderChatHeader(); renderSoon() }
+				put({ ...conv(key), labelIds: ids })
+				try { put(await api('PUT', `/conversations/${enc(key)}/labels`, { labelIds: ids })) } catch (e) { cb.checked = !cb.checked; put({ ...conv(key), labelIds: was }); toast(e.message) }
 			}
 		})
 	})
@@ -3689,7 +3808,7 @@ async function renderCampaigns(full, enter) {
 	if (!full && !enter) return renderCampaignList()
 	if (full) drawPage($('#view'), `
 		${largeBar('Envíos', `<button class="icon-btn" data-act="new-campaign" aria-label="Nuevo envío">${IC.plus}</button>`)}
-		<div class="settings">
+		<div class="settings${S.campOk ? '' : ' first-time'}">
 			<div id="camp-list"></div>
 			<div class="group cmp-tools">
 				<button class="item set-row" data-act="promises"><span class="set-ic" style="--c:#FF9500">${IC.calCheck}</span><span class="grow">Promesas de pago<small id="prom-sum">${esc(S.setVals?.prom || 'Las de hoy, vencidas, próximas y cumplidas')}</small></span>${IC.chevron}</button>
@@ -3952,7 +4071,7 @@ function facePile(ids) {
 function campNext(c, st) {
 	if (!c.next || c.status !== 'running' || st.later) return ''
 	const a = account(c.next.accountId); if (!a) return ''
-	return `<div class="cmp-next next-send" data-at="${c.next.at}" data-sending="${c.next.sending ? 1 : 0}">${accAvatar(a, 'sm')}<span class="grow"><small>${c.next.sending ? 'Escribiendo ahora' : 'Sigue'}</small><b>${esc(a.name)}${c.next.typing > 1 ? ` y ${c.next.typing - 1} más` : ''}</b></span>${c.next.sending ? '<i class="typing"><u></u><u></u><u></u></i>' : `<span class="cd">${esc(nextWhen(c.next.at))}</span>`}</div>`
+	return `<div class="cmp-next next-send" data-key="next" data-at="${c.next.at}" data-sending="${c.next.sending ? 1 : 0}">${accAvatar(a, 'sm')}<span class="grow"><small>${c.next.sending ? 'Escribiendo ahora' : 'Sigue'}</small><b>${esc(a.name)}${c.next.typing > 1 ? ` y ${c.next.typing - 1} más` : ''}</b></span>${c.next.sending ? '<i class="typing"><u></u><u></u><u></u></i>' : `<span class="cd">${esc(nextWhen(c.next.at))}</span>`}</div>`
 }
 // Botones con su dibujo arriba, como los de un contacto en el iPhone
 const actTile = (act, val, icon, text, cls = '') => `<button class="act ${cls}" data-act="${act}" data-val="${val}">${icon}<span>${text}</span></button>`
@@ -3991,6 +4110,7 @@ function renderCampaignList() {
 	if (r.name === 'envio') return renderCampaignPage(Number(r.arg))
 	const el = $('#camp-list')
 	if (!el) return
+	if (S.campOk) el.parentElement.classList.remove('first-time')
 	if (!S.campaigns.length) {
 		patch(el, S.campOk ? `<div class="cmp-empty"><span>${IC.send}</span><b>Sin envíos</b><p>Manda recordatorios a una lista: se reparten entre tus números, poco a poco y en horario.</p><button class="btn-soft main" data-act="new-campaign">Nuevo envío</button></div>` : '<div class="group cmp ghost"></div>')
 		return
@@ -4000,8 +4120,8 @@ function renderCampaignList() {
 	const live = S.campaigns.filter(campLive).sort((a, b) => turn(a) - turn(b) || b.id - a.id)
 	const old = S.campaigns.filter(c => !campLive(c)).sort((a, b) => b.id - a.id)
 	const shown = S.campAll || old.length <= 5 ? old : old.slice(0, 4)
-	patch(el, `${live.length ? `<div class="cmp-live" data-key="live">${live.map(campCard).join('')}</div>` : ''}
-		${old.length ? `<div class="section" data-key="ot">Terminados</div><div class="group" data-key="old">${shown.map(campRow).join('')}${shown.length < old.length ? `<button class="btn" data-act="camp-all">Ver los otros ${old.length - shown.length}</button>` : ''}</div>` : ''}`)
+	patchFlow(el, `${live.length ? `<div class="cmp-live" data-key="live">${live.map(campCard).join('')}</div>` : ''}
+		${old.length ? `<div class="section" data-key="ot">Terminados</div><div class="group" data-key="old">${shown.map(campRow).join('')}${shown.length < old.length ? `<button class="btn" data-key="more" data-act="camp-all">Ver los otros ${old.length - shown.length}</button>` : ''}</div>` : ''}`)
 }
 
 // ---------- Página de un envío ----------
@@ -4029,17 +4149,17 @@ function renderCampaignPage(id, fresh, enter) {
 		safe && live && `<button class="item" data-act="camp-repeat" data-val="${c.id}"><span class="set-ic" style="--c:#5856D6">${IC.repeat}</span><span class="grow">Repetir este envío</span>${IC.chevron}</button>`
 	].filter(Boolean)
 	const text = c.kind === 'safe' ? c.message === '{{1}}' ? '' : c.message : ''
-	patch(el, `
-		<div class="cmp-hero ${st.tone}">
+	patchFlow(el, `
+		<div class="cmp-hero ${st.tone}" data-key="hero">
 			<span class="cmp-ring big">${ring(pct)}<b>${pct}<i>%</i></b></span>
 			<h2>${esc(c.name)}</h2>
 			<p><em>${st.word}</em>${st.more ? ` · ${esc(st.more)}` : ''}</p>
 		</div>
-		<div class="acts wide">${campActs(c, true)}</div>
-		${st.why ? `<p class="cmp-why out ${st.bad ? 'bad' : ''}">${st.bad ? IC.warnT : IC.info}<span>${esc(st.why)}</span></p>` : ''}
+		<div class="acts wide" data-key="acts">${campActs(c, true)}</div>
+		${st.why ? `<p class="cmp-why out ${st.bad ? 'bad' : ''}" data-key="why">${st.bad ? IC.warnT : IC.info}<span>${esc(st.why)}</span></p>` : ''}
 		${campNext(c, st)}
-		<div class="section">Resultados</div>
-		<div class="group">
+		<div class="section" data-key="t1">Resultados</div>
+		<div class="group" data-key="g1">
 			${row('Enviados', n.sent, `de ${num(n.pending + n.sent + n.failed)}`)}
 			${row('Leídos', n.read, share(n.read, n.sent))}
 			${row('Contestaron', n.replied, share(n.replied, n.sent))}
@@ -4048,13 +4168,13 @@ function renderCampaignPage(id, fresh, enter) {
 			${baja ? row('Con BAJA (no se les mandó)', baja) : ''}
 			${n.withChat ? row('Ya tenían chat con tus números', n.withChat) : ''}
 		</div>
-		${extra.length ? `<div class="group" style="margin-top:20px">${extra.join('')}</div>` : ''}
-		<div class="section">${faces.length === 1 ? 'Número' : `${faces.length} números`}</div>
-		<div class="group">${shown.map(mine).join('')}${shown.length < faces.length ? `<button class="btn" data-act="camp-nums">Ver los otros ${faces.length - shown.length}</button>` : ''}${free ? `<button class="btn" data-act="camp-add-acc" data-val="${c.id}">Agregar números</button>` : ''}</div>
-		${c.allSenders ? `<p class="hint">Cada contacto recibe un mensaje de cada número.</p>` : ''}
-		${text ? `<div class="section">Mensaje</div><div class="sf-bubble"><div>${esc(firstSpin(text)).replace(/\{\{(\d+)\}\}/g, '<i class="var">dato $1</i>')}</div></div>` : ''}
-		<p class="hint">${esc(campInfo(c))}</p>
-		<div class="group" style="margin-top:20px">${live ? `<button class="btn danger" data-act="camp" data-val="${c.id}:cancel">Cancelar envío</button>` : `<button class="btn danger" data-act="camp-del" data-val="${c.id}">Eliminar</button>`}</div>`)
+		${extra.length ? `<div class="group" style="margin-top:20px" data-key="g2">${extra.join('')}</div>` : ''}
+		<div class="section" data-key="t3">${faces.length === 1 ? 'Número' : `${faces.length} números`}</div>
+		<div class="group" data-key="g3">${shown.map(mine).join('')}${shown.length < faces.length ? `<button class="btn" data-act="camp-nums">Ver los otros ${faces.length - shown.length}</button>` : ''}${free ? `<button class="btn" data-act="camp-add-acc" data-val="${c.id}">Agregar números</button>` : ''}</div>
+		${c.allSenders ? `<p class="hint" data-key="h3">Cada contacto recibe un mensaje de cada número.</p>` : ''}
+		${text ? `<div class="section" data-key="t4">Mensaje</div><div class="sf-bubble" data-key="g4"><div>${esc(firstSpin(text)).replace(/\{\{(\d+)\}\}/g, '<i class="var">dato $1</i>')}</div></div>` : ''}
+		<p class="hint" data-key="h4">${esc(campInfo(c))}</p>
+		<div class="group" style="margin-top:20px" data-key="g5">${live ? `<button class="btn danger" data-act="camp" data-val="${c.id}:cancel">Cancelar envío</button>` : `<button class="btn danger" data-act="camp-del" data-val="${c.id}">Eliminar</button>`}</div>`)
 }
 function campMenu(id) {
 	const c = campOf(id); if (!c) return
@@ -4518,7 +4638,7 @@ function renderAccounts(fresh, enter) {
 				: '<span class="acc-st muted">En pausa</span>'
 		return `<a class="item acc-row" data-key="a${a.id}" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}</b>${a.phone || a.reserve ? `<small>${[a.phone ? esc(fmtPhone(a.phone)) : '', a.reserve ? '<em>Reserva</em>' : ''].filter(Boolean).join(' · ')}</small>` : ''}${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span>${right}${IC.chevron}</a>`
 	}
-	patch($('#acc-page'), `
+	patchFlow($('#acc-page'), `
 		${accountsBanner()}
 		${list.length > 1 ? `<div class="stats-grid acc-sum">
 			<div class="stat"><b class="ok">${on.length}<small class="of"> de ${list.length}</small></b><small>conectados</small></div>
@@ -4776,7 +4896,7 @@ function accHealthHtml(a) {
 			<div class="item"><span class="grow">Descansando<small>Hasta ${esc(shortWhen(h.restUntil))}</small></span><span class="mini-pills"><button data-act="rest" data-val="0">Terminar</button></span></div>
 			<label class="item"><span class="grow">Permitir mientras descansa<small>Mensajes al día (0 = ninguno)</small></span><input type="number" id="ac-rest-allow" min="0" max="50" value="${a.restAllow || 0}" class="num" inputmode="numeric" data-save="rest-allow" data-val="${a.id}"></label>`
 			: `<div class="item"><span class="grow">Descansar</span><span class="mini-pills">${[3, 5, 7].map(d => `<button data-act="rest" data-val="${d}">${d} días</button>`).join('')}</span></div>`}
-			<label class="item"><span class="grow">Número de reserva<small>Entra solo cuando otro se restrinja, descanse o se desconecte</small></span><span class="switch"><input type="checkbox" data-act="ac-reserve" data-val="${a.id}"${a.reserve ? ' checked' : ''}><i></i></span></label>
+			<label class="item"><span class="grow">Número de reserva<small>Entra solo cuando otro se restrinja, descanse o se desconecte</small></span><span class="switch"><input type="checkbox" switch data-act="ac-reserve" data-val="${a.id}"${a.reserve ? ' checked' : ''}><i></i></span></label>
 		</div>
 		<div class="section">Salud</div>
 		<div class="group">
@@ -4990,7 +5110,7 @@ const SET_PAGES = { avisos: 'Notificaciones', etiquetas: 'Etiquetas', respuestas
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const num = n => Number(n || 0).toLocaleString('es-MX')
 const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`
-const swRow = (text, sub, attrs, on) => `<label class="item"><span class="grow">${text}${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"><input type="checkbox" ${attrs}${on ? ' checked' : ''}><i></i></span></label>`
+const swRow = (text, sub, attrs, on) => `<label class="item"><span class="grow">${text}${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"><input type="checkbox" switch ${attrs}${on ? ' checked' : ''}><i></i></span></label>`
 const sizeText = mb => mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb || 0) + ' MB'
 const pushPerm = () => AND ? (AND.notificationsAllowed() ? 'granted' : 'default') : 'Notification' in window ? Notification.permission : 'unsupported'
 const restText = () => !S.restDays.length ? 'Ninguno' : S.restDays.length === 7 ? 'Todos' : [1, 2, 3, 4, 5, 6, 0].filter(d => S.restDays.includes(d)).map(d => DAY_NAMES[d].slice(0, 3)).join(', ')
@@ -5462,8 +5582,8 @@ function renderSheet() {
 
 		<div class="section">Cuándo se le manda</div>
 		<div class="group">
-			<div class="item"><span class="grow">Un día antes</span><select id="sh-t1" class="sh-time" aria-label="Hora un día antes">${timeOptions(send(1).time)}</select><label class="switch"><input type="checkbox" id="sh-on1"${send(1).on ? ' checked' : ''}><i></i></label></div>
-			<div class="item"><span class="grow">El día del pago</span><select id="sh-t0" class="sh-time" aria-label="Hora el día del pago">${timeOptions(send(0).time)}</select><label class="switch"><input type="checkbox" id="sh-on0"${send(0).on ? ' checked' : ''}><i></i></label></div>
+			<div class="item"><span class="grow">Un día antes</span><select id="sh-t1" class="sh-time" aria-label="Hora un día antes">${timeOptions(send(1).time)}</select><label class="switch"><input type="checkbox" switch id="sh-on1"${send(1).on ? ' checked' : ''}><i></i></label></div>
+			<div class="item"><span class="grow">El día del pago</span><select id="sh-t0" class="sh-time" aria-label="Hora el día del pago">${timeOptions(send(0).time)}</select><label class="switch"><input type="checkbox" switch id="sh-on0"${send(0).on ? ' checked' : ''}><i></i></label></div>
 		</div>
 		<p class="hint">Hora del cliente, siempre entre 7:00 y 22:00. Sale desde el número donde quedaron: el último chat en el que el cliente te escribió (si en la hoja pones FECHA DE GESTIÓN, el de ese día). Si a esa hora el número está bloqueado, desvinculado o restringido, no se manda y te avisa.</p>
 
@@ -5623,7 +5743,7 @@ function protectionPane(pr, nums) {
 		: '<div class="item"><span class="grow muted" style="font-size:14px">Aún no hay bloqueos registrados. Cuando WhatsApp bloquee, quite o restrinja un número se guarda qué estaba pasando y aquí verás lo aprendido.</span></div>'
 	const KIND = { blocked: ['⛔', 'Bloqueado'], removed: ['📵', 'WhatsApp lo quitó'], restricted: ['🚫', 'Restringido'] }
 	const reports = (pr.reports || []).map(r => `<details class="wu-autopsy"><summary><span class="grow">${KIND[r.kind]?.[0] || '•'} ${esc(r.name || '#' + r.accountId)} · ${KIND[r.kind]?.[1] || esc(r.kind)}<small>${dt(r.at)}</small></span></summary>${r.facts.map(f => `<small>• ${esc(f)}</small>`).join('')}</details>`).join('')
-	const sw = (key, on) => `<label class="switch"><input type="checkbox" data-act="prot-toggle" data-val="${key}" ${on ? 'checked' : ''}><i></i></label>`
+	const sw = (key, on) => `<label class="switch"><input type="checkbox" switch data-act="prot-toggle" data-val="${key}" ${on ? 'checked' : ''}><i></i></label>`
 	return `${wave}
 		<div class="section">Riesgo de bloqueo</div>
 		<div class="group">${riskRows || '<div class="item"><span class="grow muted">Sin números conectados</span></div>'}</div>
@@ -5660,7 +5780,7 @@ function renderWarmupBox(st) {
 	S.warmup = st
 	const parts = warmupParts(st)
 	const p = st.plan || {}
-	const sw = (act, on) => `<label class="switch"><input type="checkbox" data-act="${act}" ${on ? 'checked' : ''}><i></i></label>`
+	const sw = (act, on) => `<label class="switch"><input type="checkbox" switch data-act="${act}" ${on ? 'checked' : ''}><i></i></label>`
 	const state = st.eligible < 2 ? `<span class="pill warn">${st.eligible} conectado(s) · faltan números</span>`
 		: !st.enabled ? '<span class="pill">En pausa</span>'
 			: '<span class="pill ok">Funcionando</span>'
@@ -6217,7 +6337,10 @@ document.addEventListener('click', async e => {
 		return toTop($('#view'))
 	}
 	const el = e.target.closest('[data-act]')
-	if (!el) return
+	if (!el) {
+		if (!isWide() && e.target.closest('.screen > .bar') && !e.target.closest('a, button, input, label')) toTop($('#view'))
+		return
+	}
 	const act = el.dataset.act
 	const val = el.dataset.val
 	if (el.classList.contains('as-btn')) closeSheet()
@@ -6460,14 +6583,13 @@ document.addEventListener('click', async e => {
 		case 'f-archived': S.filter.archived = !S.filter.archived; S.filter.unread = false; S.filter.waiting = false; S.filter.reminders = false; return loadConvList()
 		case 'archive-conv': {
 			const c = conv(S.active); if (!c) return
-			try { await api('POST', `/conversations/${enc(c.key)}/archive`, { archived: !c.archived }); toast(c.archived ? 'Desarchivada' : 'Archivada 🗄️'); S.convs = S.convs.filter(x => x.key !== c.key); go('#/') } catch (err) { toast(err.message) }
-			return
+			go('#/')
+			return rowAct(c, 'archive')
 		}
 		case 'delete-conv': {
 			const c = conv(S.active); if (!c) return
 			if (!await ask('¿Eliminar esta conversación y sus mensajes? No se puede deshacer.')) return
-			try { await api('DELETE', `/conversations/${enc(c.key)}`); S.convs = S.convs.filter(x => x.key !== c.key); toast('Conversación eliminada'); go('#/') } catch (err) { toast(err.message) }
-			return
+			return dropConv(c)
 		}
 		case 'f-waiting': S.filter.waiting = !S.filter.waiting; if (S.filter.waiting) S.filter.reminders = false; return renderInbox(false)
 		case 'f-reminders': S.filter.reminders = !S.filter.reminders; if (S.filter.reminders) { S.filter.waiting = false; TD.day = null; TD.sel = 'pending' } return renderInbox(false)
@@ -6482,11 +6604,12 @@ document.addEventListener('click', async e => {
 		case 'banners-toggle': store.set('bannersMin', !store.get('bannersMin', false)); return renderChatHeader()
 		case 'from-min': return toggleFrom(true)
 		case 'rem-del': {
+			closeSheet()
 			try {
 				const updated = await api('DELETE', `/reminders/${val}`)
 				if (updated?.key) upsertConv(updated)
-				closeSheet()
-				renderChatHeader()
+				if (S.active) renderChatHeader()
+				renderSoon()
 			} catch (err) { toast(err.message) }
 			return
 		}
@@ -6577,6 +6700,11 @@ document.addEventListener('click', async e => {
 			return renderMessages(false)
 		}
 		case 'view-img': return openImageViewer(el.src, el)
+		case 'media-retry': {
+			const it = $('#msgs')?._items?.find(x => x.node === el.closest('.msg'))
+			if (it) { it.html = null; renderMessages(false) }
+			return
+		}
 		case 'add-account': return openAddAccount()
 		case 'tpl-chat': e.preventDefault(); return openTemplateChat()
 		case 'new-campaign': return openNewCampaign()
@@ -6585,11 +6713,9 @@ document.addEventListener('click', async e => {
 		case 'camp': {
 			const [id, action] = val.split(':')
 			if (action === 'cancel' && !await ask('¿Cancelar este envío? Los pendientes ya no se mandarán.')) return
-			try {
-				const c = await api('POST', `/campaigns/${id}/${action}`)
-				S.campaigns = S.campaigns.map(x => x.id === c.id ? c : x)
-				renderCampaignList()
-			} catch (err) { toast(err.message) }
+			const was = campOf(Number(id)), put = c => { S.campaigns = S.campaigns.map(x => x.id === c.id ? c : x); renderCampaignList() }
+			if (was) put({ ...was, status: { pause: 'paused', resume: 'running', cancel: 'cancelled' }[action] || was.status })
+			try { put(await api('POST', `/campaigns/${id}/${action}`)) } catch (err) { if (was) put(was); toast(err.message) }
 			return
 		}
 		case 'camp-failed': return showFailed(Number(val))
@@ -6677,9 +6803,11 @@ document.addEventListener('click', async e => {
 		}
 		case 'rest-day': {
 			const d = Number(val)
-			S.restDays = S.restDays.includes(d) ? S.restDays.filter(x => x !== d) : [...S.restDays, d]
-			try { S.restDays = await api('PUT', '/settings/rest-days', { days: S.restDays }) } catch (err) { toast(err.message) }
-			document.querySelectorAll('[data-act=rest-day]').forEach(b => b.classList.toggle('on', S.restDays.includes(Number(b.dataset.val))))
+			const was = S.restDays, paint = () => document.querySelectorAll('[data-act=rest-day]').forEach(b => b.classList.toggle('on', S.restDays.includes(Number(b.dataset.val))))
+			S.restDays = was.includes(d) ? was.filter(x => x !== d) : [...was, d]
+			paint()
+			try { S.restDays = await api('PUT', '/settings/rest-days', { days: S.restDays }) } catch (err) { S.restDays = was; toast(err.message) }
+			paint()
 			return
 		}
 		case 'stats-days': {

@@ -263,7 +263,7 @@ a { color: var(--accent); }
 .msg.media .meta { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); right: 9px; bottom: 7px; }
 .msg.media .head { padding: 3px 5px 0; }
 .msg img, .msg video { display: block; max-width: 100%; max-height: 340px; border-radius: 6px; }
-.msg img.sticker { max-width: 150px; }
+.msg img.sticker { width: 150px; height: 150px; object-fit: contain; }
 .msg.media:has(.sticker) { background: none; box-shadow: none; }
 .msg.media:has(.sticker)::after { display: none; }
 .msg audio { width: 240px; max-width: 100%; margin: 2px 0; display: block; }
@@ -399,6 +399,10 @@ a.item:active, label.item:active { background: var(--fill); }
 }
 .switch input:checked + i { background: #34c759; }
 .switch input:checked + i::after { transform: translateX(20px); }
+/* En iPhone se usa el interruptor del sistema: el mismo de Ajustes, se arrastra con el dedo y vibra */
+.real-sw .switch { width: auto; height: auto; display: inline-flex; align-items: center; }
+.real-sw .switch i { display: none; }
+html.real-sw .switch input[type=checkbox][switch] { all: revert; position: static; margin: 0; flex-shrink: 0; accent-color: #34c759; cursor: pointer; }
 
 /* ---------- Acceso ---------- */
 .login {
@@ -786,7 +790,12 @@ mark { background: color-mix(in srgb, #ffcc00 45%, transparent); color: inherit;
 .sel-pop button.on::before { content: "✓"; position: absolute; left: 10px; color: var(--accent); font-weight: 700; }
 .sel-pop button:disabled { opacity: .45; }
 select option { background: var(--card); color: var(--text); }
-.sticker-miss { display: inline-block; padding: 8px 12px; border-radius: 14px; background: var(--in-bubble); color: var(--meta); font-size: 14px; }
+.sticker-miss { display: grid; place-items: center; box-sizing: border-box; width: 150px; height: 150px; border-radius: 20px; background: var(--in-bubble); color: var(--meta); font-size: 14px; }
+/* Foto que ya no se pudo bajar: mismo recuadro, se toca para intentar otra vez */
+.msg .miss { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 0; padding: 8px; border-radius: 14px; color: var(--meta); font: inherit; font-size: 13.5px; cursor: pointer; }
+.msg .miss .ic { width: 30px; height: 30px; opacity: 0.75; }
+.msg .miss:active { filter: brightness(0.92); }
+.chat-page .msg.media:has(.miss) .meta, .msg.media:has(.miss) .meta { color: var(--meta); text-shadow: none; }
 /* Botón + y ⋯ más discretos; barra de desplazamiento delgada */
 .bar.large .icon-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
 .bar.large .icon-btn .ic { width: 20px; height: 20px; }
@@ -1533,7 +1542,6 @@ html.kbc .chat-page .msgs { top: calc(-1 * var(--kbh)); bottom: var(--kbh); padd
 .msg img[data-act], .msg .vid { cursor: pointer; }
 .vid { position: relative; overflow: hidden; border-radius: 14px; min-width: 130px; }
 .vid video, .msg .vid > img { display: block; width: 100%; height: 100%; max-height: none; border-radius: 0; object-fit: cover; pointer-events: none; }
-.vid:not(.sized) > img { height: auto; max-height: 340px; }
 .vid-play { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .vid-play .ic { width: 26px; height: 26px; margin-left: 3px; }
 .vid small { position: absolute; left: 9px; bottom: 7px; color: #fff; font-size: 12.5px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
@@ -2134,3 +2142,9 @@ a.as-btn { text-decoration: none; }
 .msgs .more .spin { animation-play-state: paused; opacity: 0; transition: opacity 0.2s; }
 .msgs.older .more .spin { animation-play-state: running; opacity: 1; }
 .today.busy > .td-card, .today.busy > :not(.td-seg) { opacity: 0.45; transition: opacity 0.2s 0.15s; pointer-events: none; }
+
+/* La primera vez que se abre Envíos en un dispositivo, lo demás espera a la lista para no brincar */
+.first-time > :not(#camp-list) { visibility: hidden; }
+
+/* Con dos dedos no se agranda la app: cada zona que se desliza necesita decirlo (WebKit no lo hereda) */
+.msgs, .sheet-body, .chips, .qr-pop, .sel-pop, .ask p, .fp-strip, .fpick, .sf-tools, textarea { touch-action: pan-x pan-y; }
