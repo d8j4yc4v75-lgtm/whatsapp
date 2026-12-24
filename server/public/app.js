@@ -3592,16 +3592,14 @@ function campState(c) {
 
 // Aro de avance, como los de Actividad (p de 0 a 100)
 const ring = p => `<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45" pathLength="100" style="stroke-dasharray:${p > 0 ? Math.max(1, p) : 0} 100${p > 0 ? '' : ';opacity:0'}"/></svg>`
-// Un número dentro de un envío: su foto con un aro que se llena con lo que lleva hoy. Si no está mandando se ve en gris
-function face(a, out, now) {
-	const q = accQuota(a), p = q?.cap && !out ? Math.min(100, Math.round(q.sent / q.cap * 100)) : 0
-	return `<span class="face${out && !out.soft ? ' off' : ''}${now ? ' now' : ''}" style="--c:${esc(a.color)}">${ring(p)}<span class="pic">${esc(accInitials(a.name))}${accPhoto(a)}</span>${now ? '<i class="typing"><u></u><u></u><u></u></i>' : out?.icon ? `<i class="why">${out.icon}</i>` : ''}</span>`
-}
+// Un número dentro de un envío: su foto a color; si no está mandando, en gris
+const face = (a, out) => `<span class="face${out && !out.soft ? ' off' : ''}" style="--c:${esc(a.color)}"><span class="pic">${esc(accInitials(a.name))}${accPhoto(a)}</span></span>`
 // Los números del envío, en el mismo orden (los apartados de este envío van con los que no mandan)
 const campFaces = c => campIds(c).map(id => ({ a: account(id), out: c.kind === 'safe' ? campAccOut(id, c) : null })).filter(x => x.a).map(x => ({ ...x, n: Math.max(accRank(x.a), x.out && !x.out.soft ? 1 : 0) })).sort((x, y) => x.n - y.n)
 function facesHtml(c) {
-	const list = campFaces(c), n = list.length, many = n > 5, cols = n <= 8 ? n : Math.min(8, Math.ceil(n / 2))
-	return `<a class="faces${many ? ' many' : ''}"${many ? ` style="--cols:${cols}"` : ''} href="#/envio/${c.id}" aria-label="Ver los ${n} números">${list.map(({ a, out }) => `<span class="fc" data-key="n${a.id}" title="${esc(a.name)}${out ? ' · ' + esc(out.text) : ''}">${face(a, out, c.next?.sending && c.next.accountId === a.id)}${many ? '' : `<small>${esc(a.name)}</small>`}</span>`).join('')}</a>`
+	// Cuántas por renglón: los menos renglones posibles, y con el mayor ancho para que se lean los nombres
+	const list = campFaces(c), n = list.length, cols = [4, 5, 6].find(k => Math.ceil(n / k) === Math.ceil(n / 6)) || 4
+	return `<a class="faces" style="--cols:${cols}" href="#/envio/${c.id}" aria-label="Ver los ${n} números">${list.map(({ a, out }) => `<span class="fc" data-key="n${a.id}" title="${esc(a.name)}${out ? ' · ' + esc(out.text) : ''}">${face(a, out)}<small>${esc(a.name)}</small></span>`).join('')}</a>`
 }
 // Fotos encimadas, para los renglones chicos
 function facePile(ids) {

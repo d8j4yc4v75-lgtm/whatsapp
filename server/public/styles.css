@@ -1900,29 +1900,29 @@ button.item:active { background: var(--fill); }
 .cmp-ring b, .cmp-nums b, .res-tile > b, .use-n, .cmp-mine b { font-family: ui-rounded, -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Text", Roboto, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
 .cmp-ring b { color: var(--text); font-size: 18px; font-weight: 700; letter-spacing: -0.6px; }
 .cmp-ring i { font-style: normal; font-size: 0.6em; font-weight: 600; color: var(--muted); margin-left: 1px; }
-.faces { display: flex; padding: 16px 10px 0; color: inherit; text-decoration: none; }
-.faces.many { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 46px)); justify-content: space-between; gap: 9px 2px; padding: 16px 14px 0; }
-.fc { flex: 0 1 72px; min-width: 0; display: grid; justify-items: center; align-content: start; gap: 6px; color: inherit; text-decoration: none; }
+.faces { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 13px 3px; padding: 16px 11px 0; color: inherit; text-decoration: none; }
+.fc { min-width: 0; display: grid; justify-items: center; align-content: start; gap: 5px; color: inherit; text-decoration: none; }
 .faces:active { opacity: 0.6; }
-.fc > small { max-width: 64px; font-size: 11px; line-height: 1.15; letter-spacing: 0; text-align: center; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.fc > small {
+	width: 100%; max-width: 78px; font-size: 11px; line-height: 13px; letter-spacing: -0.1px; text-align: center; color: var(--text-2);
+	display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word;
+}
 .fc:has(.off) > small { color: var(--muted); }
-.face { position: relative; width: 56px; height: 56px; display: grid; place-items: center; color: var(--accent); transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1); }
-.face .ring circle { stroke-width: 5.5; }
-.face .pic { width: 46px; height: 46px; font-size: 15px; font-weight: 700; letter-spacing: -0.3px; }
+.face { position: relative; width: 50px; height: 50px; display: grid; place-items: center; color: var(--accent); }
+.face .pic { width: 100%; height: 100%; font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
 .face.off { color: var(--muted); }
-.face .why, .face .typing { position: absolute; right: -2px; bottom: -2px; height: 22px; min-width: 22px; border-radius: 11px; display: grid; place-items: center; border: 2px solid var(--card); background: #8e8e93; color: #fff; }
-.face .why .ic { width: 12px; height: 12px; stroke-width: 2.6; }
-.many .fc { display: block; }
-.many .face { width: 100%; height: auto; aspect-ratio: 1; }
-.many .face .pic { width: 80%; height: 80%; font-size: 12px; }
-.many .face .ring circle { stroke-width: 6.5; }
-.many .face .why, .many .face .typing { height: 19px; min-width: 19px; right: -3px; bottom: -3px; }
-.many .face .why .ic { width: 10.5px; height: 10.5px; }
+@media (min-width: 700px) { a.faces { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); } }
 /* Elegir desde qué número: fila de fotos, como en la hoja de Compartir del iPhone */
-.fpick { padding: 14px 8px 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.fpick { display: flex; gap: 0; padding: 14px 8px 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .fpick::-webkit-scrollbar { display: none; }
 .fpick:active { opacity: 1; }
 .fpick .fc { position: relative; flex: 0 0 74px; gap: 4px; cursor: pointer; }
+.fpick .fc > small { max-width: 64px; }
+.fpick .face { width: 56px; height: 56px; }
+.fpick .face .pic { width: 46px; height: 46px; font-size: 15px; }
+.fpick .face .ring circle { stroke-width: 5.5; }
+.fpick .face .why, .fpick .face .sel { position: absolute; right: -2px; bottom: -2px; height: 22px; min-width: 22px; border-radius: 11px; display: grid; place-items: center; border: 2px solid var(--card); background: #8e8e93; color: #fff; }
+.fpick .face .why .ic, .fpick .face .sel .ic { width: 12px; height: 12px; stroke-width: 2.6; }
 .fpick .fc input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .fpick .fc em { font-style: normal; font-size: 10.5px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
 .fpick .face .ring, .fpick .face .sel { opacity: 0; transition: opacity 0.2s; }
@@ -1938,8 +1938,6 @@ button.item:active { background: var(--fill); }
 .typing { display: inline-flex; gap: 3px; align-items: center; }
 .typing u { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
 .typing u:nth-child(2) { animation-delay: 0.2s; } .typing u:nth-child(3) { animation-delay: 0.4s; }
-.face .typing { display: flex; gap: 2px; padding: 0 5px; background: var(--accent); }
-.face .typing u { width: 3.5px; height: 3.5px; background: #fff; }
 .cmp-nums { display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 8px; margin-top: 16px; }
 .cmp-nums > div { position: relative; min-width: 0; text-align: center; }
 .cmp-nums > div + div::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 6px; border-left: var(--hair); }
