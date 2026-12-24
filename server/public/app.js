@@ -2638,11 +2638,15 @@ function openNewSafeCampaign() {
 			if (every && rows.length) {
 				const slow = per.filter(x => x.cap > 0).reduce((d, x) => Math.max(d, Math.ceil(rows.length / x.cap)), 0)
 				const none = per.filter(x => !x.cap).length
-				$('#sf-count', el).innerHTML = `<b>${rows.length}</b> ${rows.length === 1 ? 'contacto' : 'contactos'} × <b>${accs}</b> ${accs === 1 ? 'número' : 'números'} = <b>${rows.length * accs}</b> mensajes: a cada contacto le escribe cada número marcado${slow > 1 ? ` · terminaría en unos <b>${slow} días</b> (cada número manda ${rows.length})` : ''}${none ? ` · <b style="color:var(--danger)">${none === 1 ? '1 número no puede' : `${none} números no pueden`} enviar hoy</b>` : ''}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
+				$('#sf-count', el).innerHTML = `<b>${rows.length}</b> ${perline ? (rows.length === 1 ? 'mensaje' : 'mensajes') : rows.length === 1 ? 'contacto' : 'contactos'} × <b>${accs}</b> ${accs === 1 ? 'número' : 'números'} = <b>${rows.length * accs}</b> mensajes: a cada contacto le escribe cada número marcado${slow > 1 ? ` · terminaría en unos <b>${slow} días</b> (cada número manda ${rows.length})` : ''}${none ? ` · <b style="color:var(--danger)">${none === 1 ? '1 número no puede' : `${none} números no pueden`} enviar hoy</b>` : ''}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
 				return
 			}
+			const distinct = new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size
+			const lead = perline && distinct < rows.length
+				? `<b>${rows.length}</b> mensajes para <b>${distinct}</b> ${distinct === 1 ? 'número' : 'números'} (si un número viene en varias líneas, cada línea le llega de uno de tus números distinto)`
+				: `<b>${rows.length}</b> contactos`
 			$('#sf-count', el).innerHTML = rows.length
-				? `<b>${rows.length}</b> contactos · hoy pueden salir <b>${today}</b> entre ${accs} número(s)${today ? ` · terminaría en unos <b>${days} día(s)</b> o menos (los topes suben con los días)` : ' · <b style="color:var(--danger)">ningún número marcado puede enviar hoy</b>'}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
+				? `${lead} · hoy pueden salir <b>${today}</b> entre ${accs} número(s)${today ? ` · terminaría en unos <b>${days} día(s)</b> o menos (los topes suben con los días)` : ' · <b style="color:var(--danger)">ningún número marcado puede enviar hoy</b>'}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
 				: (perline ? 'Pega una línea por contacto: el número y a un lado su mensaje.' : 'Pega la lista o carga un archivo. La primera columna es el teléfono (10 dígitos).')
 		}
 		$('#sf-perline', el).onchange = () => {
@@ -2652,6 +2656,12 @@ function openNewSafeCampaign() {
 				: 'Un contacto por línea:\nteléfono, nombre, monto\n8112345678, Juan, 1500'
 			count()
 		}
+		$('#sf-list', el).addEventListener('input', () => {
+			if (perlineOn() || $('#sf-msg', el).value.trim()) return
+			const lines = $('#sf-list', el).value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+			const own = lines.filter(l => !/[,;\t]/.test(l) && /^\+?\d[\d\s\-().]{8,}\s+.*\p{L}/u.test(l))
+			if (own.length && own.length >= lines.length / 2) { $('#sf-perline', el).checked = true; $('#sf-perline', el).onchange() }
+		})
 		el.querySelectorAll('input, textarea').forEach(i => { i.addEventListener('input', count); i.addEventListener('change', count) })
 		$('#sf-validate', el).onclick = async () => {
 			const lines = $('#sf-list', el).value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
@@ -2698,6 +2708,8 @@ function openNewSafeCampaign() {
 			const every = $('#sf-every', el).checked && accountIds.length > 1
 			if (!confirm(every
 				? (rows.length === 1 ? `Le escribirán tus ${accountIds.length} números a ese contacto (${accountIds.length} mensajes). ¿Iniciar?` : `A cada uno de los ${rows.length} contactos le escribirán tus ${accountIds.length} números (${rows.length * accountIds.length} mensajes). ¿Iniciar?`)
+				: perline && new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size < rows.length
+				? `Se enviarán ${rows.length} mensajes (cada línea por separado) desde ${accountIds.length} número(s). ¿Iniciar?`
 				: `Se enviará a ${rows.length} contactos desde ${accountIds.length} número(s). ¿Iniciar?`)) return
 			store.set('optoutsIn', $('#sf-optouts', el).checked)
 			try {
@@ -2712,6 +2724,7 @@ function openNewSafeCampaign() {
 				forced: $('#sf-forced', el).checked,
 				skipChats: !every && $('#sf-skipchats', el).checked,
 				allSenders: every,
+				perLine: perline,
 				includeOptouts: $('#sf-optouts', el).checked,
 					minDelay: Number($('#sf-min', el).value) * 60,
 					maxDelay: Number($('#sf-max', el).value) * 60,

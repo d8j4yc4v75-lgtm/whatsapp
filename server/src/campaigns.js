@@ -78,7 +78,9 @@ for (const sql of [
 	'ALTER TABLE campaigns ADD COLUMN extra_day TEXT',
 	// «Que le escriban todos los números»: cada número elegido manda su propio mensaje a cada contacto
 	'ALTER TABLE campaigns ADD COLUMN all_senders INTEGER NOT NULL DEFAULT 0',
-	'ALTER TABLE campaign_items ADD COLUMN for_account INTEGER'
+	'ALTER TABLE campaign_items ADD COLUMN for_account INTEGER',
+	// «Cada línea trae su propio mensaje» con un mismo número en varias líneas: sale cada línea, de números distintos
+	'ALTER TABLE campaigns ADD COLUMN dup_phones INTEGER NOT NULL DEFAULT 0'
 ]) {
 	try { db.exec(sql) } catch {}
 }
@@ -218,7 +220,7 @@ export class CampaignRunner {
 		this.setNote(c, `WhatsApp quitó «${name}» ${secondsAfterSend} s después de enviar un mensaje de este envío. El envío sigue con los demás números.`)
 	}
 
-	create({ kind, accountId, accountIds, name, template, language, message, perHour, startHour, endHour, dailyPerNumber, hourlyPerNumber, minDelay, maxDelay, autoRamp, forced, skipChats, includeOptouts, startAt, rows, allSenders }) {
+	create({ kind, accountId, accountIds, name, template, language, message, perHour, startHour, endHour, dailyPerNumber, hourlyPerNumber, minDelay, maxDelay, autoRamp, forced, skipChats, includeOptouts, startAt, rows, allSenders, perLine }) {
 		const safe = kind === 'safe'
 		// Todos los números le escriben a cada contacto (un mensaje de cada uno); «sin chat» no aplica
 		const every = safe && Boolean(allSenders)
@@ -234,22 +236,33 @@ export class CampaignRunner {
 		const seen = new Set()
 		const items = []
 		const invalid = []
+		// Con «cada línea trae su propio mensaje» un número puede venir en varias líneas con mensajes distintos:
+		// sale cada línea (solo se quita una línea repetida idéntica). En una lista normal, un mensaje por número.
+		const list = []
 		for (const r of rows) {
 			let phone
 			try { phone = normalizePhone(r.phone) } catch { invalid.push(r.phone); continue }
-			if (seen.has(phone)) continue
-			seen.add(phone)
+			const params = (r.params || []).map(p => String(p ?? '').trim())
+			const key = perLine ? `${phone}\u0000${params.join('\u0001')}` : phone
+			if (seen.has(key)) continue
+			seen.add(key)
+			list.push({ phone, params })
+		}
+		const times = new Map()
+		for (const x of list) times.set(x.phone, (times.get(x.phone) || 0) + 1)
+		const senders = safe ? accountIds.map(Number) : [Number(accountId)]
+		for (const { phone, params } of list) {
 			const bare = phone.replace(/^521/, '52')
 			const optout = optouts.has(phone) || optouts.has(bare) || optouts.has('521' + bare.slice(2))
-			const senders = safe ? accountIds.map(Number) : [Number(accountId)]
-			const params = (r.params || []).map(p => String(p ?? '').trim())
 			if (every && !optout) {
 				for (const a of senders) items.push({ phone, params, skipped: false, chat: false, for: a })
 				continue
 			}
-			const withChat = !optout && skipChats ? chatAccounts(phone) : null
+			// Un número con varias líneas recibe todas aunque ya tenga chat con tus números
+			const withChat = !optout && skipChats && times.get(phone) === 1 ? chatAccounts(phone) : null
 			items.push({ phone, params, skipped: optout, chat: Boolean(withChat) && senders.every(a => withChat.has(a)) })
 		}
+		const dupPhones = [...times.values()].some(n => n > 1)
 		if (!items.length) throw new Error('Ningún número de la lista es válido')
 		if (items.length > 20000) throw new Error('Máximo 20,000 mensajes por envío (contactos × números)')
 		const minD = clamp(minDelay, 30, 3600, 120)
@@ -282,6 +295,7 @@ export class CampaignRunner {
 				ins.run(lastInsertRowid, it.phone, JSON.stringify(it.params), it.skipped || it.chat ? 'skipped' : 'pending', it.skipped ? OPTOUT_SKIP : it.chat ? CHAT_SKIP : null, it.for ?? null)
 			}
 			if (every) db.prepare('UPDATE campaigns SET all_senders = 1 WHERE id = ?').run(lastInsertRowid)
+			if (dupPhones) db.prepare('UPDATE campaigns SET dup_phones = 1 WHERE id = ?').run(lastInsertRowid)
 			return Number(lastInsertRowid)
 		})()
 		if (forced) db.prepare('UPDATE campaigns SET forced = 1 WHERE id = ?').run(id)
@@ -826,11 +840,25 @@ export class CampaignRunner {
 		// Con «todos los números» la persona sí recibe varios mensajes de este envío (uno de cada número);
 		// lo de «máximo uno en 24 h» solo cuenta los de otros envíos
 		const recentOther = db.prepare("SELECT 1 FROM campaign_items WHERE phone = ? AND campaign_id != ? AND status IN ('sent', 'sending') AND sent_at > ? LIMIT 1")
+		const linesStmt = db.prepare('SELECT COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND phone = ?')
+		const linesOf = new Map()
+		const lines = phone => { if (!linesOf.has(phone)) linesOf.set(phone, linesStmt.get(c.id, phone).n); return linesOf.get(phone) }
+		const wroteTo = db.prepare("SELECT sent_by AS a, COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND phone = ? AND sent_by IS NOT NULL AND status IN ('sent', 'sending') GROUP BY sent_by")
 		for (const it of cands) {
 			if (c.all_senders) {
 				if (it.for_account !== acc) continue
 				if (!goodLocalTime(it.phone, ...hoursOf(c))) { why.hour++; continue }
 				if (!c.forced && recentOther.get(it.phone, c.id, since)) { why.recent++; continue }
+				return it
+			}
+			// Varias líneas para el mismo número: cada una sale de un número distinto, en ronda (este número espera
+			// si otro de los disponibles le ha escrito menos veces a esa persona en este envío)
+			if (c.dup_phones && lines(it.phone) > 1) {
+				if (!goodLocalTime(it.phone, ...hoursOf(c))) { why.hour++; continue }
+				if (!c.forced && recentOther.get(it.phone, c.id, since)) { why.recent++; continue }
+				const cnt = new Map(wroteTo.all(c.id, it.phone).map(r => [r.a, r.n]))
+				const least = Math.min(...[...ready.keys()].map(a => cnt.get(a) || 0))
+				if ((cnt.get(acc) || 0) > least) continue
 				return it
 			}
 			if (c.skip_chats) {
