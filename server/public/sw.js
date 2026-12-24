@@ -3,8 +3,8 @@
 // plano se pregunta al servidor si hay versión nueva; si la hay se baja completa y se avisa a la app para cambiarla.
 // La app de Android (el servidor corre en el mismo teléfono) la registra con «?solo-avisos» y no guarda nada.
 const KEEP = !self.location.search.includes('solo-avisos')
-const FILES = ['/', '/app.js', '/styles.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png', '/wall-phone-light.svg', '/wall-phone-dark.svg']
-const STATIC = /^\/(app\.js|styles\.css|manifest\.webmanifest|wall-[\w-]+\.svg|icons\/[\w-]+\.(png|svg))$/
+const FILES = ['/', '/app.js', '/styles.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png', '/wall-phone-light.png', '/wall-phone-dark.png']
+const STATIC = /^\/(app\.js|styles\.css|manifest\.webmanifest|wall-[\w-]+\.(png|svg)|icons\/[\w-]+\.(png|svg))$/
 const PREFIX = 'app-'
 
 self.addEventListener('install', () => self.skipWaiting())

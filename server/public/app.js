@@ -2099,10 +2099,13 @@ function convRow(c, d) {
 }
 
 // ---------- Chat ----------
+// Fondo del chat en el celular: el dibujo ya viene pintado en una imagen. Safari volvía a trazar los dibujitos completos
+// cada vez que se abría un chat y por eso se trababa; «sync» es para que salga junto con el chat y no después
+const wallHtml = () => `<div class="wall" aria-hidden="true">${'<picture><source srcset="/wall-phone-dark.png" media="(prefers-color-scheme: dark)"><img src="/wall-phone-light.png" decoding="sync" alt=""></picture>'.repeat(2)}</div>`
 async function renderChat(jid, full) {
 	if (full) {
 		S.active = jid
-		;(isWide() && $('#pane') || $('#chat-page') || $('#app')).innerHTML = `
+		;(isWide() && $('#pane') || $('#chat-page') || $('#app')).innerHTML = `${isWide() ? '' : wallHtml()}
 			<div class="chat-top">
 				<header class="bar chat-bar">
 					<button class="icon-btn back" data-act="back" aria-label="Atrás">${IC.back}<i class="badge" id="back-badge" hidden></i></button>
@@ -3419,7 +3422,7 @@ function makeNode(item) {
 		setReacts(node, item.reacts)
 	}
 	for (const img of node.querySelectorAll('img[loading=lazy]')) {
-		if (SEEN.has(img.getAttribute('src'))) { img.loading = 'eager'; img.decoding = 'sync' }
+		if (SEEN.has(img.getAttribute('src'))) { img.loading = 'eager'; if ($('#msgs')?._items) img.decoding = 'sync' }
 		else $('#msgs')?._near?.observe(img)
 	}
 	return node
@@ -7855,9 +7858,9 @@ async function boot() {
 	setTimeout(() => idle(learnRest), 2500)
 	if (!isWide()) idle(() => {
 		S.wall = new Image()
-		S.wall.src = matchMedia('(prefers-color-scheme: dark)').matches ? '/wall-phone-dark.svg' : '/wall-phone-light.svg'
+		S.wall.src = matchMedia('(prefers-color-scheme: dark)').matches ? '/wall-phone-dark.png' : '/wall-phone-light.png'
 		S.wall.decode?.().catch(() => {})
-	}, 1500)
+	}, 600)
 	api('GET', '/live-location').then(list => { S.live = list || []; if (S.live.length) startLiveWatch() }).catch(() => {})
 }
 

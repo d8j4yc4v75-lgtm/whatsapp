@@ -1241,7 +1241,7 @@ html.kbc #app { height: var(--vfull, 100dvh); }
 	--wa-green: #1dab61;
 	--wa-day: rgba(255, 255, 255, 0.92);
 	--wa-day-fg: #54656f;
-	--wall-phone: url("/wall-phone-light.svg");
+	--wall-phone: url("/wall-phone-light.png");
 }
 @media (prefers-color-scheme: dark) {
 	:root {
@@ -1250,7 +1250,7 @@ html.kbc #app { height: var(--vfull, 100dvh); }
 		--wa-green: #5bbd6c;
 		--wa-day: #171717;
 		--wa-day-fg: #fafafa;
-		--wall-phone: url("/wall-phone-dark.svg");
+		--wall-phone: url("/wall-phone-dark.png");
 	}
 }
 
@@ -1304,7 +1304,10 @@ html.kbc #app { height: var(--vfull, 100dvh); }
 	background: none;
 }
 /* El fondo va en la pantalla y no en los mensajes: se queda quieto cuando suben con el teclado */
-#app > .page.chat-page { background: var(--wall-phone) repeat, var(--chat-bg); background-size: 560px 560px, auto; }
+#app > .page.chat-page { background: var(--chat-bg); }
+.wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.wall img { display: block; width: 560px; height: 560px; max-width: none; }
+@media (min-width: 561px) { .wall { background: var(--wall-phone) 0 0 / 560px 560px; } .wall img { display: none; } }
 .chat-page .msg { font-size: 19px; line-height: 24px; letter-spacing: -0.1px; padding: 6.25px 12px 12.05px; border-radius: 18px; margin-top: 5px; }
 .chat-page .msg.first { margin-top: 14px; }
 .chat-page .day + .msg { margin-top: 12.4px; }
