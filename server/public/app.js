@@ -58,6 +58,7 @@ function patchNode(a, b) {
 const COLORS = ['#25D366', '#007AFF', '#FF9500', '#AF52DE', '#FF2D55', '#00B8D9', '#E6B800', '#8E8E93']
 const ICONS = { image: '📷 Foto', video: '🎥 Video', audio: '🎤 Audio', document: '📄 Documento', sticker: '🏷️ Sticker' }
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
 // App de Android (el servidor corre en el mismo teléfono): notificaciones, batería y descargas nativas
 const AND = window.MultiWAAndroid || null
 let netPollTimer = null
@@ -897,42 +898,119 @@ const go = hash => { location.hash = hash }
 let lastRoute = ''
 const isWide = () => matchMedia('(min-width: 900px)').matches
 matchMedia('(min-width: 900px)').addEventListener?.('change', () => { lastRoute = ''; if (S.token) render() })
-// iPhone: con el teclado abierto la app ocupa solo lo que se ve arriba del teclado, como WhatsApp:
-// la cabecera se queda arriba y la barra de escribir pegada al teclado (no se levanta toda la pantalla)
+// ---------- Teclado del iPhone ----------
+// La barra de escribir y los mensajes suben y bajan junto con el teclado y con su misma curva, como en WhatsApp; la
+// cabecera nunca se mueve. El iPhone avisa del teclado cuando ya salió, por eso se recuerda su alto: al tocar para
+// escribir todo se acomoda desde ese instante y, si al final midió distinto, se corrige. En las demás pantallas (el
+// buscador) la app ocupa solo lo que se ve arriba del teclado.
+const KB = { h: 0, full: 0, focus: ta => ta?.focus(), hide() {} }
 ;(() => {
 	const vv = window.visualViewport
-	if (!vv || !/iPhone|iPad|iPod/.test(navigator.userAgent)) return
+	if (!vv || !IOS) return
 	const root = document.documentElement
-	let raf = 0, full = 0, width = 0, wasOpen = false
-	// Solo cuando se escribe en la app (chat o buscador); en las hojas que se abren encima iOS se acomoda solo
-	const typing = () => {
-		const a = document.activeElement
-		return Boolean(a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && document.getElementById('app')?.contains(a))
+	let raf = 0, full = 0, width = 0, trust = 0, saveT = 0, tap = null
+	// Solo cuando se escribe en la app; en las hojas que se abren encima iOS se acomoda solo
+	const field = () => { const a = document.activeElement; return a && (a.isContentEditable || /^(TEXTAREA|INPUT)$/.test(a.tagName)) && $('#app')?.contains(a) ? a : null }
+	const measure = () => {
+		// Alto de la pantalla sin teclado: el más grande que se ha visto (en el iPhone el alto de la ventana también se
+		// encoge con el teclado, así que no sirve para compararlo). Al girar el teléfono se vuelve a medir.
+		if (window.innerWidth !== width) { width = window.innerWidth; full = 0 }
+		KB.full = full = Math.max(full, window.innerHeight, vv.height)
 	}
+	const layout = (h, top) => {
+		const chat = $('#chat-page')
+		KB.h = h
+		root.classList.toggle('kb', h > 0)
+		root.classList.toggle('kbc', h > 0 && Boolean(chat))
+		root.style.setProperty('--kbh', h + 'px')
+		root.style.setProperty('--vvh', full - h + 'px')
+		root.style.setProperty('--vfull', full + 'px')
+		root.style.setProperty('--vvt', (h ? top : 0) + 'px')
+	}
+	// Pasa a otro alto deslizando desde donde se ve en este momento. `between` corre ya acomodado y antes de deslizar
+	const slide = (h, top, ms, between) => {
+		const page = $('#chat-page'), comp = page && $('.composer', page), box = page && $('#msgs', page)
+		if (!comp?.offsetHeight) { layout(h, top); between?.(); return }
+		const was = comp.getBoundingClientRect().top, had = KB.h, end = box._atEnd !== false, pos = box.scrollTop
+		for (const el of [comp, box]) { el._kb?.cancel(); el._kb = null }
+		layout(h, top)
+		page._insets?.()
+		// La caja de mensajes sube completa y lo que quedó arriba de la pantalla se compensa: se sigue viendo lo mismo
+		box.scrollTop = end ? box.scrollHeight : pos + h - had
+		between?.()
+		const dy = was - comp.getBoundingClientRect().top
+		if (Math.abs(dy) < 1 || reduceMotion() || !comp.animate) return
+		for (const el of [comp, box]) el._kb = el.animate([{ transform: `translate3d(0, ${dy}px, 0)` }, { transform: 'none' }], { duration: ms, easing: 'cubic-bezier(0.38, 0.7, 0.125, 1)' })
+	}
+	const lastKb = () => store.get('kbh', {})[width] || 0
 	const apply = () => {
 		raf = 0
-		// Alto de la pantalla sin teclado: el más grande que se ha visto (en el iPhone el alto de la ventana
-		// también se encoge con el teclado, así que no sirve para compararlo). Al girar el teléfono se vuelve a medir.
-		if (window.innerWidth !== width) { width = window.innerWidth; full = 0 }
-		full = Math.max(full, window.innerHeight, vv.height)
-		const open = typing() && full - vv.height > 120
-		root.classList.toggle('kb', open)
-		root.style.setProperty('--vvh', vv.height + 'px')
-		root.style.setProperty('--vvt', (open ? vv.offsetTop : 0) + 'px')
-		// iOS empuja toda la página hacia arriba para enseñar dónde escribes (por eso se iba la cabecera):
-		// se regresa a su lugar, porque la app ya quedó acomodada arriba del teclado. Igual al cerrar el teclado.
-		if ((open || wasOpen) && window.scrollY) window.scrollTo(0, 0)
-		wasOpen = open
+		measure()
+		const h = Math.round(full - vv.height), open = Boolean(field()) && h > 120
+		if (open) {
+			trust = 0
+			if (h !== KB.h || root.style.getPropertyValue('--vvt') !== vv.offsetTop + 'px') slide(h, vv.offsetTop, KB.h ? 200 : 300)
+			clearTimeout(saveT)
+			saveT = setTimeout(() => { if (KB.h === h && lastKb() !== h) store.set('kbh', { ...store.get('kbh', {}), [width]: h }) }, 700)
+		} else if (KB.h && performance.now() > trust) slide(0, 0, 300)
+		// iOS empuja toda la página hacia arriba para enseñar dónde escribes: se regresa a su lugar, la app ya se acomodó
+		if ((open || KB.h) && window.scrollY) window.scrollTo(0, 0)
 	}
 	const later = () => { if (!raf) raf = requestAnimationFrame(apply) }
+	// Enfoca ya con todo acomodado: así el iPhone ve que el cuadro quedó arriba del teclado y no empuja la página
+	KB.focus = ta => {
+		if (!ta || document.activeElement === ta) return
+		measure()
+		const h = ta.id === 'text' && !KB.h ? lastKb() : 0
+		if (!h) return ta.focus()
+		// Si el teclado nunca sale (uno físico, o el iPhone no quiso) en un momento regresa a su lugar
+		trust = performance.now() + 1100
+		slide(h, 0, 480, () => ta.focus({ preventScroll: true }))
+		if (document.activeElement !== ta) { trust = 0; slide(0, 0, 200) }
+		setTimeout(later, 1150)
+	}
+	// Lo quita y todo baja con él (al abrir una hoja o un menú)
+	KB.hide = between => {
+		if (!KB.h) return
+		trust = 0
+		field()?.blur()
+		slide(0, 0, 420, between)
+	}
+	const sendBtn = e => { const b = e.target.closest?.('#send-btn'); return b?.dataset.mode === 'send' && KB.h ? b : null }
+	document.addEventListener('touchstart', e => {
+		const t = e.touches[0]
+		tap = e.touches.length === 1 && ((e.target.id === 'text' && document.activeElement !== e.target) || sendBtn(e)) ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null
+	}, { capture: true, passive: true })
+	document.addEventListener('touchmove', e => {
+		const t = e.touches[0]
+		if (tap && Math.hypot(t.clientX - tap.x, t.clientY - tap.y) > 10) tap = null
+		// Al bajar los mensajes con el dedo hasta el teclado, se quita (como en iPhone)
+		if (KB.h && root.classList.contains('kbc') && e.target.closest?.('#msgs') && t.clientY > full - KB.h - 8) field()?.blur()
+	}, { capture: true, passive: true })
+	document.addEventListener('touchend', e => {
+		const t = tap
+		tap = null
+		if (!t || !e.cancelable) return
+		// Mandar no quita el teclado: puedes seguir escribiendo
+		const send = sendBtn(e)
+		if (send) { e.preventDefault(); send.click(); return }
+		if (e.target.id !== 'text' || e.timeStamp - t.at > 350 || !lastKb()) return
+		e.preventDefault()
+		KB.focus(e.target)
+	}, { capture: true, passive: false })
 	vv.addEventListener('resize', later)
 	vv.addEventListener('scroll', later)
 	addEventListener('resize', later)
 	addEventListener('scroll', later, { passive: true })
-	// Por si el iPhone no avisa cuando termina de salir o de quitarse el teclado
+	// Por si el iPhone no avisa cuando termina de salir el teclado
 	addEventListener('focusin', () => { later(); for (const ms of [100, 250, 450, 800]) setTimeout(later, ms) })
-	addEventListener('focusout', () => { for (const ms of [60, 300, 700]) setTimeout(later, ms) })
-	apply()
+	// Al dejar de escribir todo baja en ese momento, junto con el teclado
+	addEventListener('focusout', () => {
+		setTimeout(() => { if (KB.h && !field()) { trust = 0; slide(0, 0, 420) } }, 0)
+		for (const ms of [300, 700]) setTimeout(later, ms)
+	})
+	measure()
+	layout(0, 0)
 })()
 function render() {
 	if (!S.token) return
@@ -1030,7 +1108,6 @@ function render() {
 // se corre un poco a la izquierda y se oscurece. Solo se anima «transform», que va por la GPU.
 const NAV = { ease: 'cubic-bezier(0.32, 0.72, 0, 1)', ms: 460, shift: 0.3 }
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
 // En Safari (sin instalar) iOS ya trae su propio gesto de «atrás», y en algunas versiones también en la app instalada:
 // ahí no se encima otro ni se repite la animación que el iPhone ya hizo
 let edgeTouchAt = 0, uaMoveAt = 0, uaSwipe = store.get('uaSwipe', 0) > Date.now() - 14 * 864e5
@@ -2045,6 +2122,7 @@ function watchChatInsets() {
 		if (atEnd && box._items) box.scrollTop = box.scrollHeight
 	}
 	apply()
+	page._insets = apply
 	page._ro = new ResizeObserver(apply)
 	page._ro.observe(top)
 	page._ro.observe(comp)
@@ -2874,8 +2952,10 @@ function ctxMenu(el, acts, opt = {}) {
 	bg.addEventListener('click', e => { if (!free) { e.stopPropagation(); e.preventDefault() } }, true)
 	bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('.ctx-bg, .ctx-item')) { e.preventDefault(); e.stopPropagation(); closeSheet() } })
 	bg.addEventListener('contextmenu', e => e.preventDefault())
-	const r = el.getBoundingClientRect(), W = innerWidth, H = window.visualViewport?.height || innerHeight
-	let copy = null
+	// Con el teclado abierto el mensaje se toma de donde está y se acomoda ya con toda la pantalla libre
+	const was = el.getBoundingClientRect(), W = innerWidth, H = KB.h ? KB.full : window.visualViewport?.height || innerHeight
+	let r = was, copy = null
+	KB.hide(() => { r = el.getBoundingClientRect() })
 	if (!pc) {
 		copy = document.createElement('div')
 		copy.className = `ctx-item ${opt.cls || ''}`
@@ -2902,7 +2982,7 @@ function ctxMenu(el, acts, opt = {}) {
 	Object.assign(menu.style, { left: x(mw), top: top + h + gap + 'px', transformOrigin: right ? '100% 0' : '0 0' })
 	el.style.visibility = 'hidden'
 	const move = `translateY(${r.top - top}px)`
-	if (!reduceMotion()) copy.animate?.([{ transform: move }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(0.3, 1.2, 0.4, 1)' })
+	if (!reduceMotion()) copy.animate?.([{ transform: `translateY(${was.top - top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(0.3, 1.2, 0.4, 1)' })
 	bg._closing = () => { if (!reduceMotion()) copy.animate?.([{ transform: 'none' }, { transform: move }], { duration: 230, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' }) }
 	bg._closed = () => { el.style.visibility = '' }
 	return bg
@@ -2988,7 +3068,7 @@ const replyOf = key => S.reply?.[key]
 function setReply(m) {
 	S.reply = { ...S.reply, [keyOf(m)]: m }
 	renderReply()
-	$('#text')?.focus()
+	KB.focus($('#text'))
 }
 function clearReply(key = S.active) { if (S.reply?.[key]) { delete S.reply[key]; if (key === S.active) renderReply() } }
 const asQuote = m => ({ id: m.id, me: m.fromMe, name: m.senderName || undefined, who: m.sender || undefined, type: m.type, text: m.text ? m.text.slice(0, 300) : null, file: m.fileName || undefined })
@@ -3017,7 +3097,7 @@ async function jumpTo(id, mark) {
 	}
 	const box = $('#msgs'), el = box?.querySelector(`[data-mid="${CSS.escape(id)}"]`)
 	if (!el) return
-	const to = el.offsetTop - Math.max(90, (box.clientHeight - el.offsetHeight) / 2), far = Math.abs(to - box.scrollTop) > box.clientHeight * 2.5
+	const to = el.offsetTop - KB.h - Math.max(90, (box.clientHeight - KB.h - el.offsetHeight) / 2), far = Math.abs(to - box.scrollTop) > box.clientHeight * 2.5
 	if (far) box.scrollTop = to + (to > box.scrollTop ? -1 : 1) * box.clientHeight
 	box.scrollTo({ top: to, behavior: reduceMotion() ? 'auto' : 'smooth' })
 	for (const x of box.querySelectorAll('.flash')) x.classList.remove('flash')
@@ -5798,6 +5878,7 @@ function renderPromises() {
 // ---------- Hojas modales ----------
 function sheet(title, html, bind) {
 	closeSheet(true)
+	KB.hide()
 	const bg = document.createElement('div')
 	bg.className = 'sheet-bg'
 	bg.id = 'sheet'
@@ -6083,6 +6164,7 @@ function ask(msg, opt = {}) {
 // Menú de acciones que sube desde abajo (como el de iOS)
 function actionSheet(title, actions) {
 	closeSheet(true)
+	KB.hide()
 	const bg = document.createElement('div')
 	bg.className = 'sheet-bg action'
 	bg.id = 'sheet'

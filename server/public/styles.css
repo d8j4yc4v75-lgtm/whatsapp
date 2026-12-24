@@ -1222,6 +1222,8 @@ input, textarea, select, [contenteditable], pre, .selectable, .selectable * { -w
 html.kb, html.kb body { overflow: hidden; }
 html.kb #app { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }
 html.kb .tabs { display: none; }
+/* En el chat la pantalla no se encoge: suben la barra de escribir y los mensajes, y el fondo sigue detrás del teclado */
+html.kbc #app { height: var(--vfull, 100dvh); }
 
 :root {
 	--wa-glass: rgba(255, 255, 255, 0.82);
@@ -1290,8 +1292,10 @@ html.kb .tabs { display: none; }
 /* Fondo con dibujitos propios y burbujas del tamaño de WhatsApp */
 .chat-page .msgs {
 	padding: calc(var(--chat-top, 106px) + 8.7px) 16.5px calc(var(--chat-bottom, 60px) + 14px);
-	background: var(--wall-phone) repeat, var(--chat-bg); background-size: 560px 560px, auto;
+	background: none;
 }
+/* El fondo va en la pantalla y no en los mensajes: se queda quieto cuando suben con el teclado */
+#app > .page.chat-page { background: var(--wall-phone) repeat, var(--chat-bg); background-size: 560px 560px, auto; }
 .chat-page .msg { font-size: 19px; line-height: 24px; letter-spacing: -0.1px; padding: 6.25px 12px 12.05px; border-radius: 18px; margin-top: 5px; }
 .chat-page .msg.first { margin-top: 14px; }
 .chat-page .day + .msg { margin-top: 12.4px; }
@@ -1327,6 +1331,9 @@ html.kb .tabs { display: none; }
 	background-image: linear-gradient(to top, color-mix(in srgb, var(--chat-bg) 75%, transparent), transparent) !important;
 }
 html.kb .chat-page .composer { padding-bottom: 6px; }
+html.kbc .chat-page .composer { bottom: var(--kbh); }
+html.kb .toast { bottom: calc(var(--kbh) + 76px); }
+html.kbc .chat-page .msgs { top: calc(-1 * var(--kbh)); bottom: var(--kbh); padding-top: calc(var(--chat-top, 106px) + 8.7px + var(--kbh)); }
 .chat-page .compose-row { gap: 8px; align-items: flex-end; }
 .chat-page .compose-row .round { width: 40px; height: 40px; min-width: 40px; }
 .chat-page .compose-row .round.cbtn, .chat-page .cap {
