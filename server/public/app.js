@@ -7,6 +7,53 @@ const store = {
 	get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
 	set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+// Cuando el navegador tenga un respiro (Safari no trae requestIdleCallback)
+const idle = (fn, ms = 1200) => window.requestIdleCallback ? requestIdleCallback(fn, { timeout: ms }) : setTimeout(fn, 200)
+
+// Fechas: cada formateador se crea una sola vez y se reutiliza (crear uno por renglón era lo más tardado de la lista)
+const FMTS = new Map()
+function fmtDate(d, loc, opts) {
+	const k = loc + JSON.stringify(opts)
+	let f = FMTS.get(k)
+	if (!f) FMTS.set(k, f = new Intl.DateTimeFormat(loc, opts))
+	return f.format(d)
+}
+const hhmm = d => fmtDate(d, 'es', { hour: '2-digit', minute: '2-digit' })
+const dayStart = d => new Date(d).setHours(0, 0, 0, 0)
+
+// Pone el HTML nuevo tocando solo lo que cambió: no parpadea, no se pierde un toque a medias ni se recargan las fotos
+function patch(el, html) {
+	if (!el || el._html === html) return
+	el._html = html
+	const t = document.createElement('template')
+	t.innerHTML = html
+	patchKids(el, t.content)
+}
+const sameNode = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.id === b.id && a.getAttribute('data-key') === b.getAttribute('data-key')))
+function patchKids(el, nu) {
+	let a = el.firstChild
+	for (let b = nu.firstChild; b;) {
+		const next = b.nextSibling
+		if (!a) el.appendChild(b)
+		else {
+			const old = a
+			a = a.nextSibling
+			if (sameNode(old, b)) patchNode(old, b)
+			else el.replaceChild(b, old)
+		}
+		b = next
+	}
+	while (a) { const n = a.nextSibling; a.remove(); a = n }
+}
+function patchNode(a, b) {
+	if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return }
+	if (a.isEqualNode(b)) return
+	for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value)
+	for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name)
+	if (a.nodeName === 'INPUT' && (a.type === 'checkbox' || a.type === 'radio')) a.checked = b.checked
+	patchKids(a, b)
+}
 
 const COLORS = ['#25D366', '#007AFF', '#FF9500', '#AF52DE', '#FF2D55', '#00B8D9', '#E6B800', '#8E8E93']
 const ICONS = { image: '📷 Foto', video: '🎥 Video', audio: '🎤 Audio', document: '📄 Documento', sticker: '🏷️ Sticker' }
@@ -54,14 +101,24 @@ const S = {
 	ai: { review: true }
 }
 
-function toast(text, ms = 3500) {
+function toast(text, ms = 3500, action) {
 	const t = $('#toast')
 	t.textContent = text
+	if (action) {
+		const b = document.createElement('button')
+		b.textContent = action.text
+		b.onclick = () => { t.hidden = true; action.run() }
+		t.appendChild(b)
+	}
+	t.classList.toggle('with-act', Boolean(action))
 	t.hidden = false
+	// Se vuelve a animar aunque ya hubiera otro aviso a la vista
+	t.style.animation = 'none'
+	void t.offsetWidth
+	t.style.animation = ''
 	clearTimeout(toast.timer)
 	toast.timer = setTimeout(() => { t.hidden = true }, ms)
 }
-
 async function api(method, path, body, isForm) {
 	const opts = { method, headers: { Authorization: 'Bearer ' + S.token } }
 	if (body && !isForm) {
@@ -78,7 +135,9 @@ async function api(method, path, body, isForm) {
 }
 
 const enc = encodeURIComponent
-const mediaURL = m => `/api/media/${m.accountId}/${enc(m.id)}?token=${enc(S.token)}${m.type === 'audio' ? '&format=m4a' : ''}`
+// Lo que acabas de mandar se muestra desde este dispositivo (sin volver a bajarlo)
+const LOCAL = new Map()
+const mediaURL = m => (m.type !== 'document' && LOCAL.get(m.id)) || `/api/media/${m.accountId}/${enc(m.id)}?token=${enc(S.token)}${m.type === 'audio' ? '&format=m4a' : ''}`
 const account = id => S.accounts.find(a => a.id === id)
 const label = id => S.labels.find(l => l.id === id)
 const conv = key => S.convs.find(c => c.key === key)
@@ -133,14 +192,11 @@ function avatarColor(s) {
 }
 
 function timeLabel(ts) {
-	const d = new Date(ts)
-	const now = new Date()
-	const day = 864e5
-	const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-	if (ts >= startToday) return d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
-	if (ts >= startToday - day) return 'Ayer'
-	if (ts >= startToday - 6 * day) return d.toLocaleDateString('es', { weekday: 'long' })
-	return d.toLocaleDateString('es', { day: '2-digit', month: '2-digit', year: '2-digit' })
+	const today = dayStart(Date.now()), day = 864e5
+	if (ts >= today) return hhmm(ts)
+	if (ts >= today - day) return 'Ayer'
+	if (ts >= today - 6 * day) return fmtDate(ts, 'es', { weekday: 'long' })
+	return fmtDate(ts, 'es', { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
 
 function linkify(text) {
@@ -279,27 +335,83 @@ function logout(tell) {
 	if (tell && S.token) fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + S.token }, keepalive: true }).catch(() => {})
 	S.token = null
 	store.set('token', null)
+	try { localStorage.removeItem('snap') } catch {}
 	S.ws?.close()
 	showLogin()
 }
 
 // ---------- Datos y tiempo real ----------
+const CONV_PAGE = 500
+const convsPath = (offset = 0) => `/conversations?limit=${CONV_PAGE}${offset ? '&offset=' + offset : ''}${S.filter.archived ? '&archived=1' : ''}`
 async function loadAll() {
-	const [accounts, convs, labels, replies] = await Promise.all([api('GET', '/accounts'), api('GET', '/conversations'), api('GET', '/labels'), api('GET', '/quick-replies')])
+	const arch = Boolean(S.filter.archived)
+	const [accounts, convs, labels, replies] = await Promise.all([api('GET', '/accounts'), api('GET', convsPath()), api('GET', '/labels'), api('GET', '/quick-replies')])
 	S.accounts = accounts
-	S.convs = convs
+	if (arch === Boolean(S.filter.archived)) setConvs(convs, arch)
 	S.labels = labels
 	S.replies = replies
 	api('GET', '/settings/rest-days').then(d => { S.restDays = d }).catch(() => {})
 	api('GET', '/settings/ai').then(d => { S.ai = d }).catch(() => {})
 	updateBadge()
+	saveSnap()
 }
+// Los más recientes llegan primero; si ya se tenían los más viejos se conservan mientras se vuelven a traer
+function setConvs(list, arch) {
+	const have = new Set(list.map(c => c.key)), last = list[list.length - 1]
+	const older = list.length === CONV_PAGE && S.convsArch === arch ? S.convs.filter(c => !have.has(c.key) && c.lastTs <= last.lastTs) : []
+	S.convs = [...list, ...older]
+	S.convsArch = arch
+	if (list.length === CONV_PAGE && Date.now() - (S.olderAt || 0) > 5 * 60000) idle(() => loadOlderConvs(arch, have), 3000)
+}
+// Los chats más viejos se traen después, sin estorbar: así filtros, contadores y búsqueda toman en cuenta todos
+async function loadOlderConvs(arch, first) {
+	const run = S.convsRun = {}, seen = new Set(first), since = Date.now()
+	for (let offset = CONV_PAGE; offset < 20000; offset += CONV_PAGE) {
+		let page
+		try { page = await api('GET', convsPath(offset)) } catch { return }
+		if (S.convsRun !== run || S.convsArch !== arch || Boolean(S.filter.archived) !== arch) return
+		const at = new Map(S.convs.map((c, i) => [c.key, i]))
+		for (const c of page) {
+			seen.add(c.key)
+			const i = at.get(c.key)
+			if (i === undefined) S.convs.push(c)
+			else if (S.convs[i].lastTs <= c.lastTs) S.convs[i] = c
+		}
+		const done = page.length < CONV_PAGE
+		// Ya se vieron todos: fuera los que se borraron o archivaron desde otro dispositivo
+		if (done) { S.convs = S.convs.filter(c => seen.has(c.key) || c.lastTs > since - 60000); if (!arch) S.olderAt = Date.now() }
+		S.convs.sort((x, y) => y.lastTs - x.lastTs)
+		updateBadge()
+		renderSoon()
+		if (done) return
+		await sleep(400)
+	}
+}
+
+// ---------- Arranque al instante ----------
+// Lo último que viste se guarda en este dispositivo para que la app abra con tus chats de inmediato, mientras
+// llega lo nuevo. Al cerrar la sesión se borra.
+let snapAt = 0
+function saveSnap() {
+	if (!S.token || !S.accounts.length || S.convsArch) return
+	snapAt = Date.now()
+	store.set('snap', { v: 1, at: snapAt, accounts: S.accounts.map(({ qr, ...a }) => a), convs: S.convs.slice(0, 60), labels: S.labels, replies: S.replies, ai: S.ai, restDays: S.restDays })
+}
+function loadSnap() {
+	const d = store.get('snap', null)
+	if (!d || d.v !== 1 || !d.accounts?.length) return false
+	Object.assign(S, { accounts: d.accounts, convs: d.convs || [], labels: d.labels || [], replies: d.replies || [], convsArch: false })
+	if (d.ai) S.ai = d.ai
+	if (d.restDays) S.restDays = d.restDays
+	return true
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && Date.now() - snapAt > 2000) saveSnap() })
 
 function connectWS() {
 	if (S.ws && S.ws.readyState <= 1) return
 	const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${enc(S.token)}`)
 	S.ws = ws
-	ws.onopen = () => { S.wsOk = true; S.wsSeen = Date.now(); refreshStatusDot() }
+	ws.onopen = () => { S.wsOk = true; S.wsSeen = Date.now(); refreshStatusDot(); if (S.wsWas) checkUpdate(); S.wsWas = true }
 	ws.onclose = () => {
 		S.wsOk = false
 		refreshStatusDot()
@@ -358,7 +470,12 @@ function upsertConv(c) {
 
 // Carga la lista según si estamos viendo archivadas o normales
 async function loadConvList() {
-	try { S.convs = await api('GET', '/conversations' + (S.filter.archived ? '?archived=1' : '')) } catch (e) { toast(e.message) }
+	const arch = Boolean(S.filter.archived)
+	try {
+		const list = await api('GET', convsPath())
+		if (Boolean(S.filter.archived) !== arch) return
+		setConvs(list, arch)
+	} catch (e) { toast(e.message) }
 	updateBadge()
 	renderInbox(false)
 }
@@ -385,7 +502,9 @@ function insertMsg(m) {
 	bumpConv(m)
 	const list = S.msgs[keyOf(m)]
 	if (!list) return true
-	const i = list.findIndex(x => x.id === m.id && x.accountId === m.accountId)
+	let i = list.findIndex(x => x.id === m.id && x.accountId === m.accountId)
+	// API oficial: el identificador lo pone Meta, así que toma el lugar del que estaba saliendo
+	if (i < 0 && m.fromMe && !m.pending) i = list.findIndex(x => x.pending && x.cloud && x.type === m.type && (x.text || '') === (m.text || ''))
 	if (i >= 0) { list[i] = m; return false }
 	list.push(m)
 	list.sort((a, b) => a.ts - b.ts)
@@ -489,11 +608,21 @@ function handleEvent({ type, data }) {
 	renderSoon(type)
 }
 
-let renderTimer
+// Los avisos que llegan seguidos se juntan (se dibuja como mucho unas 8 veces por segundo), y nunca a media
+// animación ni mientras tocas la pantalla: así no hay tirones ni se pierden toques
+let renderTimer = 0, renderAt = 0, fingerAt = 0
 function renderSoon() {
-	clearTimeout(renderTimer)
-	renderTimer = setTimeout(render, 60)
+	if (!renderTimer) renderTimer = setTimeout(flushRender, Math.max(40, 120 - (performance.now() - renderAt)), performance.now())
 }
+function flushRender(since) {
+	const now = performance.now()
+	if ((S.nav || Date.now() - fingerAt < 2500) && now - since < 2500) { renderTimer = setTimeout(flushRender, 60, since); return }
+	renderTimer = 0
+	renderAt = now
+	render()
+}
+document.addEventListener('touchstart', () => { fingerAt = Date.now() }, { capture: true, passive: true })
+for (const ev of ['touchend', 'touchcancel']) document.addEventListener(ev, e => { if (!e.touches.length) setTimeout(() => { fingerAt = 0 }, 60) }, { capture: true, passive: true })
 
 // Una sola petición a la vez por chat: si ya se pidió al tocar el renglón, se reutiliza
 const msgLoads = new Map()
@@ -503,13 +632,40 @@ function loadMessages(jid, older) {
 	return msgLoads.get(jid)
 }
 async function loadMessagePage(jid, older) {
-	const q = new URLSearchParams({ limit: '50' })
-	const list = S.msgs[jid]
-	if (older && list?.length) q.set('before', String(list[0].ts))
-	const page = await api('GET', `/conversations/${enc(jid)}/messages?${q}`)
-	S.msgs[jid] = older ? [...page, ...(S.msgs[jid] || [])] : page
-	S.more[jid] = page.length === 50
-	if (!older) S.msgsAt[jid] = Date.now()
+	if (older) return addOlder(jid, await olderPage(jid))
+	const page = await api('GET', `/conversations/${enc(jid)}/messages?limit=50`)
+	const cur = S.msgs[jid] || [], ids = new Set(page.map(m => m.id))
+	const first = page[0]?.ts, last = page[page.length - 1]?.ts
+	// Se conserva lo que ya habías cargado más arriba (si no queda hueco) y lo que llegó o está saliendo en este momento
+	const up = page.length === 50 && cur.length && cur[cur.length - 1].ts >= first ? cur.filter(m => m.ts < first) : []
+	const down = cur.filter(m => !ids.has(m.id) && (m.pending || m.ts > last))
+	S.msgs[jid] = [...up, ...page, ...down]
+	if (!up.length) S.more[jid] = page.length === 50
+	S.msgsAt[jid] = Date.now()
+	// En memoria se quedan solo los últimos chats abiertos
+	const keys = Object.keys(S.msgs)
+	if (keys.length > 70) for (const k of keys.sort((x, y) => (S.msgsAt[x] || 0) - (S.msgsAt[y] || 0)).slice(0, 20)) if (k !== S.active && k !== jid) { delete S.msgs[k]; delete S.msgsAt[k]; delete S.more[k] }
+}
+const olderPage = key => api('GET', `/conversations/${enc(key)}/messages?limit=50&before=${S.msgs[key][0].ts + 1}`)
+function addOlder(key, page) {
+	const cur = S.msgs[key] || [], have = new Set(cur.map(m => m.id)), nu = page.filter(m => !have.has(m.id))
+	S.msgs[key] = [...nu, ...cur]
+	S.more[key] = page.length === 50 && nu.length > 0
+}
+
+// Los mensajes de los chats que tienes a la vista se piden desde antes: al tocarlos abren ya con su conversación
+let warmTimer = 0
+function warmChats() {
+	clearTimeout(warmTimer)
+	warmTimer = setTimeout(async () => {
+		const v = $('#view'), el = $('#convs')
+		if (!el?._rows || S.nav || S.sel || S.filter.archived || document.visibilityState !== 'visible' || navigator.connection?.saveData) return
+		const h = el._rowH || 96, from = Math.max(0, Math.floor((v.scrollTop - el.offsetTop) / h)), run = S.warmRun = {}
+		for (const c of filteredConvs().slice(from, from + Math.ceil(v.clientHeight / h) + 1)) {
+			if (S.warmRun !== run || document.visibilityState !== 'visible') return
+			if (!S.msgs[c.key]) await loadMessages(c.key).catch(() => {})
+		}
+	}, 700)
 }
 
 const defaultFrom = key => accOf(key)
@@ -569,6 +725,8 @@ function render() {
 	const prevKey = lastRoute
 	const changed = key !== lastRoute
 	lastRoute = key
+	// Al cambiar de pantalla la lista aparece ya acomodada (solo se desliza cuando la estás viendo)
+	S.still = changed
 	if (r.name !== 'chat' && S.active) S.active = null
 
 	// En computadora: lista de chats a la izquierda y la conversación a la derecha
@@ -584,7 +742,7 @@ function render() {
 		if (r.name === 'chat') p = renderChat(r.arg, changed || fresh)
 		else if (changed || fresh) $('#pane').innerHTML = '<div class="empty pane-empty"><div class="big">💬</div>Elige un chat para verlo aquí</div>'
 		renderInbox(fresh)
-		if (fresh && S.inboxScroll) $('#view').scrollTop = S.inboxScroll
+		if (fresh) restoreInboxScroll()
 		updateBadge()
 		return p
 	}
@@ -595,7 +753,7 @@ function render() {
 			// Abriste un chat directo (notificación o recargaste la página): debajo queda la lista de chats
 			setBase(tabs('inbox'), 'inbox:null', '#/')
 			renderInbox(true)
-			if (S.inboxScroll) $('#view').scrollTop = S.inboxScroll
+			restoreInboxScroll()
 		}
 		let page = $('#chat-page')
 		const entering = !page
@@ -629,7 +787,7 @@ function render() {
 	else if (r.name === 'sheet') { if (fresh) renderSheetPage() }
 	else {
 		renderInbox(fresh)
-		if (fresh && S.inboxScroll) $('#view').scrollTop = S.inboxScroll
+		if (fresh) restoreInboxScroll()
 	}
 	slideIn?.()
 	if (page) popChat(page, sysSwipe())
@@ -656,6 +814,12 @@ function navDir(prev, next) {
 const baseEls = () => [...$('#app').children].filter(el => !el.matches('.page, .page-dim'))
 const coverBase = on => $('#app')?.classList.toggle('covered', on)
 function stopNav() { const n = S.nav; S.nav = null; n?.finish() }
+// Corre algo cuando termina la animación de pantallas (o luego luego si no hay ninguna)
+async function afterNav(fn) {
+	await sleep(NAV.ms)
+	for (let i = 0; S.nav && i < 40; i++) await sleep(30)
+	fn()
+}
 
 // Pone una pantalla nueva (vacía, para que la dibuje su función) sin tocar el chat que esté encima
 function setBase(tabsHtml, key, hash) {
@@ -892,9 +1056,9 @@ function reminderLabel(at) {
 	const d = new Date(at)
 	const today = new Date()
 	const sameDay = d.toDateString() === today.toDateString()
-	const time = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
+	const time = hhmm(d)
 	if (sameDay) return `hoy ${time}`
-	return `${d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`
+	return `${fmtDate(d, 'es', { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`
 }
 
 // ---------- Hoy: cómo van los pagos y los mensajes del día (arriba de «Recordatorios») ----------
@@ -938,7 +1102,7 @@ const TD_TILES = {
 	pending: ['#FF9500', (n, past) => past ? 'Sin marcar' : n === 1 ? 'Pendiente' : 'Pendientes'],
 	broken: ['#FF3B30', n => n === 1 ? 'No pagó' : 'No pagaron']
 }
-const mxTime = t => new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Mexico_City' })
+const mxTime = t => fmtDate(t, 'es-MX', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Mexico_City' })
 function renderToday() {
 	const el = $('#today'); if (!el || el.hidden) return
 	const d = tdData()
@@ -1055,21 +1219,28 @@ function renderInbox(full) {
 	renderChips()
 	renderInboxList()
 }
+function restoreInboxScroll() {
+	if (!S.inboxScroll) return
+	$('#view').scrollTop = S.inboxScroll
+	growRows()
+}
 
 function renderChips() {
 	const f = S.filter
 	const chip = (act, val, text, on, color) =>
-		`<button class="chip ${on ? 'on' : ''}" data-act="${act}" data-val="${esc(val)}" ${color ? `style="--c:${esc(color)}"` : ''}>${esc(text)}</button>`
-	$('#chips').innerHTML = [
+		`<button class="chip ${on ? 'on' : ''}" data-key="${act}${esc(val)}" data-act="${act}" data-val="${esc(val)}" ${color ? `style="--c:${esc(color)}"` : ''}>${esc(text)}</button>`
+	let waiting = 0, reminders = 0
+	for (const c of S.convs) { if (!c.lastFromMe && !c.isGroup && c.lastTs) waiting++; if (c.reminder) reminders++ }
+	patch($('#chips'), [
 		chip('f-all', '', 'Todos', !f.account && !f.label && !f.unread && !f.waiting && !f.reminders),
 		S.sel ? chip('sel-toggle', '', 'Cancelar selección', true, '#8E8E93') : '',
 		f.archived ? chip('f-archived', '', 'Archivados ✕', true) : '',
 		chip('f-unread', '', 'No leídos', f.unread),
-		chip('f-waiting', '', `Sin responder${S.convs.filter(c => !c.lastFromMe && !c.isGroup && c.lastTs).length ? ' (' + S.convs.filter(c => !c.lastFromMe && !c.isGroup && c.lastTs).length + ')' : ''}`, f.waiting, '#E5484D'),
-		chip('f-reminders', '', `Recordatorios${S.convs.filter(c => c.reminder).length ? ' (' + S.convs.filter(c => c.reminder).length + ')' : ''}`, f.reminders, '#7C5CFF'),
+		chip('f-waiting', '', `Sin responder${waiting ? ` (${waiting})` : ''}`, f.waiting, '#E5484D'),
+		chip('f-reminders', '', `Recordatorios${reminders ? ` (${reminders})` : ''}`, f.reminders, '#7C5CFF'),
 		...S.accounts.map(a => chip('f-account', a.id, a.name, f.account === a.id, a.color)),
 		...S.labels.map(l => chip('f-label', l.id, '# ' + l.name, f.label === l.id, l.color))
-	].join('')
+	].join(''))
 }
 
 // Busca el texto dentro de todos los mensajes (además de nombres y números)
@@ -1096,36 +1267,98 @@ function searchMessages() {
 	}, 350)
 }
 
-function renderInboxList() {
-	const list = filteredConvs()
+// Solo se dibujan los renglones que caben y unos más abajo (los demás aparecen al ir bajando), y de esos solo se toca
+// lo que cambió: la lista responde igual con 100 chats que con 5,000
+const ROWS = 30
+function renderInboxList(grow) {
 	const el = $('#convs')
+	if (!el) return
+	const all = filteredConvs()
 	const f = S.filter, ar = $('#arch-row')
 	if (ar) ar.hidden = Boolean(f.archived || f.q.trim() || f.unread || f.waiting || f.reminders || f.account || f.label)
 	syncToday()
-	if (!list.length) {
-		el.innerHTML = todayShown() ? '<li class="empty td-empty">No hay recordatorios por salir.</li>' : `<li class="empty"><div class="big">${S.accounts.length ? '📭' : '📱'}</div>
-			${S.accounts.length ? 'Sin conversaciones.' : 'Aún no hay cuentas. Ve a <a href="#/accounts">Cuentas</a> y vincula tu primer WhatsApp.'}</li>`
+	if (!all.length) {
+		patch(el, todayShown() ? '<li class="empty td-empty">No hay recordatorios por salir.</li>' : `<li class="empty"><div class="big">${S.accounts.length ? '📭' : '📱'}</div>
+			${S.accounts.length ? 'Sin conversaciones.' : 'Aún no hay cuentas. Ve a <a href="#/accounts">Cuentas</a> y vincula tu primer WhatsApp.'}</li>`)
 		el._rows = null
+		el._total = 0
+		el.style.paddingBottom = ''
 		return
 	}
-	// Solo se vuelven a dibujar las filas que cambiaron (antes se rehacía toda la lista con cada mensaje)
-	if (!el._rows) el.textContent = ''
-	const prev = el._rows || new Map()
-	const next = new Map()
-	const d = drafts()
-	list.forEach((c, idx) => {
-		const html = convRowHtml(c, d)
+	// Con otro filtro u otra búsqueda se empieza desde arriba
+	const sig = JSON.stringify(f)
+	const same = el._sig === sig
+	if (!same) { el._sig = sig; el._max = ROWS }
+	const list = all.slice(0, el._max)
+	if (!el._rows) { el.textContent = ''; el._html = null }
+	const prev = el._rows || new Map(), next = new Map(), d = drafts()
+	const from = same && !grow ? rowTops(el, list) : null
+	const keys = new Set(list.map(c => c.key))
+	for (const [k, it] of prev) if (!keys.has(k)) it.node.remove()
+	let at = el.firstElementChild
+	for (const c of list) {
 		let it = prev.get(c.key)
-		// La fila que cambió (por ejemplo, la que abriste) se actualiza en su lugar: así no se mueven las demás
-		// ni brinca la lista
-		if (!it) { const li = document.createElement('li'); li.innerHTML = html; it = { html, node: li } }
-		else if (it.html !== html) { it.node.innerHTML = html; it.html = html }
+		if (!it) it = newRow(convRow(c, d))
+		else if (!grow) updateRow(it, convRow(c, d))
 		next.set(c.key, it)
-		if (el.children[idx] !== it.node) el.insertBefore(it.node, el.children[idx] || null)
-	})
-	while (el.children.length > list.length) el.lastChild.remove()
+		if (at === it.node) at = at.nextElementSibling
+		else el.insertBefore(it.node, at)
+	}
 	el._rows = next
+	el._total = all.length
+	// Lo que falta por dibujar ya cuenta en el alto, para que la barra de desplazamiento no brinque
+	const rest = all.length - list.length
+	el.style.paddingBottom = rest > 0 ? rest * (el._rowH ||= el.firstElementChild.offsetHeight || 96) + 'px' : ''
+	if (from) slideRows(next, from)
 	renderSelBar()
+}
+// Al ir bajando se dibujan más renglones antes de llegar a ellos
+function growRows() {
+	const el = $('#convs'), v = $('#view')
+	if (!el?._rows || !v || el._max >= el._total) return
+	const need = Math.ceil((v.scrollTop + v.clientHeight * 3) / (el._rowH || 96))
+	if (need <= el._max) return
+	el._max = need + ROWS
+	renderInboxList(true)
+}
+// El renglón de siempre: si cambia algo se actualiza en su lugar (sin volver a cargar la foto ni perder el toque)
+function newRow(p) {
+	const node = document.createElement('li')
+	node.innerHTML = `<a class="${p.cls}" data-key="${p.key}" href="${p.href}">${p.side}<div class="body">${p.body}</div></a>`
+	return { ...p, node }
+}
+function updateRow(it, p) {
+	const a = it.node.firstElementChild
+	if (it.cls !== p.cls) a.className = p.cls
+	if (it.side !== p.side) a.innerHTML = `${p.side}<div class="body">${p.body}</div>`
+	else if (it.body !== p.body) a.lastElementChild.innerHTML = p.body
+	Object.assign(it, p)
+}
+// Cuando un chat sube (mandaste o llegó un mensaje) los demás bajan deslizándose, como en iPhone
+function rowTops(el, list) {
+	if (!el._rows || S.sel || S.nav || S.still || reduceMotion() || document.visibilityState !== 'visible') return null
+	const order = [...el._rows.keys()]
+	if (list.every((c, i) => c.key === order[i])) return null
+	const v = $('#view'), top = v.scrollTop, bottom = top + v.clientHeight, tops = new Map()
+	if (!v.clientHeight || $('#app').classList.contains('covered')) return null
+	for (const [k, it] of el._rows) {
+		const y = it.node.offsetTop
+		if (y > bottom) break
+		if (y + it.node.offsetHeight > top) tops.set(k, y)
+	}
+	return tops.size ? { tops, top, bottom } : null
+}
+function slideRows(rows, { tops, top, bottom }) {
+	const opt = { duration: 340, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+	for (const [k, it] of rows) {
+		const y = it.node.offsetTop
+		if (y > bottom) break
+		if (y + it.node.offsetHeight < top) continue
+		const was = tops.get(k)
+		if (was === y) continue
+		if (was !== undefined && was < y) it.node.animate([{ transform: `translateY(${was - y}px)` }, { transform: 'none' }], opt)
+		else it.node.animate([{ opacity: 0, transform: 'translateY(-14px)' }, { opacity: 1, transform: 'none' }], opt)
+	}
 }
 // Selección de varios chats para archivar, etiquetar, marcar leídos o eliminar de una vez
 function renderSelBar() {
@@ -1163,16 +1396,16 @@ async function selDo(kind, labelId) {
 	loadConvList()
 }
 
-function convRowHtml(c, d) {
-	return `<a class="row ${c.key === S.active ? 'active' : ''} ${S.sel?.has(c.key) ? 'picked' : ''}" data-key="${esc(c.key)}" href="#/chat/${enc(c.key)}">
-			${S.sel ? `<span class="pick ${S.sel.has(c.key) ? 'on' : ''}"></span>` : ''}
-			${avatarHtml(c)}
-			<div class="body">
-				<div class="top"><span class="name">${esc(convName(c))}${c.name && !c.isGroup && !c.savedName ? ` <span class="cname">${esc(c.name)}</span>` : ''}</span><span class="time ${c.unread ? 'unread' : ''}">${c.lastTs ? timeLabel(c.lastTs) : ''}</span></div>
+function convRow(c, d) {
+	return {
+		key: esc(c.key),
+		href: `#/chat/${enc(c.key)}`,
+		cls: `row${c.key === S.active ? ' active' : ''}${S.sel?.has(c.key) ? ' picked' : ''}`,
+		side: `${S.sel ? `<span class="pick ${S.sel.has(c.key) ? 'on' : ''}"></span>` : ''}${avatarHtml(c)}`,
+		body: `<div class="top"><span class="name">${esc(convName(c))}${c.name && !c.isGroup && !c.savedName ? ` <span class="cname">${esc(c.name)}</span>` : ''}</span><span class="time ${c.unread ? 'unread' : ''}">${c.lastTs ? timeLabel(c.lastTs) : ''}</span></div>
 				<div class="bottom"><span class="preview">${d[c.key] && c.key !== S.active ? `<b class="draft">Borrador:</b> ${esc(d[c.key])}</span><span hidden>` : ''}${c.lastFromMe ? (c.lastStatus != null ? `<span class="ptick">${ticks(c.lastStatus)}</span>` : 'Tú: ') : ''}${esc(c.lastText)}</span>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
-				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:#7C5CFF">${c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>
-			</div>
-		</a>`
+				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:#7C5CFF">${c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>`
+	}
 }
 
 // ---------- Chat ----------
@@ -1190,6 +1423,7 @@ async function renderChat(jid, full) {
 			</div>
 			<div class="msgs" id="msgs"></div>
 			<footer class="composer">
+				<button class="to-end" id="to-end" data-act="to-end" aria-label="Ir al último mensaje">${IC.chevDown}<i class="badge" hidden></i></button>
 				<div class="qr-pop" id="qr-pop" hidden></div>
 				<div class="from" data-act="from-min"><span class="from-t">Enviando desde <span id="from"></span></span><span class="from-x">${IC.chevron}</span></div>
 				<div class="suggest" id="suggest" hidden></div>
@@ -1198,22 +1432,32 @@ async function renderChat(jid, full) {
 				<input type="file" id="file" hidden>
 				<input type="file" id="cam" accept="image/*" capture="environment" hidden>
 			</footer>`
-		watchChatInsets()
+		const box = $('#msgs')
+		box._part = !isWide() && !reduceMotion() && Boolean(S.msgs[jid])
+		if (box._part) afterNav(() => {
+			box._part = false
+			if (!box.isConnected || S.active !== jid) return
+			renderMessages.keepOffset = Boolean(box._items)
+			renderMessages(false)
+		})
+		// Si te quedaste muy arriba la vez pasada, se abre con lo último (lo demás se vuelve a cargar al subir)
+		if (S.msgs[jid]?.length > 90) { S.msgs[jid] = S.msgs[jid].slice(-50); S.more[jid] = true }
 		renderComposer()
 		// En el celular «Enviando desde» puede estar escondido a la derecha (se recuerda)
 		$('#chat-page')?.classList.toggle('from-min', store.get('fromMin', false))
-		bindMsgPress($('#msgs'))
+		bindMsgPress(box)
 		$('#file').onchange = $('#cam').onchange = e => {
 			const f = e.target.files[0]
 			e.target.value = ''
 			if (f) sendFile(f)
 		}
 		renderChatHeader()
-		renderFrom()
+		watchChatInsets()
+		watchEnd(box)
 		// Si ya se tienen sus mensajes se muestran de inmediato (mientras entra el chat) y luego se ponen al día
 		const cached = Boolean(S.msgs[jid])
 		if (cached) { renderMessages(true); markRead(jid) }
-		else $('#msgs').innerHTML = '<div class="empty loading">Cargando…</div>'
+		else box.innerHTML = '<div class="empty loading">Cargando…</div>'
 		try {
 			if (!cached || Date.now() - (S.msgsAt[jid] || 0) > 4000) await loadMessages(jid)
 			if (S.active !== jid) return
@@ -1223,7 +1467,6 @@ async function renderChat(jid, full) {
 		return
 	}
 	renderChatHeader()
-	renderFrom()
 	renderMessages(false)
 }
 
@@ -1234,19 +1477,70 @@ function watchChatInsets() {
 	if (!page || !window.ResizeObserver) return
 	page._ro?.disconnect()
 	const top = $('.chat-top', page), comp = $('.composer', page), box = $('#msgs', page)
-	const near = () => box.scrollHeight - box.scrollTop - box.clientHeight < 60
-	if (!box._endWatch) { box._endWatch = true; box._atEnd = true; box.addEventListener('scroll', () => { box._atEnd = near() }, { passive: true }) }
+	let was = ''
 	const apply = () => {
-		const atEnd = box._atEnd || near()
-		page.style.setProperty('--chat-top', top.offsetHeight + 'px')
-		page.style.setProperty('--chat-bottom', comp.offsetHeight + 'px')
-		if (atEnd) box.scrollTop = box.scrollHeight
+		const t = top.offsetHeight, c = comp.offsetHeight, now = `${t}|${c}|${box.clientHeight}`
+		if (now === was) return
+		was = now
+		const atEnd = box._atEnd ?? true
+		page.style.setProperty('--chat-top', t + 'px')
+		page.style.setProperty('--chat-bottom', c + 'px')
+		if (atEnd && box._items) box.scrollTop = box.scrollHeight
 	}
 	apply()
 	page._ro = new ResizeObserver(apply)
 	page._ro.observe(top)
 	page._ro.observe(comp)
 	page._ro.observe(box)
+}
+
+// Vigila si estás hasta abajo del chat: botón para bajar, mensajes nuevos que no has visto y carga sola de los anteriores
+const fromEnd = box => box.scrollHeight - box.scrollTop - box.clientHeight
+function watchEnd(box) {
+	box._atEnd = true
+	box._new = 0
+	box.addEventListener('scroll', () => {
+		const left = fromEnd(box)
+		box._atEnd = left < 60
+		box._scrollAt = Date.now()
+		if (box._atEnd) box._new = 0
+		toEndBtn(box, left)
+		const up = box.scrollTop < box._lastTop
+		box._lastTop = box.scrollTop
+		if (up && box.scrollTop < 1400 && !box._part) autoOlder(box)
+	}, { passive: true })
+	// Una foto que termina de cargar no te saca del final del chat
+	box.addEventListener('load', () => { if (box._atEnd) box.scrollTop = box.scrollHeight }, true)
+}
+function toEndBtn(box, left = fromEnd(box)) {
+	const b = $('#to-end')
+	if (!b) return
+	b.classList.toggle('on', left > 320 || box._new > 0)
+	const n = b.querySelector('.badge')
+	n.textContent = box._new || ''
+	n.hidden = !box._new
+}
+function scrollToEnd() {
+	const box = $('#msgs')
+	if (!box) return
+	// Si estás muy lejos se acerca de golpe y solo el último tramo se desliza
+	if (fromEnd(box) > box.clientHeight * 3) box.scrollTop = box.scrollHeight - box.clientHeight * 2.5
+	box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion() ? 'auto' : 'smooth' })
+}
+// Al acercarte al principio se traen solos los mensajes anteriores, y se acomodan cuando dejas de mover: así no
+// brinca lo que estás leyendo
+async function autoOlder(box) {
+	const key = S.active
+	if (box._older || !S.more[key] || !S.msgs[key]?.length) return
+	box._older = true
+	try {
+		const page = await olderPage(key)
+		while (box.isConnected && S.active === key && box.scrollTop > 60 && Date.now() - box._scrollAt < 140) await sleep(50)
+		if (!box.isConnected || S.active !== key) return
+		addOlder(key, page)
+		renderMessages.keepOffset = true
+		renderMessages(false)
+	} catch {} finally { box._older = false }
 }
 
 function renderChatHeader() {
@@ -1482,7 +1776,7 @@ function openPrep(id) {
 // ---------- Info. del contacto ----------
 // Promesas de pago: las de la hoja de pagos (se marcan aquí y se anotan en la hoja) y las que la app detectó en el chat
 const PROMISE_TAG = { pending: ['Pendiente', '#FF9500'], kept: ['Cumplida', '#25D366'], broken: ['Incumplida', '#D9480F'], replaced: ['Reprogramada', '#8E8E93'], late: ['Sin marcar', '#8E8E93'] }
-const mxDay = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' })
+const mxDay = ts => fmtDate(ts, 'en-CA', { timeZone: 'America/Mexico_City' })
 const dayGap = (a, b) => Math.abs(Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5
 const pesos = n => '$' + Number(n).toLocaleString('es-MX', { maximumFractionDigits: 2 })
 function ciPromisesHTML(chatList, sh) {
@@ -1827,8 +2121,8 @@ function renderComposer() {
 	const ta = $('#text')
 	ta.value = prev
 	const sync = () => {
-		ta.style.height = 'auto'
-		ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'
+		ta.style.height = ta.value ? 'auto' : ''
+		if (ta.value) ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'
 		const btn = $('#send-btn')
 		const has = Boolean(ta.value.trim())
 		// Sin texto: micrófono en la PC; en el celular la bolita de la cuenta. Con texto: enviar
@@ -1878,8 +2172,8 @@ function dayLabel(d) {
 	const diff = Math.round((start(new Date()) - start(d)) / 864e5)
 	if (diff === 0) return 'Hoy'
 	if (diff === 1) return 'Ayer'
-	if (diff < 7) return d.toLocaleDateString('es', { weekday: 'long' })
-	return d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+	if (diff < 7) return fmtDate(d, 'es', { weekday: 'long' })
+	return fmtDate(d, 'es', { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 }
 
 function ticks(status) {
@@ -1896,27 +2190,26 @@ function messageItems() {
 	const items = []
 	if (S.more[S.active]) items.push({ key: 'older', html: '<button class="chip more" data-act="older">Cargar mensajes anteriores</button>' })
 	if (!list.length) items.push({ key: 'empty', html: '<div class="empty">Escribe el primer mensaje 👋</div>' })
-	let lastDay = ''
-	let prev = null
-	for (const m of list) {
-		const d = new Date(m.ts)
-		const day = d.toDateString()
+	let lastDay = 0
+	const days = list.map(m => dayStart(m.ts))
+	for (let i = 0; i < list.length; i++) {
+		const m = list[i], prev = list[i - 1], next = list[i + 1], day = days[i]
 		// Primera burbuja de un grupo (cambia quién escribe, el número o el día): lleva colita y etiqueta
 		const first = !prev || prev.fromMe !== m.fromMe || prev.accountId !== m.accountId || day !== lastDay || (isGroup && !m.fromMe && prev.sender !== m.sender)
-		const next = list[list.indexOf(m) + 1]
-		const last = !next || next.fromMe !== m.fromMe || next.accountId !== m.accountId || new Date(next.ts).toDateString() !== day || (isGroup && !m.fromMe && next.sender !== m.sender)
-		prev = m
+		const last = !next || next.fromMe !== m.fromMe || next.accountId !== m.accountId || days[i + 1] !== day || (isGroup && !m.fromMe && next.sender !== m.sender)
 		if (day !== lastDay) {
 			lastDay = day
-			items.push({ key: 'day:' + day, html: `<div class="day">${dayLabel(d)}</div>` })
+			items.push({ key: 'day:' + day, html: `<div class="day">${dayLabel(new Date(m.ts))}</div>` })
 		}
 		const a = account(m.accountId)
-		const time = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
+		const time = hhmm(m.ts)
 		items.push({
 			key: m.accountId + ':' + m.id,
 			meta: `${m.edited && !m.deleted ? '<span class="edited">Editado</span>' : ''}${time} ${m.fromMe ? ticks(m.status) : ''}`,
 			last,
-			html: `<div data-mid="${esc(m.id)}" data-acc="${m.accountId}" class="msg ${m.fromMe ? 'me' : ''} ${first ? 'first' : ''} ${['image', 'video', 'sticker'].includes(m.type) && !m.text ? 'media' : ''}" style="--c:${esc(a?.color || '#8E8E93')}">
+			incoming: !m.fromMe,
+			sending: m.pending && m.type !== 'text',
+			html: `<div data-mid="${esc(m.id)}" data-acc="${m.accountId}" class="msg ${m.fromMe ? 'me' : ''} ${first ? 'first' : ''} ${['image', 'video', 'sticker'].includes(m.type) && !m.text ? 'media' : ''}${m.edited && !m.deleted ? ' was-edited' : ''}" style="--c:${esc(a?.color || '#8E8E93')}">
 				${first && isGroup && !m.fromMe ? `<div class="head"><span class="sender">${esc(m.senderName || fmtPhone((m.sender || '').split('@')[0]))}</span></div>` : ''}
 				${msgContent(m)}
 				${m.fromMe && m.error ? `<div class="err">⚠︎ ${esc(m.error)}</div>` : ''}
@@ -2022,48 +2315,67 @@ function makeNode(item) {
 	const t = document.createElement('template')
 	t.innerHTML = item.html.trim()
 	const node = t.content.firstElementChild
-	if (item.meta !== undefined) node.querySelector('.meta').innerHTML = item.meta
+	if (item.meta !== undefined) {
+		node.querySelector('.meta').innerHTML = item.meta
+		if (!node.querySelector('.text')) node.classList.add('no-text')
+	}
 	return node
 }
 
-// Actualiza solo lo que cambió para no interrumpir audios o videos en reproducción
-function renderMessages(scrollToEnd) {
+// Actualiza solo lo que cambió (no se cortan audios ni videos) y lo nuevo entra deslizándose
+function renderMessages(toEnd) {
 	const box = $('#msgs')
 	if (!box || !S.msgs[S.active]) return
-	const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120
-	const items = messageItems()
-	const prev = box._items || []
-	const isAppend = prev.length > 0 && prev.length <= items.length && prev.every((p, i) => p.key === items[i].key)
-	if (isAppend) {
-		items.forEach((item, i) => {
-			const old = prev[i]
-			if (!old) {
-				item.node = makeNode(item)
-				box.appendChild(item.node)
-			} else if (old.html !== item.html) {
-				item.node = makeNode(item)
-				old.node.replaceWith(item.node)
-			} else {
-				item.node = old.node
-				if (old.meta !== item.meta) item.node.querySelector('.meta').innerHTML = item.meta
-			}
-		})
-	} else {
-		const prevHeight = box.scrollHeight
-		const prevTop = box.scrollTop
-		box.textContent = ''
-		for (const item of items) {
-			item.node = makeNode(item)
-			box.appendChild(item.node)
-		}
-		if (renderMessages.keepOffset) box.scrollTop = box.scrollHeight - prevHeight + prevTop
-	}
-	updateSuggestion()
-	// La colita va en la última burbuja de cada grupo (como en iPhone); se pone sin recrear nodos
-	for (const it of items) if (it.last !== undefined && it.node) it.node.classList.toggle('tail', it.last)
-	box._items = items
-	if (scrollToEnd || (nearBottom && !renderMessages.keepOffset)) box.scrollTop = box.scrollHeight
+	const keep = renderMessages.keepOffset
 	renderMessages.keepOffset = false
+	let items = messageItems()
+	const first = !box._items
+	// Mientras el chat entra deslizándose solo se dibuja lo que cabe en la pantalla; lo demás se agrega al terminar
+	if (box._part && items.length > 26) items = items.slice(-22)
+	const atEnd = first || box._atEnd || fromEnd(box) < 120
+	const wasTop = box.scrollTop, wasHeight = keep ? box.scrollHeight : 0
+	const lastKey = first ? null : box._items[box._items.length - 1]?.key
+	if (first) box.textContent = ''
+	const prev = new Map((box._items || []).map(p => [p.key, p]))
+	const keys = new Set(items.map(i => i.key))
+	for (const [k, p] of prev) if (!keys.has(k)) { p.node.remove(); prev.delete(k) }
+	const into = first ? document.createDocumentFragment() : box
+	const fresh = []
+	let at = into.firstChild
+	for (const item of items) {
+		const old = prev.get(item.key)
+		if (old && old.html === item.html) {
+			item.node = old.node
+			if (old.meta !== item.meta) item.node.querySelector('.meta').innerHTML = item.meta
+		} else {
+			item.node = makeNode(item)
+			if (!old) fresh.push(item)
+			else { if (at === old.node) at = item.node; old.node.replaceWith(item.node) }
+		}
+		if (at === item.node) at = at.nextSibling
+		else into.insertBefore(item.node, at)
+		// La colita va en la última burbuja de cada grupo (como en iPhone); lo que va saliendo lleva su aro de espera
+		if (item.last !== undefined) { item.node.classList.toggle('tail', item.last); item.node.classList.toggle('sending', Boolean(item.sending)) }
+	}
+	if (first) box.appendChild(into)
+	box._items = items
+	updateSuggestion()
+	if (keep) { box.scrollTop = box.scrollHeight - wasHeight + wasTop; return }
+	// Lo nuevo es lo que quedó después del último que ya se veía
+	const after = lastKey && keys.has(lastKey) ? items.slice(items.findIndex(i => i.key === lastKey) + 1).filter(i => fresh.includes(i)) : []
+	if (toEnd || atEnd) {
+		box.scrollTop = box.scrollHeight
+		box._atEnd = true
+		box._new = 0
+		const moved = box.scrollTop - wasTop
+		if (after.length && moved > 0 && moved < box.clientHeight && !reduceMotion() && !S.nav) {
+			const opt = { duration: 300, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' }, top = box.scrollTop - moved
+			for (let n = box.lastElementChild; n && n.offsetTop + n.offsetHeight > top; n = n.previousElementSibling) n.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], opt)
+		}
+	} else if (after.length) {
+		box._new += after.filter(i => i.incoming).length
+		toEndBtn(box)
+	}
 }
 
 async function markRead(jid) {
@@ -2074,30 +2386,80 @@ async function markRead(jid) {
 	api('POST', `/conversations/${enc(jid)}/read`).catch(() => {})
 }
 
+// El mensaje aparece al instante con su reloj (como en WhatsApp) mientras el servidor lo manda. Su identificador se
+// elige aquí: si se corta el internet y se reintenta, nunca sale dos veces
+const newMsgId = () => '3EB0' + [...crypto.getRandomValues(new Uint8Array(9))].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase()
+function pendingMsg(key, data, url) {
+	const list = S.msgs[key] || [], last = list[list.length - 1]
+	const m = { id: newMsgId(), accountId: accOf(key), jid: jidOf(key), fromMe: true, ts: Math.max(Date.now(), (last?.ts || 0) + 1), status: 1, text: null, ...data, pending: true, cloud: account(accOf(key))?.kind === 'cloud' }
+	if (url) {
+		LOCAL.set(m.id, url)
+		if (LOCAL.size > 30) { const [k, u] = LOCAL.entries().next().value; LOCAL.delete(k); URL.revokeObjectURL(u) }
+	}
+	insertMsg(m)
+	if (S.active === key) renderMessages(true)
+	return m
+}
+// Uno por uno en cada chat (para que lleguen en orden); si falla la red se reintenta solo
+const sendQueue = new Map()
+function queueSend(key, run) {
+	const p = (sendQueue.get(key) || Promise.resolve()).then(async () => {
+		for (let i = 0; ; i++) {
+			try { return await run() } catch (e) {
+				const network = e instanceof TypeError || /^Error 50[234]$/.test(e.message)
+				if (!network || i >= 3) throw network ? new Error('No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.') : e
+				await sleep(1500 * (i + 1))
+			}
+		}
+	})
+	const tail = p.catch(() => {}).then(() => { if (sendQueue.get(key) === tail) sendQueue.delete(key) })
+	sendQueue.set(key, tail)
+	return p
+}
+function settlePending(key, tmp, m) {
+	if (m.id !== tmp.id) {
+		const url = LOCAL.get(tmp.id)
+		if (url) { LOCAL.delete(tmp.id); LOCAL.set(m.id, url) }
+		if (S.msgs[key]) S.msgs[key] = S.msgs[key].filter(x => x.id !== tmp.id)
+	}
+	// Si ya llegó por la conexión en vivo con palomitas más nuevas, se queda ese
+	const have = S.msgs[key]?.find(x => x.id === m.id)
+	if (!have || have.pending || have.status <= m.status) insertMsg(m)
+	if (S.active === key) renderMessages(false)
+}
+function dropPending(key, tmp) {
+	if (S.msgs[key]) S.msgs[key] = S.msgs[key].filter(x => x.id !== tmp.id)
+	if (S.active === key) renderMessages(false)
+	api('GET', `/conversations/${enc(key)}`).then(c => { upsertConv(c); renderSoon() }).catch(() => {})
+}
+
 async function sendText(override, skipReview) {
 	const ta = $('#text')
 	const text = (override ?? ta.value).trim()
-	const from = defaultFrom(S.active)
+	const key = S.active, from = defaultFrom(key)
 	if (!text || !from) return
 	if (!skipReview && S.ai.review) return aiReview(text)
 	ta.value = ''
 	ta.dispatchEvent(new Event('input'))
+	const tmp = pendingMsg(key, { type: 'text', text })
 	try {
-		const m = await api('POST', '/send', { accountId: from, jid: jidOf(S.active), text })
-		insertMsg(m)
-		renderMessages(true)
+		settlePending(key, tmp, await queueSend(key, () => api('POST', '/send', { accountId: from, jid: jidOf(key), text, id: tmp.id })))
 	} catch (e) {
-		ta.value = text
-		ta.dispatchEvent(new Event('input'))
-		toast(e.message)
+		dropPending(key, tmp)
+		// Lo que escribiste no se pierde: regresa a la barra (o queda como borrador de ese chat)
+		const now = $('#text')
+		if (S.active === key && now && !now.value.trim()) { now.value = text; now.dispatchEvent(new Event('input')) }
+		else if (S.active !== key && !drafts()[key]) saveDraft(key, text)
+		toast(e.message, 6000)
 	}
 }
 
 async function sendFile(file, extra = {}) {
-	const from = defaultFrom(S.active)
+	const key = S.active, from = defaultFrom(key)
 	if (!from) return toast('No hay cuentas conectadas')
 	const type = file.type || 'application/octet-stream'
 	const kind = extra.kind || (type.startsWith('image/') && !/heic|heif/.test(type) ? 'image' : type.startsWith('video/') ? 'video' : 'document')
+	const caption = $('#text')?.value.trim()
 	let blob = file
 	let name = file.name || 'archivo'
 	// Las fotos HEIC del iPhone se convierten a JPEG para que WhatsApp las muestre
@@ -2108,22 +2470,26 @@ async function sendFile(file, extra = {}) {
 		} catch {}
 	}
 	const finalKind = blob.type === 'image/jpeg' ? 'image' : kind
+	const withCaption = caption && finalKind !== 'audio'
+	const ta = $('#text')
+	if (withCaption && ta && S.active === key) { ta.value = ''; ta.dispatchEvent(new Event('input')) }
+	const tmp = pendingMsg(key, { type: finalKind, text: withCaption ? caption : null, fileName: name, mime: blob.type, hasMedia: true }, URL.createObjectURL(blob))
 	const fd = new FormData()
 	fd.append('accountId', from)
-	fd.append('jid', jidOf(S.active))
+	fd.append('jid', jidOf(key))
 	fd.append('kind', finalKind)
 	fd.append('ptt', extra.ptt ? 'true' : 'false')
-	const caption = $('#text')?.value.trim()
-	if (caption && finalKind !== 'audio') fd.append('caption', caption)
+	fd.append('id', tmp.id)
+	if (withCaption) fd.append('caption', caption)
 	fd.append('file', blob, name)
-	toast('Enviando…', 60000)
 	try {
-		const m = await api('POST', '/send-media', fd, true)
-		if (caption && finalKind !== 'audio') { $('#text').value = ''; $('#text').dispatchEvent(new Event('input')) }
-		insertMsg(m)
-		renderMessages(true)
-		$('#toast').hidden = true
-	} catch (e) { toast(e.message) }
+		settlePending(key, tmp, await queueSend(key, () => api('POST', '/send-media', fd, true)))
+	} catch (e) {
+		dropPending(key, tmp)
+		const now = $('#text')
+		if (withCaption && S.active === key && now && !now.value.trim()) { now.value = caption; now.dispatchEvent(new Event('input')) }
+		toast(e.message, 6000)
+	}
 }
 
 async function toJpeg(file) {
@@ -2239,7 +2605,7 @@ function openNewChat(prefill) {
 					if (text) await api('POST', '/send', { accountId, jid, text })
 				}
 				closeSheet()
-				S.convs = await api('GET', '/conversations')
+				setConvs(await api('GET', convsPath()), Boolean(S.filter.archived))
 				go('#/chat/' + enc(accountId + ':' + jid))
 			} catch (e) { toast(e.message) } finally { btn.disabled = false }
 		}
@@ -3236,7 +3602,7 @@ async function accountAction(act) {
 			if (!confirm('Se borrará la cuenta y sus mensajes guardados. ¿Continuar?')) return
 			await api('DELETE', `/accounts/${id}`)
 			S.accounts = S.accounts.filter(a => a.id !== id)
-			S.convs = await api('GET', '/conversations')
+			setConvs(await api('GET', convsPath()), Boolean(S.filter.archived))
 			go('#/accounts')
 		} else if (act === 'cl-save') {
 			const body = { dailyLimit: Number($('#cl-limit').value) || 250 }
@@ -4663,6 +5029,7 @@ document.addEventListener('click', async e => {
 		}
 		case 'rec-send': return stopRecording(true)
 		case 'rec-cancel': return stopRecording(false)
+		case 'to-end': return scrollToEnd()
 		case 'older': {
 			renderMessages.keepOffset = true
 			await loadMessages(S.active, true).catch(err => toast(err.message))
@@ -4982,6 +5349,7 @@ document.addEventListener('pointercancel', () => { clearTimeout(prefetchTimer); 
 document.addEventListener('scroll', e => {
 	const v = e.target
 	if (!v?.classList?.contains('view')) return
+	if (v.id === 'view') { growRows(); warmChats() }
 	const bar = v.firstElementChild
 	if (!bar?.classList.contains('large')) return
 	const title = bar.nextElementSibling
@@ -5000,7 +5368,11 @@ window.addEventListener('hashchange', () => {
 let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
 	if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+	FMTS.clear()
 	if (!S.token) return
+	// Hay versión nueva y la app llevaba un rato fuera: se abre ya actualizada
+	if (updateReady && Date.now() - hiddenAt > 5000 && canReload()) return location.reload()
+	checkUpdate()
 	// iOS duerme la conexión en segundo plano aunque diga que sigue abierta: si la app estuvo fuera más de unos
 	// segundos se reconecta y se pone al día de inmediato; si fue un momento, solo se confirma que siga viva
 	if (!S.ws || S.ws.readyState !== 1 || Date.now() - hiddenAt > 8000) reconnectWS()
@@ -5012,6 +5384,7 @@ window.addEventListener('online', () => { if (S.token) reconnectWS() })
 window.addEventListener('pageshow', e => { if (e.persisted && S.token) reconnectWS() })
 
 navigator.serviceWorker?.addEventListener('message', e => {
+	if (e.data?.type === 'update') return onUpdateReady()
 	if (e.data?.type === 'open' && e.data.url) location.href = e.data.url
 	else if (e.data?.type === 'open' && e.data.jid) go('#/chat/' + enc(e.data.jid))
 })
@@ -5572,20 +5945,41 @@ async function loadClientDataStatus() {
 	} catch {}
 }
 
+// Versión nueva: si acabas de abrir la app y no has tocado nada se cambia en ese momento; si no, al volver a ella
+let touched = false, updateReady = false
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { touched = true }, { capture: true, passive: true })
+const canReload = () => !$('#sheet') && !S.recorder && !sendQueue.size && !$('#text')?.value.trim()
+function onUpdateReady() {
+	updateReady = true
+	if (!touched && performance.now() < 8000 && canReload()) return location.reload()
+	toast('Hay una versión nueva', 8000, { text: 'Actualizar', run: () => location.reload() })
+}
+const checkUpdate = () => navigator.serviceWorker?.controller?.postMessage({ type: 'check' })
+
 async function boot() {
-	if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+	// En la app de Android el servidor está en el mismo teléfono: ahí el service worker no guarda nada
+	if ('serviceWorker' in navigator) navigator.serviceWorker.register(AND ? '/sw.js?solo-avisos' : '/sw.js').catch(() => {})
 	if (!S.token) return showLogin()
+	// Abre de inmediato con lo último que viste y se pone al día en cuanto llega lo nuevo
+	const snap = loadSnap()
+	if (snap) { lastRoute = ''; render(); connectWS() }
 	try {
 		await loadAll()
 	} catch (e) {
-		if (!S.token) return
+		if (!S.token || snap) return
 		$('#app').innerHTML = `<div class="empty"><div class="big">⚠️</div>No se pudo conectar con el servidor.<br><br><button class="btn primary" onclick="location.reload()">Reintentar</button></div>`
 		return
 	}
-	await upgradeDevice()
-	lastRoute = ''
+	if (!snap || !['inbox', 'chat'].includes(route().name)) lastRoute = ''
 	render()
 	connectWS()
+	upgradeDevice().then(changed => { if (changed) reconnectWS() })
+	warmChats()
+	if (!isWide()) idle(() => {
+		S.wall = new Image()
+		S.wall.src = matchMedia('(prefers-color-scheme: dark)').matches ? '/wall-phone-dark.svg' : '/wall-phone-light.svg'
+		S.wall.decode?.().catch(() => {})
+	}, 1500)
 	api('GET', '/live-location').then(list => { S.live = list || []; if (S.live.length) startLiveWatch() }).catch(() => {})
 }
 

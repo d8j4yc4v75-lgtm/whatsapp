@@ -12,6 +12,7 @@ import { protectionStatus, saveProtection, endWave } from './bans.js'
 import { VAPID_PUBLIC_KEY, saveSubscription, sendPush } from './push.js'
 import { changePassword, hasPassword, login, setupPassword } from './auth.js'
 import { checkToken, createDevice, listDevices, pruneDevices, removeDevice, removeOthers, touch, touchNow } from './devices.js'
+import crypto from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
@@ -45,6 +46,20 @@ app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { req.rawBody = 
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
 app.use(express.static(PUBLIC_DIR, { maxAge: 0, etag: true }))
+// Huella de los archivos de la app: con ella el teléfono sabe si hay versión nueva sin tener que bajarla
+const APP_VERSION = (() => {
+	const h = crypto.createHash('sha256')
+	const walk = dir => {
+		for (const f of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+			const p = path.join(dir, f.name)
+			if (f.isDirectory()) walk(p)
+			else h.update(path.relative(PUBLIC_DIR, p)).update(fs.readFileSync(p))
+		}
+	}
+	walk(PUBLIC_DIR)
+	return h.digest('hex').slice(0, 12)
+})()
+app.get('/version', (req, res) => res.set('Cache-Control', 'no-store').type('text/plain').send(APP_VERSION))
 
 // Railway define RAILWAY_VOLUME_MOUNT_PATH solo cuando hay un volumen conectado
 const persistent = () => !process.env.RAILWAY_ENVIRONMENT || Boolean(process.env.RAILWAY_VOLUME_MOUNT_PATH)
@@ -379,7 +394,9 @@ app.get('/api/conversations', route(req => manager.conversations({
 	labelId: Number(req.query.labelId) || null,
 	unread: req.query.unread === '1',
 	archived: req.query.archived === '1',
-	q: req.query.q ? String(req.query.q) : null
+	q: req.query.q ? String(req.query.q) : null,
+	limit: Math.min(500, Math.max(1, Math.floor(Number(req.query.limit)) || 500)),
+	offset: Math.max(0, Math.floor(Number(req.query.offset)) || 0)
 })))
 
 // La clave de conversación es "cuenta:jid"
@@ -692,42 +709,62 @@ app.post('/api/resolve', route(async req => {
 	return { jid }
 }))
 
+// La app elige el identificador del mensaje: si se corta el internet y lo vuelve a pedir, nunca sale dos veces
+const sending = new Map(), sentIds = new Map()
+async function sendOnce(accountId, id, send) {
+	if (!/^3EB0[0-9A-F]{18}$/.test(String(id || ''))) return send()
+	const key = `${accountId}:${id}`
+	const row = db.prepare('SELECT * FROM messages WHERE account_id = ? AND id = ?').get(accountId, sentIds.get(key) || id)
+	if (row) return manager.formatMessage(row)
+	if (!sending.has(key)) {
+		sending.set(key, send(String(id)).then(m => {
+			sentIds.set(key, m.id)
+			if (sentIds.size > 500) sentIds.delete(sentIds.keys().next().value)
+			return m
+		}).finally(() => sending.delete(key)))
+	}
+	return sending.get(key)
+}
+
 app.post('/api/send', route(async req => {
 	const accountId = accountParam(req)
 	const text = String(req.body.text || '').trim()
 	if (!text) throw new Error('El mensaje está vacío')
-	const jid = req.body.jid || await manager.resolvePhone(accountId, req.body.phone)
-	return manager.get(accountId).send(jid, { text })
+	return sendOnce(accountId, req.body.id, async messageId => {
+		const jid = req.body.jid || await manager.resolvePhone(accountId, req.body.phone)
+		return manager.get(accountId).send(jid, { text }, null, messageId ? { messageId } : undefined)
+	})
 }))
 
 app.post('/api/send-media', upload.single('file'), route(async req => {
 	const accountId = accountParam(req)
 	const file = req.file
 	if (!file) throw new Error('Falta el archivo')
-	const jid = req.body.jid || await manager.resolvePhone(accountId, req.body.phone)
-	let mime = file.mimetype || 'application/octet-stream'
-	const caption = req.body.caption ? String(req.body.caption) : undefined
-	const fileName = file.originalname || 'archivo'
-	const kind = req.body.kind || mime.split('/')[0]
-	let content
-	if (kind === 'image') content = { image: file.buffer, caption, mimetype: mime }
-	else if (kind === 'video') {
-		if (mime !== 'video/mp4' && await hasFfmpeg()) {
-			file.buffer = await toMp4(file.buffer)
-			mime = 'video/mp4'
-		}
-		content = { video: file.buffer, caption, mimetype: mime }
-	}
-	else if (kind === 'audio') {
-		// Las notas de voz se envían como ogg/opus si ffmpeg está instalado
-		if (req.body.ptt === 'true' && await hasFfmpeg()) {
-			const ogg = await toOpus(file.buffer)
-			content = { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }
-		} else {
-			content = { audio: file.buffer, mimetype: mime, ptt: false }
-		}
-	} else content = { document: file.buffer, mimetype: mime, fileName, caption }
-	return manager.get(accountId).send(jid, content, { buffer: file.buffer, mime, fileName })
+	return sendOnce(accountId, req.body.id, async messageId => {
+		const jid = req.body.jid || await manager.resolvePhone(accountId, req.body.phone)
+		let mime = file.mimetype || 'application/octet-stream'
+		const caption = req.body.caption ? String(req.body.caption) : undefined
+		const fileName = file.originalname || 'archivo'
+		const kind = req.body.kind || mime.split('/')[0]
+		let content
+		if (kind === 'image') content = { image: file.buffer, caption, mimetype: mime }
+		else if (kind === 'video') {
+			if (mime !== 'video/mp4' && await hasFfmpeg()) {
+				file.buffer = await toMp4(file.buffer)
+				mime = 'video/mp4'
+			}
+			content = { video: file.buffer, caption, mimetype: mime }
+		} else if (kind === 'audio') {
+			// Las notas de voz se envían como ogg/opus si ffmpeg está instalado
+			if (req.body.ptt === 'true' && await hasFfmpeg()) {
+				const ogg = await toOpus(file.buffer)
+				content = { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }
+			} else {
+				content = { audio: file.buffer, mimetype: mime, ptt: false }
+			}
+		} else content = { document: file.buffer, mimetype: mime, fileName, caption }
+		return manager.get(accountId).send(jid, content, { buffer: file.buffer, mime, fileName }, messageId ? { messageId } : undefined)
+	})
 }))
 
 // ---- Editar / eliminar para todos ----
@@ -770,11 +807,13 @@ app.get('/api/media/:id/:msgId', route(async (req, res) => {
 		row = await session.downloadMedia(row.id)
 	}
 	const mime = row.media_mime?.split(';')[0] || 'application/octet-stream'
+	// Una foto, audio o video ya no cambia: el teléfono lo guarda y no lo vuelve a pedir
+	const keep = { maxAge: '365d', immutable: true, headers: { 'Cache-Control': 'private, max-age=31536000, immutable' } }
 	if (req.query.format === 'm4a' && mime === 'audio/ogg' && await hasFfmpeg()) {
-		return res.type('audio/mp4').sendFile(await toM4a(row.media_path))
+		return res.type('audio/mp4').sendFile(await toM4a(row.media_path), keep)
 	}
 	res.type(mime)
-	res.sendFile(row.media_path)
+	res.sendFile(row.media_path, keep)
 }))
 
 setupExtras({ app, route, manager })

@@ -250,7 +250,7 @@ a { color: var(--accent); }
 .msg .meta .read { color: var(--read); display: inline-flex; }
 .msg .meta .pend .ic { width: 12px; height: 12px; stroke-width: 2.2; }
 .msg .meta .fail { color: var(--danger); font-weight: 600; }
-.msg:not(:has(.text)) { padding-bottom: 22px; }
+.msg.no-text { padding-bottom: 22px; }
 .msg.media { padding: 3px; }
 .msg.media .meta { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); right: 9px; bottom: 7px; }
 .msg.media .head { padding: 3px 5px 0; }
@@ -485,8 +485,8 @@ details summary { cursor: pointer; }
 .msg .text.deleted .ic { width: 16px; height: 16px; }
 .msg .meta .edited { margin-right: 3px; }
 .msg.me .text::after { width: 66px; }
-.msg:has(.edited) .text::after { width: 104px; }
-.msg.me:has(.edited) .text::after { width: 122px; }
+.msg.was-edited .text::after { width: 104px; }
+.msg.me.was-edited .text::after { width: 122px; }
 
 /* Perfil de WhatsApp */
 .profile-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 16px 12px; }
@@ -1303,16 +1303,16 @@ html.kb .tabs { display: none; }
 .chat-page .msg .text { display: flow-root; }
 .chat-page .msg .text::after { display: block; float: right; width: 54px; height: 13.4px; }
 .chat-page .msg.me .text::after { width: 75px; }
-.chat-page .msg:has(.edited) .text::after { width: 110px; }
-.chat-page .msg.me:has(.edited) .text::after { width: 131px; }
+.chat-page .msg.was-edited .text::after { width: 110px; }
+.chat-page .msg.me.was-edited .text::after { width: 131px; }
 .chat-page .msg .meta { font-size: 15px; line-height: 18px; right: 12.5px; bottom: 3.6px; gap: 4px; }
 .chat-page .msg.me .meta { right: 11.3px; }
 .chat-page .msg .meta .tick { width: 18px; height: 12.4px; }
 .chat-page .msg .head .sender { font-size: 15px; }
 .chat-page .msg.media { padding: 4px; }
 .chat-page .msg.media .meta { font-size: 13px; line-height: 16px; right: 11px; bottom: 8px; }
-.chat-page .msg:not(:has(.text)) { padding-bottom: 26px; }
-.chat-page .msg.media:not(:has(.text)) { padding-bottom: 4px; }
+.chat-page .msg.no-text { padding-bottom: 26px; }
+.chat-page .msg.media.no-text { padding-bottom: 4px; }
 .chat-page .day { font-size: 14px; font-weight: 600; line-height: 21px; padding: 0 10.5px; border-radius: 999px; margin: 14px 0 0; background: var(--wa-day); color: var(--wa-day-fg); }
 .chat-page .msgs > .day:first-child, .chat-page .msgs > .chip.more + .day { margin-top: 14px; }
 @media (prefers-color-scheme: dark) { .chat-page .msg.me .meta { color: rgba(233, 237, 239, 0.66); } }
@@ -1423,3 +1423,41 @@ html.kb .chat-page .composer { padding-bottom: 6px; }
 .today .section { margin-top: 18px; }
 .td-none { padding-top: 12px; }
 .td-empty { padding: 20px 30px 40px; }
+
+/* =========================================================
+   Fluidez: botón para bajar, mensajes que van saliendo y listas ligeras
+   ========================================================= */
+/* Botón redondo para ir al último mensaje, con los que llegaron mientras leías arriba */
+.composer .to-end {
+	position: absolute; right: 12px; bottom: calc(100% + 10px); width: 42px; height: 42px; border-radius: 50%; border: 0; padding: 0;
+	display: grid; place-items: center; color: var(--text); cursor: pointer; background: var(--wa-glass);
+	-webkit-backdrop-filter: var(--wa-glass-blur); backdrop-filter: var(--wa-glass-blur); box-shadow: var(--wa-glass-edge);
+	opacity: 0; transform: translateY(10px) scale(0.8); pointer-events: none;
+	transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.composer .to-end.on { opacity: 1; transform: none; pointer-events: auto; }
+.composer .to-end:active { transform: scale(0.92); }
+.composer .to-end .ic { width: 24px; height: 24px; stroke-width: 2; margin-top: 2px; }
+.composer .to-end .badge { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); min-width: 20px; height: 20px; padding: 0 6px; font-size: 12.5px; }
+.composer .to-end .badge[hidden] { display: none; }
+.split .composer { position: relative; }
+.split .composer .to-end { right: 20px; bottom: calc(100% + 14px); }
+
+/* Foto o video que va subiendo: aro girando encima */
+.msg.sending img, .msg.sending video { filter: brightness(0.72); }
+.msg.sending::before {
+	content: ""; position: absolute; z-index: 2; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+	border: 3px solid rgba(255, 255, 255, 0.35); border-top-color: #fff; animation: spin 0.9s linear infinite; pointer-events: none;
+}
+.msg.sending:not(.media):not(:has(img, video))::before { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Avisos: suben con un pequeño rebote y pueden llevar un botón */
+.toast { width: max-content; max-width: min(90vw, 460px); }
+.toast:not([hidden]) { animation: toast-in 0.38s cubic-bezier(0.3, 1.25, 0.5, 1); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 18px) scale(0.94); } }
+.toast.with-act { display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.toast.with-act[hidden] { display: none; }
+.toast button { border: 0; border-radius: 999px; padding: 6px 13px; background: rgba(255, 255, 255, 0.18); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.toast button:active { background: rgba(255, 255, 255, 0.3); }
+@media (prefers-reduced-motion: reduce) { .toast:not([hidden]) { animation: none; } }

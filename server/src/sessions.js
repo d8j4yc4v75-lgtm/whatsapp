@@ -1562,7 +1562,7 @@ export class SessionManager extends EventEmitter {
 	}
 
 	/** Cada conversación es la combinación cuenta + contacto; la clave es "cuenta:jid" */
-	conversations({ accountId, labelId, unread, q, archived, limit = 500 } = {}) {
+	conversations({ accountId, labelId, unread, q, archived, limit = 500, offset = 0 } = {}) {
 		const where = ['(c.last_ts > 0 OR c.unread > 0)', archived ? 'c.archived = 1' : 'c.archived = 0']
 		const params = {}
 		if (accountId) { where.push('c.account_id = @accountId'); params.accountId = accountId }
@@ -1576,8 +1576,8 @@ export class SessionManager extends EventEmitter {
 			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
 			FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 			WHERE ${where.join(' AND ')}
-			ORDER BY c.last_ts DESC
-			LIMIT ${Number(limit)}`).all(params)
+			ORDER BY c.last_ts DESC, c.account_id, c.jid
+			LIMIT ${Number(limit) || 500} OFFSET ${Number(offset) || 0}`).all(params)
 		// Etiquetas, notas y recordatorios se leen una sola vez para toda la lista (antes: 5 consultas por chat)
 		const ctx = { labels: new Map(), notes: new Map(), reminders: new Map() }
 		for (const l of db.prepare('SELECT jid, label_id FROM conversation_labels').all()) { const a = ctx.labels.get(l.jid); if (a) a.push(l.label_id); else ctx.labels.set(l.jid, [l.label_id]) }
