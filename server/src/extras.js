@@ -121,7 +121,7 @@ function exportCampaign(id) {
 		const baja = optouts.has(i.phone) || optouts.has(bare) || optouts.has('521' + bare.slice(2))
 		lines.push([
 			i.phone, ...Array.from({ length: maxParams }, (_, k) => params[k] ?? ''),
-			status[i.status] || i.status, names.get(i.sent_by) || '', fmtDate(i.sent_at),
+			status[i.status] || i.status, names.get(i.sent_by || i.for_account) || '', fmtDate(i.sent_at),
 			msg && msg.status >= 4 ? 'Sí' : 'No', replied ? 'Sí' : 'No', baja ? 'Sí' : 'No', i.error || ''
 		].map(csvCell).join(','))
 	}

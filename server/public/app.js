@@ -2507,11 +2507,11 @@ function renderCampaignList() {
 		const tags = safe
 			? c.accountIds.map(id => { const why = campAccOut(id, c); return why ? `<span class="tag-out" title="${esc(why)}">${accountTag(id)}</span>` : accountTag(id) }).join('')
 			: accountTag(c.accountId)
-		const info = safe && c.forced
+		const info = (c.allSenders ? `📣 A cada contacto le escriben los ${c.accountIds.length} números${c.contacts ? ` (${c.contacts} ${c.contacts === 1 ? 'contacto' : 'contactos'})` : ''} · ` : '') + (safe && c.forced
 			? `Urgente · sin topes ni horario del envío · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · solo de 7:00 a 22:00 (hora de cada cliente)`
 			: safe
 			? `Modo seguro · ${c.autoRamp ? 'sube poco a poco hasta ' : ''}${c.dailyPerNumber} por número al día · ${c.hourlyPerNumber || 8} por hora · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · ${c.startHour}:00–${c.endHour}:00`
-			: `Plantilla ${esc(c.template)} · ${c.perHour}/hora · ${c.startHour}:00–${c.endHour}:00`
+			: `Plantilla ${esc(c.template)} · ${c.perHour}/hora · ${c.startHour}:00–${c.endHour}:00`)
 		if (c.startAt && c.status === 'running') why = `⏰ Programado: empieza el ${new Date(c.startAt).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
 		return `<div class="item" style="display:block">
 			<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="grow">${esc(c.name)}</b>${c.forced ? '<span class="pill warn">⚡ Urgente</span>' : ''}${tags}<span class="status" style="color:${color}">${st}</span></div>
@@ -2578,7 +2578,8 @@ function openNewSafeCampaign() {
 		<div class="group"><label class="item"><input type="checkbox" id="sf-perline"><span class="grow"><b>✏️ Cada línea trae su propio mensaje</b><small>En vez de una plantilla, pega el número y a un lado su mensaje ya escrito. Se reparten entre tus números.</small></span></label></div>
 		<div class="section">Números que van a enviar</div>
 		<div class="group">${normal.map(a => `<label class="item"><input type="checkbox" class="sf-acc" value="${a.id}" ${a.status !== 'connected' ? 'disabled' : a.reserve ? '' : 'checked'}><span class="grow">${accountTag(a.id)} ${a.phone ? esc(fmtPhone(a.phone)) : ''}${a.reserve ? ' <b style="color:#7C5CFF">· reserva</b>' : ''}${a.health && a.status === 'connected' ? `<small>${healthDot(a)} ${esc(a.health.reason)} · hoy hasta ${a.health.suggestedDaily}${a.health.warmup ? ` · calentamiento: fase ${a.health.warmup.phase + 1}${a.health.warmup.phase <= 1 ? ' (aún nuevo)' : a.health.warmup.phase === 4 ? ' (listo)' : ''}` : ''}</small>` : ''}</span><small style="display:inline;color:${statusColor(a)}">${statusText(a)}</small></label>`).join('')}</div>
-		<p class="hint">La lista se reparte entre los números marcados. Los números de <b>reserva</b> entran solos si uno de los marcados se restringe, descansa o se desconecta.</p>
+		<p class="hint" id="sf-split">La lista se reparte entre los números marcados. Los números de <b>reserva</b> entran solos si uno de los marcados se restringe, descansa o se desconecta.</p>
+		<div class="group"><label class="item"><input type="checkbox" id="sf-every"><span class="grow"><b>📣 Que le escriban todos los números</b><small>A cada contacto de la lista le llega un mensaje de cada número marcado (no solo de uno). Útil para probar tus números mandándote a ti. A un cliente le llegarían varios mensajes iguales y es más fácil que los reporte.</small></span></label></div>
 		<div id="sf-msg-wrap">
 		<div class="section">Mensaje</div>
 		<div class="group"><div class="item"><textarea id="sf-msg" rows="5" placeholder="Hola {{1}}, te escribo por tu saldo pendiente de \${{2}}. ¿Te puedo compartir opciones para ponerte al corriente?"></textarea></div></div>
@@ -2630,6 +2631,16 @@ function openNewSafeCampaign() {
 			const days = today ? Math.ceil(rows.length / today) : 0
 			const perHtml = per.length ? `<br><span class="per-num">${per.map(x => `${accountTag(x.a.id)} <b>${x.cap}</b>`).join(' ')}</span>` : ''
 			const example = perline ? (rows[0]?.params[0] || '') : (msg && rows[0] ? spin(msg.replace(/\{\{(\d+)\}\}/g, (m, n) => rows[0].params[n - 1] || '')) : '')
+			const every = $('#sf-every', el).checked
+			$('#sf-skipchats', el).disabled = every
+			$('#sf-skipchats', el).closest('.item').style.opacity = every ? '.45' : ''
+			$('#sf-split', el).hidden = every
+			if (every && rows.length) {
+				const slow = per.filter(x => x.cap > 0).reduce((d, x) => Math.max(d, Math.ceil(rows.length / x.cap)), 0)
+				const none = per.filter(x => !x.cap).length
+				$('#sf-count', el).innerHTML = `<b>${rows.length}</b> ${rows.length === 1 ? 'contacto' : 'contactos'} × <b>${accs}</b> ${accs === 1 ? 'número' : 'números'} = <b>${rows.length * accs}</b> mensajes: a cada contacto le escribe cada número marcado${slow > 1 ? ` · terminaría en unos <b>${slow} días</b> (cada número manda ${rows.length})` : ''}${none ? ` · <b style="color:var(--danger)">${none === 1 ? '1 número no puede' : `${none} números no pueden`} enviar hoy</b>` : ''}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
+				return
+			}
 			$('#sf-count', el).innerHTML = rows.length
 				? `<b>${rows.length}</b> contactos · hoy pueden salir <b>${today}</b> entre ${accs} número(s)${today ? ` · terminaría en unos <b>${days} día(s)</b> o menos (los topes suben con los días)` : ' · <b style="color:var(--danger)">ningún número marcado puede enviar hoy</b>'}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
 				: (perline ? 'Pega una línea por contacto: el número y a un lado su mensaje.' : 'Pega la lista o carga un archivo. La primera columna es el teléfono (10 dígitos).')
@@ -2684,7 +2695,10 @@ function openNewSafeCampaign() {
 			const daily = Number($('#sf-daily', el).value) || 30
 			if (daily > 50 && !confirm(`${daily} mensajes por número al día es mucho y aumenta el riesgo de restricción. ¿Continuar?`)) return
 			if ($('#sf-forced', el).checked && !confirm('⚡ Modo urgente: se ignorarán los topes diarios y por hora de tus números y el horario del envío (solo se respeta el horario legal: 7:00 a 22:00 en la hora de cada cliente). Sube el riesgo de restricción. ¿Continuar?')) return
-			if (!confirm(`Se enviará a ${rows.length} contactos desde ${accountIds.length} número(s). ¿Iniciar?`)) return
+			const every = $('#sf-every', el).checked && accountIds.length > 1
+			if (!confirm(every
+				? (rows.length === 1 ? `Le escribirán tus ${accountIds.length} números a ese contacto (${accountIds.length} mensajes). ¿Iniciar?` : `A cada uno de los ${rows.length} contactos le escribirán tus ${accountIds.length} números (${rows.length * accountIds.length} mensajes). ¿Iniciar?`)
+				: `Se enviará a ${rows.length} contactos desde ${accountIds.length} número(s). ¿Iniciar?`)) return
 			store.set('optoutsIn', $('#sf-optouts', el).checked)
 			try {
 				const res = await api('POST', '/campaigns', {
@@ -2696,7 +2710,8 @@ function openNewSafeCampaign() {
 					hourlyPerNumber: Number($('#sf-hourly', el).value) || 8,
 					autoRamp: $('#sf-ramp', el).checked,
 				forced: $('#sf-forced', el).checked,
-				skipChats: $('#sf-skipchats', el).checked,
+				skipChats: !every && $('#sf-skipchats', el).checked,
+				allSenders: every,
 				includeOptouts: $('#sf-optouts', el).checked,
 					minDelay: Number($('#sf-min', el).value) * 60,
 					maxDelay: Number($('#sf-max', el).value) * 60,

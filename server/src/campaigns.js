@@ -75,7 +75,10 @@ for (const sql of [
 	'ALTER TABLE campaigns ADD COLUMN start_at INTEGER',
 	// «Más hoy»: mensajes extra por número solo por hoy, respetando pausas, tope por hora y horario
 	'ALTER TABLE campaigns ADD COLUMN extra_today INTEGER NOT NULL DEFAULT 0',
-	'ALTER TABLE campaigns ADD COLUMN extra_day TEXT'
+	'ALTER TABLE campaigns ADD COLUMN extra_day TEXT',
+	// «Que le escriban todos los números»: cada número elegido manda su propio mensaje a cada contacto
+	'ALTER TABLE campaigns ADD COLUMN all_senders INTEGER NOT NULL DEFAULT 0',
+	'ALTER TABLE campaign_items ADD COLUMN for_account INTEGER'
 ]) {
 	try { db.exec(sql) } catch {}
 }
@@ -215,8 +218,11 @@ export class CampaignRunner {
 		this.setNote(c, `WhatsApp quitó «${name}» ${secondsAfterSend} s después de enviar un mensaje de este envío. El envío sigue con los demás números.`)
 	}
 
-	create({ kind, accountId, accountIds, name, template, language, message, perHour, startHour, endHour, dailyPerNumber, hourlyPerNumber, minDelay, maxDelay, autoRamp, forced, skipChats, includeOptouts, startAt, rows }) {
+	create({ kind, accountId, accountIds, name, template, language, message, perHour, startHour, endHour, dailyPerNumber, hourlyPerNumber, minDelay, maxDelay, autoRamp, forced, skipChats, includeOptouts, startAt, rows, allSenders }) {
 		const safe = kind === 'safe'
+		// Todos los números le escriben a cada contacto (un mensaje de cada uno); «sin chat» no aplica
+		const every = safe && Boolean(allSenders)
+		if (every) skipChats = false
 		if (!Array.isArray(rows) || !rows.length) throw new Error('La lista está vacía')
 		if (rows.length > 20000) throw new Error('Máximo 20,000 contactos por envío')
 		if (safe) {
@@ -236,10 +242,16 @@ export class CampaignRunner {
 			const bare = phone.replace(/^521/, '52')
 			const optout = optouts.has(phone) || optouts.has(bare) || optouts.has('521' + bare.slice(2))
 			const senders = safe ? accountIds.map(Number) : [Number(accountId)]
+			const params = (r.params || []).map(p => String(p ?? '').trim())
+			if (every && !optout) {
+				for (const a of senders) items.push({ phone, params, skipped: false, chat: false, for: a })
+				continue
+			}
 			const withChat = !optout && skipChats ? chatAccounts(phone) : null
-			items.push({ phone, params: (r.params || []).map(p => String(p ?? '').trim()), skipped: optout, chat: Boolean(withChat) && senders.every(a => withChat.has(a)) })
+			items.push({ phone, params, skipped: optout, chat: Boolean(withChat) && senders.every(a => withChat.has(a)) })
 		}
 		if (!items.length) throw new Error('Ningún número de la lista es válido')
+		if (items.length > 20000) throw new Error('Máximo 20,000 mensajes por envío (contactos × números)')
 		const minD = clamp(minDelay, 30, 3600, 120)
 		const maxD = Math.max(minD, clamp(maxDelay, 30, 7200, 300))
 		const id = db.transaction(() => {
@@ -265,10 +277,11 @@ export class CampaignRunner {
 				clamp(hourlyPerNumber, 1, 60, 8),
 				safe ? accountIds.length : null
 			)
-			const ins = db.prepare('INSERT INTO campaign_items (campaign_id, phone, params, status, error) VALUES (?, ?, ?, ?, ?)')
+			const ins = db.prepare('INSERT INTO campaign_items (campaign_id, phone, params, status, error, for_account) VALUES (?, ?, ?, ?, ?, ?)')
 			for (const it of items) {
-				ins.run(lastInsertRowid, it.phone, JSON.stringify(it.params), it.skipped || it.chat ? 'skipped' : 'pending', it.skipped ? OPTOUT_SKIP : it.chat ? CHAT_SKIP : null)
+				ins.run(lastInsertRowid, it.phone, JSON.stringify(it.params), it.skipped || it.chat ? 'skipped' : 'pending', it.skipped ? OPTOUT_SKIP : it.chat ? CHAT_SKIP : null, it.for ?? null)
 			}
+			if (every) db.prepare('UPDATE campaigns SET all_senders = 1 WHERE id = ?').run(lastInsertRowid)
 			return Number(lastInsertRowid)
 		})()
 		if (forced) db.prepare('UPDATE campaigns SET forced = 1 WHERE id = ?').run(id)
@@ -306,6 +319,8 @@ export class CampaignRunner {
 			autoRamp: c.auto_ramp !== 0,
 			forced: Boolean(c.forced),
 			skipChats: Boolean(c.skip_chats),
+			allSenders: Boolean(c.all_senders),
+			contacts: c.all_senders ? db.prepare('SELECT COUNT(DISTINCT phone) AS n FROM campaign_items WHERE campaign_id = ?').get(id).n : null,
 			startAt: c.start_at && c.start_at > Date.now() ? c.start_at : null,
 			extraToday: this.extraToday(c),
 			hourlyPerNumber: c.hourly_per_number,
@@ -472,8 +487,15 @@ export class CampaignRunner {
 		if (!valid.length) throw new Error('Elige al menos un número que no esté ya en el envío')
 		const all = [...accounts, ...valid]
 		const disabled = JSON.parse(c.disabled || '[]').filter(a => !valid.includes(a))
-		db.prepare('UPDATE campaigns SET accounts = ?, disabled = ?, target_numbers = ?, note = NULL WHERE id = ?')
-			.run(JSON.stringify(all), JSON.stringify(disabled), c.target_numbers ? c.target_numbers + valid.length : null, id)
+		db.transaction(() => {
+			db.prepare('UPDATE campaigns SET accounts = ?, disabled = ?, target_numbers = ?, note = NULL WHERE id = ?')
+				.run(JSON.stringify(all), JSON.stringify(disabled), c.target_numbers ? c.target_numbers + valid.length : null, id)
+			if (c.all_senders) {
+				const phones = db.prepare('SELECT phone, params FROM campaign_items WHERE campaign_id = ? AND for_account IS NOT NULL GROUP BY phone ORDER BY MIN(id)').all(id)
+				const ins = db.prepare("INSERT INTO campaign_items (campaign_id, phone, params, status, for_account) VALUES (?, ?, ?, 'pending', ?)")
+				for (const p of phones) for (const a of valid) ins.run(id, p.phone, p.params, a)
+			}
+		})()
 		this.emit(id)
 		return this.get(id)
 	}
@@ -520,8 +542,10 @@ export class CampaignRunner {
 			zones = [...zones.values()]
 		}
 		let best = null
+		// Con «todos los números», solo cuentan los números a los que todavía les falta mandar
+		const owed = c.all_senders ? new Set(db.prepare("SELECT DISTINCT for_account AS a FROM campaign_items WHERE campaign_id = ? AND status = 'pending'").all(c.id).map(r => r.a)) : null
 		for (const acc of JSON.parse(c.accounts || '[]')) {
-			if (disabled.has(acc)) continue
+			if (disabled.has(acc) || (owed && !owed.has(acc))) continue
 			const session = this.manager.sessions.get(acc)
 			if (!session || session instanceof CloudSession || session.status !== 'connected') continue
 			const health = accountHealth(acc, session.status)
@@ -566,7 +590,9 @@ export class CampaignRunner {
 				db.prepare("UPDATE campaign_items SET status = 'failed', error = ? WHERE id = ?").run(r.error || 'WhatsApp rechazó el mensaje', r.id)
 			}
 			const name = db.prepare('SELECT name FROM accounts WHERE id = ?').get(r.sent_by)?.name || r.sent_by
-			if (/\(463\)/.test(r.error || '')) this.setNote(c, `WhatsApp restringió «${name}». El envío sigue con los demás números${retry ? ' y ese contacto se lo manda otro' : ''}.`)
+			if (/\(463\)/.test(r.error || '')) this.setNote(c, c.all_senders
+				? `WhatsApp restringió «${name}». Lo que le falta mandar espera a que pueda enviar otra vez; los demás números siguen.`
+				: `WhatsApp restringió «${name}». El envío sigue con los demás números${retry ? ' y ese contacto se lo manda otro' : ''}.`)
 		}
 		const accounts = JSON.parse(c.accounts || '[]')
 		const disabled = new Set(JSON.parse(c.disabled || '[]'))
@@ -578,7 +604,8 @@ export class CampaignRunner {
 			return !disabled.has(acc) && session && !(session instanceof CloudSession) && session.status === 'connected' && !h?.restUntil && !h?.restrictedUntil
 		}
 		const target = c.target_numbers || accounts.length
-		if (accounts.filter(usable).length < target) {
+		// Con «todos los números» cada mensaje es de un número en particular: no entra uno de reserva
+		if (!c.all_senders && accounts.filter(usable).length < target) {
 			const reserve = db.prepare("SELECT id, name FROM accounts WHERE reserve = 1 AND kind != 'cloud' ORDER BY id").all()
 				.find(r => !accounts.includes(r.id) && usable(r.id))
 			if (reserve) {
@@ -591,6 +618,8 @@ export class CampaignRunner {
 				this.emit(c.id)
 			}
 		}
+		// Mensajes que le tocaban a un número que ya borraste: ya no hay quién los mande
+		if (c.all_senders && db.prepare("UPDATE campaign_items SET status = 'skipped', error = 'Ese número ya no existe' WHERE campaign_id = ? AND status = 'pending' AND for_account IS NOT NULL AND for_account NOT IN (SELECT id FROM accounts)").run(c.id).changes) this.emit(c.id)
 		const active = accounts.filter(a => !disabled.has(a))
 		// Sin números disponibles el envío no se pausa: espera y sigue solo cuando alguno pueda enviar
 		if (!active.length) return this.setNote(c, 'Esperando: ningún número del envío puede enviar ahora (restringidos, en descanso o desconectados). Sigue solo cuando alguno pueda.')
@@ -605,21 +634,23 @@ export class CampaignRunner {
 
 		// Qué números pueden enviar ahora (conectados, sin descanso y debajo de sus topes)
 		const ready = new Map()
+		const notReady = new Map()
 		for (const acc of active) {
 			const session = this.manager.sessions.get(acc)
-			if (!session || session instanceof CloudSession || session.status !== 'connected') continue
+			if (!session || session instanceof CloudSession || session.status !== 'connected') { notReady.set(acc, 'desconectado'); continue }
 			// Con «subir poco a poco», el límite depende de la salud del número
 			const health = accountHealth(acc, session.status)
 			// Restringido por WhatsApp: no puede iniciar chats nuevos, no se usa hasta que termine
-			if (health?.restrictedUntil) continue
+			if (health?.restrictedUntil) { notReady.set(acc, 'restringido por WhatsApp'); continue }
 			// Descansando: solo envía si tú le permitiste unos cuantos al día (máximo esos, sin importar el modo)
 			if (health?.restUntil) {
 				const allow = db.prepare('SELECT rest_allow FROM accounts WHERE id = ?').get(acc)?.rest_allow || 0
 				if (allow > 0 && this.safeSentLast24h(acc) < allow) ready.set(acc, session)
+				else notReady.set(acc, 'descansando')
 				continue
 			}
 			// En rojo (rechazos o mensajes que no se entregan) no se usa en ningún modo: fallaría y lo terminaría de bloquear
-			if (health?.level === 'red') continue
+			if (health?.level === 'red') { notReady.set(acc, 'con rechazos de WhatsApp'); continue }
 			// Urgente: sin topes diarios ni por hora (solo las pausas entre mensajes). Nunca usa un número
 			// al que WhatsApp le está rechazando mensajes: fallarían y lo terminarían de bloquear.
 			if (c.forced) {
@@ -627,11 +658,22 @@ export class CampaignRunner {
 				continue
 			}
 			const limit = this.dailyLimitFor(c, acc, health)
-			if (this.safeSentLast24h(acc) >= limit) continue
+			if (this.safeSentLast24h(acc) >= limit) { notReady.set(acc, 'ya mandó su máximo de hoy'); continue }
 			// Límite por hora para que no se junten muchos mensajes seguidos
 			const lastHour = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE sent_by = ? AND status IN ('sent', 'failed', 'sending') AND sent_at > ?").get(acc, Date.now() - 3600000).n
-			if (lastHour >= (c.hourly_per_number || 8)) continue
+			if (lastHour >= (c.hourly_per_number || 8)) { notReady.set(acc, 'ya mandó su máximo de esta hora'); continue }
 			ready.set(acc, session)
+		}
+		// Con «todos los números», si los que pueden mandar ya mandaron lo suyo, se avisa a qué números se espera
+		if (c.all_senders) {
+			const owed = new Map(db.prepare("SELECT for_account AS a, COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'pending' GROUP BY for_account").all(c.id).map(r => [r.a, r.n]))
+			for (const acc of [...ready.keys()]) if (!owed.has(acc)) ready.delete(acc)
+			if (!ready.size) {
+				const nameOf = a => db.prepare('SELECT name FROM accounts WHERE id = ?').get(a)?.name || `#${a}`
+				const waiting = [...owed.keys()].map(a => `«${nameOf(a)}» (${notReady.get(a) || (disabled.has(a) ? 'apartado de este envío' : 'no disponible')})`)
+				return this.setNote(c, `Esperando: falta que ${waiting.length === 1 ? 'mande' : 'manden'} ${waiting.join(', ')}. ${waiting.length === 1 ? 'Sale solo cuando pueda' : 'Salen solos cuando puedan'} enviar.`)
+			}
+			if (/^Esperando: falta que/.test(c.note || '')) this.setNote(c, null)
 		}
 		const anyAvailable = ready.size > 0
 		let noItem = 0
@@ -662,7 +704,7 @@ export class CampaignRunner {
 		}
 		// Ningún número listo encontró a quién escribirle en este bloque: la próxima vuelta revisa el siguiente
 		if (noItem && noItem === ready.size) {
-			this.advance(c.id, this.lastBatch.get(c.id) || [])
+			if (!c.all_senders) this.advance(c.id, this.lastBatch.get(c.id) || [])
 			// Se explica en la tarjeta por qué no está saliendo nada
 			const w = this.why.get(c.id) || {}
 			const parts = []
@@ -744,19 +786,26 @@ export class CampaignRunner {
 	 * - No se le escribe a alguien que ya recibió un mensaje masivo en las últimas 24 h (de cualquier envío).
 	 */
 	pickItem(c, acc, ready) {
-		const it = this.pickFrom(c, acc, ready, this.pendingBatch(c.id))
-		if (it) this.cursors.delete(c.id)
+		// Con «todos los números», cada número revisa solo los mensajes que le tocan a él
+		const key = c.all_senders ? `${c.id}:${acc}` : c.id
+		const rows = this.pendingBatch(c.id, c.all_senders ? acc : null)
+		const it = this.pickFrom(c, acc, ready, rows)
+		if (it) this.cursors.delete(key)
+		else if (c.all_senders) this.advance(key, rows)
 		return it
 	}
 
 	// Los pendientes se revisan de 200 en 200. Si ninguno de un bloque puede salir ahora (por su horario
 	// local, porque ya recibió algo hoy o por tener chat), la siguiente vuelta revisa el bloque que sigue,
 	// para que una lista grande no se quede atorada en los primeros 200.
-	pendingBatch(id) {
-		const from = this.cursors.get(id) || 0
-		let rows = db.prepare("SELECT * FROM campaign_items WHERE campaign_id = ? AND status = 'pending' AND id > ? ORDER BY id LIMIT 200").all(id, from)
-		if (!rows.length && from) { this.cursors.delete(id); rows = db.prepare("SELECT * FROM campaign_items WHERE campaign_id = ? AND status = 'pending' ORDER BY id LIMIT 200").all(id) }
-		this.lastBatch.set(id, rows)
+	pendingBatch(id, acc = null) {
+		const key = acc == null ? id : `${id}:${acc}`
+		const from = this.cursors.get(key) || 0
+		const q = db.prepare(`SELECT * FROM campaign_items WHERE campaign_id = ? AND status = 'pending'${acc == null ? '' : ' AND for_account = ?'} AND id > ? ORDER BY id LIMIT 200`)
+		const args = acc == null ? [id] : [id, acc]
+		let rows = q.all(...args, from)
+		if (!rows.length && from) { this.cursors.delete(key); rows = q.all(...args, 0) }
+		this.lastBatch.set(key, rows)
 		return rows
 	}
 	advance(id, rows) {
@@ -774,7 +823,16 @@ export class CampaignRunner {
 		const disabled = new Set(c.disabled ? JSON.parse(c.disabled) : [])
 		const senders = JSON.parse(c.accounts || '[]').filter(a => !disabled.has(a))
 		let neutral = null
+		// Con «todos los números» la persona sí recibe varios mensajes de este envío (uno de cada número);
+		// lo de «máximo uno en 24 h» solo cuenta los de otros envíos
+		const recentOther = db.prepare("SELECT 1 FROM campaign_items WHERE phone = ? AND campaign_id != ? AND status IN ('sent', 'sending') AND sent_at > ? LIMIT 1")
 		for (const it of cands) {
+			if (c.all_senders) {
+				if (it.for_account !== acc) continue
+				if (!goodLocalTime(it.phone, ...hoursOf(c))) { why.hour++; continue }
+				if (!c.forced && recentOther.get(it.phone, c.id, since)) { why.recent++; continue }
+				return it
+			}
 			if (c.skip_chats) {
 				const withChat = chatAccounts(it.phone)
 				// Todos los números del envío ya platicaron con este cliente → se brinca
