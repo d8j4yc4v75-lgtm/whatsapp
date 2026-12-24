@@ -1,0 +1,1779 @@
+# coloquial | pulido de usted. Con estas frases aprendió la IA (scripts/ia) y también salen al instante si escribes una igual
+¿Ya pagó? | ¿Me confirma si ya pudo realizar su pago, por favor?
+¿Ya hizo el depósito? | ¿Me confirma si ya realizó el depósito, por favor?
+¿Ya depositó o todavía no? | ¿Me puede confirmar si ya realizó su depósito o si aún está pendiente?
+¿Qué pasó con su pago? | ¿Me podría comentar qué pasó con su pago? Sigo al pendiente.
+¿Siempre sí va a pagar hoy? | ¿Me confirma si podrá realizar su pago el día de hoy?
+¿Hoy sí va a poder? | ¿Me confirma si el día de hoy le será posible realizar su pago?
+¿Cómo va con su pago? | ¿Cómo va con su pago? Quedo al pendiente de su confirmación.
+¿Entonces cuándo me paga? | ¿Me podría indicar qué día realizará su pago, por favor?
+¿Para cuándo tengo su pago? | ¿Para qué fecha podríamos contar con su pago?
+¿A qué hora va a hacer el depósito? | ¿Me podría indicar a qué hora realizará el depósito, por favor?
+¿A qué hora me hace la transferencia? | ¿A qué hora le sería posible realizar la transferencia?
+¿Va a pagar en la mañana o en la tarde? | ¿Me confirma si realizará su pago por la mañana o por la tarde?
+¿Cuánto va a pagar? | ¿Me podría confirmar qué monto va a cubrir?
+¿Cuánto puede dar? | ¿Qué cantidad le sería posible cubrir?
+¿Cuánto puede dar hoy? | ¿Qué cantidad le sería posible cubrir el día de hoy?
+¿Cuánto tiene ahorita? | ¿Con qué cantidad cuenta en este momento para su pago?
+¿Cuánto puede abonar esta semana? | ¿Qué cantidad le sería posible abonar esta semana?
+¿Puede pagar algo hoy? | ¿Le sería posible realizar algún pago el día de hoy?
+¿Puede dar 500 hoy? | ¿Le sería posible cubrir $500 el día de hoy?
+¿Puede pagar 1000 hoy y 1000 el viernes? | ¿Le sería posible cubrir $1,000 el día de hoy y $1,000 el viernes?
+¿Me puede dar la mitad hoy y la otra mitad el lunes? | ¿Le sería posible cubrir la mitad el día de hoy y la otra mitad el lunes?
+¿Va a pagar completo o en partes? | ¿Me confirma si realizará el pago completo o en partes?
+¿Cuándo puede pagar el resto? | ¿En qué fecha le sería posible cubrir el resto?
+¿Cuándo me da lo que falta? | ¿En qué fecha podría cubrir el monto pendiente?
+¿Qué día le pagan? | ¿Qué día recibe su pago, para programar su abono en esa fecha?
+¿Le pagan por quincena o por semana? | ¿Me podría indicar si recibe su sueldo por quincena o por semana?
+¿Cada cuándo le pagan en su trabajo? | ¿Cada cuánto recibe su sueldo? Así podemos ajustar las fechas de pago.
+¿Le queda bien pagar los días 15? | ¿Le parece bien programar su pago para los días 15 de cada mes?
+¿Le queda bien el viernes? | ¿Le parece bien el viernes?
+¿Puede el sábado? | ¿Le sería posible el sábado?
+¿Hoy en la tarde puede? | ¿Le sería posible hoy por la tarde?
+¿Me va a poder pagar el lunes? | ¿Me confirma si el lunes podrá realizar su pago?
+¿Sí me va a depositar los 1500 el viernes? | ¿Me confirma si el viernes podrá depositar los $1,500?
+¿Qué pasó? No me depositó los 800. | ¿Me podría comentar qué pasó? Aún no veo reflejado su depósito de $800.
+¿Ya cobró? | ¿Me confirma si ya recibió su sueldo?
+¿Ya le depositaron su quincena? | ¿Me confirma si ya le depositaron su quincena?
+¿Pudo conseguir el dinero? | ¿Le fue posible reunir el dinero para su pago?
+¿Ya juntó lo del pago? | ¿Ya logró reunir el monto de su pago?
+¿Quién va a hacer el pago, usted o su esposo? | ¿Me podría confirmar quién realizará el pago, usted o su esposo?
+¿A nombre de quién salió el depósito? | ¿Me podría indicar a nombre de quién salió el depósito, por favor?
+¿De qué banco lo mandó? | ¿Me podría indicar desde qué banco realizó el envío?
+¿De qué cuenta me transfirió? | ¿Me podría indicar desde qué cuenta realizó la transferencia?
+¿A qué cuenta depositó? | ¿Me podría confirmar a qué cuenta realizó el depósito, por favor?
+¿Dónde pagó? | ¿Me podría indicar en dónde realizó su pago?
+¿En qué Oxxo depositó? | ¿Me podría indicar en qué Oxxo realizó el depósito?
+¿Cuándo hizo el pago? | ¿Me podría indicar en qué fecha realizó el pago?
+¿Cuánto depositó? | ¿Me podría confirmar qué cantidad depositó, por favor?
+¿Fueron 1200 o 1500? | ¿Me podría confirmar si el pago fue de $1,200 o de $1,500?
+¿Pagó hoy o ayer? | ¿Me podría confirmar si realizó el pago hoy o ayer?
+Mándeme el comprobante. | ¿Me podría compartir su comprobante de pago, por favor?
+Mándeme el comprobante cuando lo haga, por favor. | En cuanto realice su pago, compártame el comprobante por este medio, por favor.
+Cuando pague me manda foto del ticket. | Cuando realice su pago, por favor compártame una foto del ticket.
+No me ha mandado el comprobante. | Aún no recibo su comprobante. ¿Me lo podría compartir, por favor?
+El comprobante no se ve bien, mándemelo otra vez. | El comprobante no se alcanza a ver bien. ¿Me lo podría enviar de nuevo, por favor?
+La foto salió borrosa. | La foto salió un poco borrosa. ¿Me la podría enviar de nuevo, por favor?
+No se ve la fecha en el ticket. | En el ticket no se alcanza a ver la fecha. ¿Me podría enviar otra foto, por favor?
+Necesito el comprobante para poder registrar su pago. | Para registrar su pago necesito el comprobante. ¿Me lo podría compartir, por favor?
+Sin comprobante no le puedo registrar el pago. | Para poder registrar su pago es necesario contar con el comprobante. ¿Me lo comparte, por favor?
+Guarde su ticket. | Le recomiendo conservar su ticket como respaldo de su pago.
+Guarde bien el ticket por cualquier cosa. | Le recomiendo conservar su ticket para cualquier aclaración.
+Me falta el comprobante del pago de ayer. | Me falta su comprobante del pago de ayer. ¿Me lo podría compartir, por favor?
+Ese comprobante ya me lo había mandado. | Este comprobante ya lo había recibido anteriormente. ¿Me podría compartir el del nuevo pago, por favor?
+Ese comprobante es del mes pasado. | El comprobante que me compartió corresponde al mes pasado. ¿Me podría enviar el más reciente, por favor?
+Mándeme captura de la transferencia. | ¿Me podría compartir una captura de la transferencia, por favor?
+Mándeme la clave de rastreo. | ¿Me podría compartir la clave de rastreo de la transferencia, por favor?
+Necesito la clave de rastreo para buscar su pago. | Para localizar su pago necesito la clave de rastreo. ¿Me la podría compartir, por favor?
+¿Me manda el folio? | ¿Me podría compartir el folio, por favor?
+Ya me llegó su comprobante, gracias. | Ya recibí su comprobante, muchas gracias.
+Ya recibí su comprobante, lo reviso y le aviso. | Recibí su comprobante, muchas gracias. Lo reviso y le confirmo en cuanto quede registrado.
+Lo checo y le aviso. | Permítame revisarlo y le confirmo.
+Deme chance de checarlo. | Permítame un momento para revisarlo, por favor.
+Ahorita lo reviso y le digo. | En un momento lo reviso y le confirmo.
+No me aparece su pago. | Por el momento no veo reflejado su pago.
+No me aparece su pago, mándeme foto del ticket. | Por el momento no veo reflejado su pago. ¿Me comparte una foto de su ticket para revisarlo, por favor?
+Todavía no cae su pago. | Su pago aún no se ve reflejado. En cuanto aparezca, le confirmo.
+No ha caído el depósito. | El depósito aún no se ve reflejado. ¿Me podría compartir su comprobante, por favor?
+Ya revisé y no hay ningún pago suyo. | Ya revisé y por el momento no aparece ningún pago a su nombre. ¿Me podría compartir su comprobante, por favor?
+Me dijo que ya había pagado y no aparece nada. | Me comentó que ya había realizado su pago; sin embargo, aún no aparece registrado. ¿Me comparte su comprobante para revisarlo, por favor?
+Quedó de depositar ayer y no hay nada. | Habíamos acordado su depósito para el día de ayer y aún no lo veo reflejado. ¿Me podría comentar qué pasó?
+Me dijo que hoy en la mañana y no veo nada. | Me comentó que realizaría su pago hoy por la mañana y aún no lo veo reflejado. ¿Me confirma si ya lo realizó?
+Las transferencias caen luego luego, por eso le pregunto. | Las transferencias suelen reflejarse de inmediato, por eso me permito preguntarle.
+Los depósitos en Oxxo tardan un día en reflejarse. | Los depósitos realizados en Oxxo pueden tardar un día en verse reflejados.
+A veces tarda, mañana lo vuelvo a checar. | En ocasiones tarda en reflejarse. Mañana lo reviso de nuevo y le confirmo.
+Ya cayó su pago, gracias. | Su pago ya se ve reflejado. ¡Muchas gracias!
+Ya quedó su pago de 1500. | Le confirmo que su pago de $1,500 ya quedó registrado. ¡Muchas gracias!
+Ya vi su pago, gracias. | Ya veo reflejado su pago. ¡Muchas gracias!
+Ya cayeron los 700. | Le confirmo que ya se reflejó su pago de $700. ¡Muchas gracias!
+Solo me cayeron 500, faltan 300. | Solo se reflejaron $500, por lo que quedan pendientes $300.
+Me depositó de menos. | El depósito que recibí es por un monto menor al acordado. ¿Me podría apoyar con la diferencia, por favor?
+Le faltaron 200 pesos. | Quedaron pendientes $200. ¿Me podría confirmar cuándo le sería posible cubrirlos?
+Depositó a otra cuenta. | El depósito se realizó a una cuenta diferente. ¿Me podría compartir su comprobante para revisarlo, por favor?
+Esa cuenta no es de nosotros. | La cuenta a la que realizó el depósito no corresponde a nosotros. Le comparto los datos correctos en un momento.
+Su transferencia fue rechazada. | Su transferencia aparece como rechazada. ¿Me podría confirmar con su banco, por favor?
+Pregunte en su banco. | Le sugiero consultarlo directamente con su banco.
+Hable a su banco para que le digan qué pasó con la transferencia. | Le sugiero comunicarse con su banco para que le informen el estado de la transferencia.
+Le recuerdo su pago de hoy. | Le recuerdo que el día de hoy corresponde su pago. Quedo al pendiente.
+Le recuerdo que hoy le toca pagar. | Le recuerdo que el día de hoy corresponde su pago. Quedo al pendiente de su confirmación.
+Le recuerdo que mañana es su pago de 1800. | Le recuerdo que el día de mañana corresponde su pago de $1,800. Quedo al pendiente.
+Acuérdese que el viernes le toca. | Le recuerdo que el viernes corresponde su pago.
+No se le vaya a pasar el pago de mañana. | Le recuerdo su pago programado para el día de mañana. Cualquier duda, quedo a sus órdenes.
+Hoy vence su pago. | Le recuerdo que su pago vence el día de hoy.
+Hoy es el último día para pagar. | Le recuerdo que hoy es el último día para realizar su pago.
+Mañana vence su promoción. | Le informo que su promoción vence el día de mañana.
+Su pago venció ayer. | Le informo que su pago venció el día de ayer. ¿Me podría indicar cuándo le será posible realizarlo?
+Tiene un pago atrasado. | Le informo que tiene un pago atrasado. ¿Me podría indicar cuándo le sería posible ponerse al corriente?
+Tiene dos pagos vencidos. | Le informo que tiene dos pagos vencidos. ¿Cuándo le sería posible ponerse al corriente?
+Ya lleva tres meses sin pagar. | Su cuenta registra tres meses sin pagos. ¿Le parece si buscamos una opción para ponerse al corriente?
+Debe dos quincenas. | Le informo que tiene dos quincenas pendientes de pago.
+Le escribo para recordarle su pago. | Me comunico para recordarle su pago. Quedo al pendiente.
+Solo paso a recordarle que mañana es su fecha de pago. | Solo me comunico para recordarle que mañana es su fecha de pago.
+Espero su pago hoy. | Quedo en espera de su pago el día de hoy.
+Quedo en espera de su pago. | Quedo en espera de su pago. Muchas gracias.
+Quedo pendiente. | Quedo al pendiente.
+Ahí me avisa cuando quede. | Por favor, avíseme cuando quede listo.
+Avíseme cuando haya depositado. | Por favor, avíseme en cuanto haya realizado su depósito.
+Me avisa por aquí cuando pague. | Por favor, confírmeme por este medio en cuanto realice su pago.
+Cualquier cosa me avisa. | Cualquier duda o comentario, quedo a sus órdenes.
+Cualquier cosa aquí estoy. | Cualquier duda, estoy a sus órdenes por este medio.
+Podríamos dividirlo en dos pagos de 2000. | Podemos dividir el monto en dos pagos de $2,000 cada uno para facilitarle el cumplimiento de su compromiso.
+Lo podemos hacer en cuatro pagos. | Podemos dividirlo en cuatro pagos para que le resulte más cómodo.
+Se lo puedo partir en dos. | Puedo dividirle el monto en dos pagos.
+Si quiere lo hacemos en pagos semanales. | Si le parece bien, podemos dividirlo en pagos semanales.
+Puede pagar 600 por semana. | Puede realizar pagos de $600 por semana.
+¿Le parece bien pagar 1000 cada quincena? | ¿Le parece bien realizar pagos de $1,000 cada quincena?
+Podemos hacerle un plan de pagos. | Podemos prepararle un plan de pagos que se ajuste a sus posibilidades.
+Le puedo dar hasta el viernes. | Puedo otorgarle como fecha límite el viernes.
+Le doy hasta el día 20. | Puedo otorgarle como fecha límite el día 20.
+Le doy chance hasta mañana. | Puedo esperar su pago hasta el día de mañana.
+Le doy otra semana. | Puedo otorgarle una semana más para realizar su pago.
+Le puedo dar tres días más. | Puedo otorgarle tres días más para realizar su pago.
+Quedamos en 1200 el viernes. | Entonces quedamos en un pago de $1,200 para el viernes. Quedo al pendiente.
+Entonces quedamos en que paga el lunes. | Entonces quedamos en que realizará su pago el lunes. Quedo al pendiente.
+Entonces lo anoto para el jueves. | Entonces lo dejo registrado para el jueves. Quedo al pendiente.
+Ya lo anoté para el martes. | Ya quedó registrado su pago para el martes. Muchas gracias.
+Lo dejo para el día 30 entonces. | De acuerdo, lo dejo registrado para el día 30.
+Sí, está bien, paga la mitad y la mitad. | De acuerdo, puede cubrirlo en dos partes iguales.
+Con 500 lo dejo al corriente. | Con un pago de $500 su cuenta queda al corriente.
+Con 2500 liquida todo. | Con un pago de $2,500 liquida la totalidad de su adeudo.
+Con ese pago ya termina. | Con ese pago concluye su compromiso.
+Le falta un pago y ya acaba. | Le queda un solo pago para concluir su compromiso.
+Le faltan tres pagos de 900 y ya termina. | Le quedan tres pagos de $900 cada uno y con eso concluye su compromiso.
+Ya nada más debe 700. | Su saldo pendiente es de únicamente $700.
+Ya casi termina de pagar. | Ya está muy cerca de concluir sus pagos.
+Si paga hoy se queda en 3000. | Si realiza su pago el día de hoy, el monto queda en $3,000.
+El convenio queda en cinco pagos de 1000. | El convenio queda en cinco pagos de $1,000 cada uno.
+Son seis pagos de 850. | Son seis pagos de $850 cada uno.
+Tiene que pagar mínimo 1000. | El pago mínimo es de $1,000.
+Lo menos que puede pagar es 400. | El monto mínimo que puede cubrir es de $400.
+Necesito que pague mínimo la mitad. | Para poder continuar, es necesario cubrir al menos la mitad del monto.
+Tiene que dar un anticipo de 1000. | Para iniciar el convenio se requiere un anticipo de $1,000.
+Primero tiene que dar el enganche. | Para comenzar, es necesario cubrir primero el enganche.
+Si se atrasa se cancela el convenio. | Le comento que, si hay un atraso en sus pagos, el convenio se cancela.
+Si no paga mañana pierde el descuento. | Le informo que, si no se realiza el pago el día de mañana, se pierde el descuento.
+Le respeto el descuento hasta el viernes. | Puedo respetarle el descuento hasta el viernes.
+El descuento es solo si paga completo. | El descuento aplica únicamente si realiza el pago completo.
+Le hago un descuento del 30% si liquida hoy. | Si liquida el día de hoy, puedo aplicarle un descuento del 30%.
+Le puedo quitar los intereses si liquida este mes. | Si liquida este mes, puedo apoyarle con la eliminación de los intereses.
+Le quito los recargos si paga el lunes. | Si realiza su pago el lunes, puedo eliminarle los recargos.
+Déjeme ver si le pueden autorizar un descuento. | Permítame consultar si es posible autorizarle un descuento.
+Voy a preguntar si se puede y le aviso. | Voy a consultar si es posible y le confirmo.
+Me autorizaron que pague 3500 en una sola exhibición. | Me autorizaron que pueda liquidar con $3,500 en una sola exhibición.
+Le consigo un mejor descuento si paga de contado. | Si realiza el pago de contado, puedo gestionarle un mejor descuento.
+Es lo más que le puedo ofrecer. | Es la mejor opción que puedo ofrecerle por el momento.
+No le puedo dar más descuento. | Por el momento no me es posible ofrecerle un descuento mayor.
+Ya no puedo bajarle más. | Ya no me es posible reducir más el monto.
+No se puede, tiene que ser completo. | No es posible hacerlo en partes; el pago debe ser completo.
+No puedo aceptarle menos de 800. | No me es posible aceptar un pago menor a $800.
+Eso es muy poquito, necesito que dé más. | El monto que me propone es menor al que necesitamos. ¿Le sería posible aumentar un poco la cantidad?
+Con 100 pesos no hacemos nada. | Con $100 no sería suficiente para avanzar con su cuenta. ¿Le sería posible cubrir una cantidad mayor?
+¿Le paso los datos para depositar? | ¿Le comparto los datos para realizar su depósito?
+Ahorita le paso la cuenta. | En un momento le comparto los datos de la cuenta.
+Ahí le va el número de cuenta. | Le comparto el número de cuenta.
+Le paso la CLABE. | Le comparto la CLABE para su transferencia.
+Es la misma cuenta de siempre. | Es la misma cuenta que ha utilizado en sus pagos anteriores.
+La cuenta cambió, no deposite a la anterior. | Le informo que la cuenta cambió. Por favor, ya no deposite a la anterior.
+Ya no deposite en esa cuenta, ya no existe. | Le pido por favor no depositar en esa cuenta, ya que no está activa.
+Ponga su nombre en la referencia. | Por favor, anote su nombre en la referencia.
+En el concepto ponga su nombre completo. | En el concepto de pago, por favor anote su nombre completo.
+Puede pagar en Oxxo o por transferencia. | Puede realizar su pago en Oxxo o por transferencia, como le resulte más cómodo.
+Puede depositar en cualquier Oxxo. | Puede realizar su depósito en cualquier tienda Oxxo.
+En Oxxo le cobran comisión. | Le comento que en Oxxo le cobran una comisión por el depósito.
+¿Cómo prefiere pagar, Oxxo o transferencia? | ¿Cómo prefiere realizar su pago, en Oxxo o por transferencia?
+¿Puede hacer transferencia? | ¿Le sería posible realizar una transferencia?
+¿Tiene app del banco? | ¿Cuenta con la aplicación de su banco para realizar la transferencia?
+Le mando la referencia para que pague. | Le comparto la referencia para que pueda realizar su pago.
+La referencia vence hoy. | Le informo que la referencia vence el día de hoy.
+Esa referencia ya venció, le mando otra. | Esa referencia ya venció. En un momento le comparto una nueva.
+¿Si le llegó la referencia? | ¿Me confirma si recibió la referencia, por favor?
+¿Le llegaron los datos? | ¿Me confirma si recibió los datos, por favor?
+¿A qué correo le mando la información? | ¿A qué correo le envío la información?
+¿Me pasa su correo? | ¿Me podría compartir su correo electrónico, por favor?
+No aceptamos efectivo. | Por el momento no recibimos pagos en efectivo.
+También puede venir a la oficina a pagar. | También puede acudir a la oficina para realizar su pago.
+La oficina está abierta de 9 a 6. | El horario de la oficina es de 9 a 6.
+Los sábados cerramos a las 2. | Los sábados cerramos a las 2.
+No abrimos los domingos. | Los domingos no abrimos.
+El pago tiene que ser antes de las 5 para que se refleje hoy. | Para que su pago se refleje el día de hoy, es necesario realizarlo antes de las 5.
+Debe 4300. | Su saldo pendiente es de $4,300.
+Su deuda es de 6200 con intereses. | Su adeudo es de $6,200, incluyendo intereses.
+Ya con los intereses son 5100. | Con los intereses, el total es de $5,100.
+Al día de hoy debe 3850. | Al día de hoy, su saldo es de $3,850.
+Le mando su estado de cuenta. | Le comparto su estado de cuenta.
+Ahí viene todo desglosado. | Ahí encontrará el desglose completo.
+Los intereses son por el atraso. | Los intereses corresponden al atraso en los pagos.
+Cada día que pasa le sube más. | Le comento que el saldo aumenta con cada día de atraso.
+Le siguen corriendo intereses. | Le comento que se siguen generando intereses sobre su saldo.
+Si no paga se le van a juntar los pagos. | Le comento que, si no realiza el pago, se le acumularán los siguientes.
+Deje reviso cuánto debe. | Permítame revisar su saldo.
+Deje checo su saldo y le digo. | Permítame revisar su saldo y se lo confirmo.
+El crédito es del 2021. | El crédito corresponde al año 2021.
+Es de la tarjeta que sacó en Coppel. | Corresponde a la tarjeta que tramitó en Coppel.
+Es del préstamo que pidió en marzo. | Corresponde al préstamo que solicitó en marzo.
+Es de una cuenta que tenía con Telcel. | Corresponde a una cuenta que tenía con Telcel.
+Usted firmó un contrato. | En el expediente contamos con un contrato firmado por usted.
+Aquí tengo su expediente. | Aquí tengo a la vista su expediente.
+Ese pago ya se lo descontamos. | Ese pago ya se descontó de su saldo.
+Ese pago no lo tengo registrado. | Ese pago no aparece en mi registro. ¿Me podría compartir el comprobante, por favor?
+Ya está liquidada su cuenta. | Le confirmo que su cuenta ya está liquidada.
+Ya no debe nada. | Le confirmo que ya no tiene ningún adeudo pendiente.
+Su carta de liberación tarda cinco días. | Su carta de liberación tarda cinco días en estar lista.
+En cuanto termine de pagar le mando su carta finiquito. | En cuanto concluya sus pagos, le envío su carta finiquito.
+Quedó de pagar ayer. | Habíamos acordado su pago para el día de ayer. ¿Me podría comentar qué pasó?
+Quedó de pagar el viernes y no pagó. | Habíamos acordado su pago para el viernes y no se realizó. ¿Me podría comentar qué pasó?
+No cumplió con su pago. | No se registró el pago que habíamos acordado. ¿Me podría comentar qué pasó?
+Ya van dos veces que me queda mal. | Es la segunda ocasión en que no se cumple la fecha acordada. ¿Hay alguna situación en la que pueda apoyarle?
+Siempre me dice lo mismo y no paga. | Hemos acordado varias fechas y los pagos no se han realizado. Le agradecería definir una fecha que sí le sea posible cumplir.
+Ya me había dicho eso la semana pasada. | La semana pasada me comentó lo mismo. ¿Me podría confirmar una fecha definitiva, por favor?
+Le he dado muchas oportunidades. | Le hemos brindado varias oportunidades para regularizar su cuenta.
+Ya le di tres prórrogas. | Ya le hemos otorgado tres prórrogas.
+No me puede estar dando largas. | Le agradecería que me confirmara una fecha definitiva para su pago.
+Necesito una fecha segura. | Necesito que me confirme una fecha segura para su pago, por favor.
+Necesito que me diga algo. | Le agradecería mucho que me diera una respuesta.
+Dígame una fecha pero que sí la cumpla. | Le agradecería que me indicara una fecha que realmente pueda cumplir.
+Sea sincero, ¿va a poder pagar o no? | Con toda confianza, ¿me confirma si le será posible realizar el pago?
+¿Qué pasó? Quedamos en algo. | ¿Me podría comentar qué pasó? Teníamos un acuerdo.
+No me ha contestado. | Aún no recibo su respuesta. ¿Me podría confirmar, por favor?
+Le he estado marcando y no contesta. | He intentado comunicarme con usted por teléfono sin éxito. ¿En qué horario podría atenderme?
+Ya le marqué varias veces. | Le he llamado en varias ocasiones sin lograr comunicarme. ¿Me indica a qué hora puedo llamarle?
+¿Por qué no contesta? | He intentado comunicarme con usted. ¿Me podría responder por este medio, por favor?
+¿Por qué me deja en visto? | Veo que ya leyó mi mensaje. ¿Me podría dar una respuesta, por favor?
+Conteste por favor. | Le agradecería mucho su respuesta.
+No me ignore. | Le agradecería mucho que me respondiera por este medio.
+No se esconda, vamos a arreglarlo. | Le invito a que nos comuniquemos para encontrar juntos una solución.
+Mejor dígame la verdad para ver cómo le hacemos. | Le agradecería que me comentara su situación con toda confianza para buscar juntos una alternativa.
+Ya no me diga que mañana. | Le agradecería que me confirmara una fecha definitiva, ya que la hemos pospuesto en varias ocasiones.
+Ya no puedo esperar más. | Por el momento ya no me es posible extender más el plazo.
+Ya se pasó la fecha. | La fecha acordada ya pasó.
+Ya lleva cinco días de atraso. | Su pago presenta cinco días de atraso.
+Estoy esperando su pago desde el lunes. | Sigo en espera de su pago desde el lunes.
+Me están pidiendo resultados y usted no paga. | Necesito registrar un avance en su cuenta. ¿Me podría confirmar cuándo realizará su pago?
+Póngase al corriente para que no le cobren más. | Le sugiero ponerse al corriente para evitar que se generen más cargos.
+Le conviene pagar antes. | Le conviene realizar su pago antes.
+Le conviene más liquidar de una vez. | Le resulta más conveniente liquidar en un solo pago.
+Entre más tarde pague más va a deber. | Le comento que, mientras más tiempo pase, mayor será el saldo.
+Ya no le puedo dar más tiempo. Si no paga hoy, se va a jurídico. | Por el momento ya no me es posible darle más tiempo. Le informo que, si no se registra su pago el día de hoy, su cuenta pasará al área jurídica.
+Su cuenta ya va a pasar a jurídico. | Le informo que su cuenta está por pasar al área jurídica.
+Su cuenta ya pasó a jurídico. | Le informo que su cuenta ya fue turnada al área jurídica.
+Si no paga lo van a reportar a Buró. | Le informo que, si no se realiza el pago, el atraso puede reportarse a Buró de Crédito.
+Ya aparece en Buró de Crédito. | Le informo que el adeudo ya aparece registrado en Buró de Crédito.
+Pagando se le quita del Buró. | Al regularizar su pago, se solicita la actualización de su registro en Buró de Crédito.
+Lo va a visitar un gestor. | Le informo que un gestor podría visitarle para dar seguimiento a su cuenta.
+Mañana va un compañero a su domicilio. | Le informo que el día de mañana un compañero acudirá a su domicilio.
+Si no recibo su pago voy a tener que cancelar el convenio. | Le informo que, si no recibo su pago, será necesario cancelar el convenio.
+Se le cancela el plan si no paga el lunes. | Le informo que, si no se registra su pago el lunes, el plan se cancelará.
+Es la última oportunidad que le puedo dar. | Es la última oportunidad que me es posible ofrecerle.
+Es el último aviso. | Le informo que este es el último aviso.
+Hoy se cierra el corte y necesito su pago. | El día de hoy es el corte, por lo que necesito registrar su pago.
+Si no paga hoy ya no le respetan el convenio. | Le informo que, si no realiza el pago el día de hoy, el convenio ya no podrá respetarse.
+Evítese problemas y pague. | Le invito a regularizar su pago y así evitar mayores inconvenientes.
+Evite que le sigan llamando. | Al regularizar su pago, dejará de recibir llamadas de seguimiento.
+Entiendo, no se preocupe. | Le entiendo, no se preocupe.
+No se preocupe, lo vemos después. | No se preocupe, lo revisamos más adelante.
+No hay problema, lo cambio para el lunes. | No hay ningún problema, lo cambio para el lunes.
+Entiendo que está difícil pero necesito que me apoye con algo. | Entiendo que la situación es complicada; aun así, le agradecería que me apoyara con algún pago.
+Entiendo que no tiene trabajo, podemos ver un pago más chico. | Entiendo que por el momento no cuenta con trabajo. Podemos revisar un pago más pequeño que se ajuste a sus posibilidades.
+Lamento lo de su familiar. | Lamento mucho lo de su familiar. Le mando un abrazo.
+Siento mucho lo que está pasando. | Lamento mucho la situación por la que está pasando.
+Que se mejore pronto. | Le deseo una pronta recuperación.
+Ojalá se componga su situación. | Espero de corazón que su situación mejore pronto.
+Lo comprendo, pero también entiéndame a mí. | Lo comprendo, y le agradecería también su comprensión.
+Tómese su tiempo y me avisa. | Tómese su tiempo, por favor, y me avisa.
+Yo le quiero ayudar pero necesito que ponga de su parte. | Mi intención es ayudarle, y para lograrlo también necesito su apoyo.
+Vamos a buscarle una solución. | Vamos a buscar juntos una solución.
+Dígame cómo le puedo ayudar. | ¿En qué puedo ayudarle?
+¿Qué le parece si empieza con algo chico? | ¿Qué le parece si comenzamos con un pago pequeño?
+Pague lo que pueda, aunque sea poquito. | Puede realizar el pago que le sea posible, aunque sea una cantidad pequeña.
+Lo que pueda dar ayuda. | Cualquier cantidad que le sea posible cubrir ayuda a disminuir su saldo.
+Aunque sea abone algo para que no se atrase más. | Le sugiero realizar al menos un abono para evitar un mayor atraso.
+Haga el esfuerzo por favor. | Le agradecería mucho su esfuerzo para realizar el pago.
+Écheme la mano con ese pago. | Le agradecería mucho su apoyo con ese pago.
+Ayúdeme con el pago para que no se le cancele el convenio. | Le agradecería su apoyo con el pago para conservar su convenio.
+Ya con eso se quita de problemas. | Con eso queda resuelta su situación.
+¿Le puedo marcar? | ¿Le puedo llamar en este momento?
+¿A qué hora le marco? | ¿A qué hora le puedo llamar?
+¿Me puede contestar la llamada? | ¿Me podría atender la llamada, por favor?
+Le marco en la tarde. | Le llamo por la tarde.
+Le marco al rato. | Le llamo más tarde.
+Le marco en 10 minutos. | Le llamo en 10 minutos.
+Le marco mañana a las 11. | Le llamo mañana a las 11.
+Márqueme cuando pueda. | Por favor, llámeme cuando le sea posible.
+No escucho, mejor escríbame. | No se escucha bien. ¿Me podría escribir por este medio, por favor?
+Se cortó la llamada. | Se cortó la llamada. ¿Le puedo marcar de nuevo?
+Ando ocupado, al rato le contesto. | En este momento me encuentro ocupado. Más tarde le respondo.
+Estoy en una junta, ahorita le marco. | En este momento estoy en una junta. En cuanto termine le llamo.
+Ya salí, mañana lo atiendo. | Mi horario de atención ya concluyó. Mañana le atiendo con gusto.
+Contesto de 9 a 7. | Mi horario de atención es de 9 a 7.
+Disculpe que le escriba tan temprano. | Una disculpa por escribirle tan temprano.
+Perdón por la hora. | Una disculpa por la hora.
+¿Lo agarro ocupado? | ¿Le llamo en buen momento?
+¿Tiene un minuto? | ¿Me permite un minuto, por favor?
+¿Podemos hablar? | ¿Podríamos hablar un momento?
+Buenas tardes, señora, le marco para ver lo de su adeudo. ¿Tiene un minuto? | Buenas tardes, señora. Me comunico con usted para dar seguimiento a su adeudo. ¿Tiene un minuto para platicarlo?
+¿Hablo con la señora Martha? | ¿Tengo el gusto de hablar con la señora Martha?
+¿Usted es Juan Pérez? | ¿Tengo el gusto de hablar con Juan Pérez?
+¿Es el número de Roberto? | ¿Este es el número de Roberto?
+¿Conoce a la señora Lucía? | ¿Me podría confirmar si conoce a la señora Lucía?
+¿Me puede pasar con ella? | ¿Me podría comunicar con ella, por favor?
+¿Me la puede comunicar? | ¿Me la podría comunicar, por favor?
+¿A qué hora la encuentro? | ¿En qué horario la puedo localizar?
+Dígale que me hable. | ¿Podría pedirle que se comunique conmigo, por favor?
+Dígale que le hablé. | ¿Podría avisarle que me comuniqué, por favor?
+Pásele el recado. | ¿Me haría el favor de darle el recado?
+¿Usted qué es de él? | ¿Me podría indicar qué parentesco tiene con él?
+Soy el licenciado Ramírez. | Soy el licenciado Ramírez, a sus órdenes.
+Soy el gestor de su cuenta. | Soy el gestor asignado a su cuenta.
+Le hablo de parte de Falabella. | Me comunico de parte de Falabella.
+Le escribo del despacho por su cuenta. | Me comunico del despacho para dar seguimiento a su cuenta.
+Le hablo por lo de su crédito. | Me comunico con usted respecto a su crédito.
+Le escribo por lo de su adeudo. | Me comunico con usted para dar seguimiento a su adeudo.
+Este es mi número nuevo. | Le comparto mi nuevo número.
+Cambié de número, guárdelo. | Cambié de número. Le agradecería guardar este nuevo contacto.
+Le escribo de otro número porque el otro no sirve. | Le escribo desde otro número, ya que el anterior no está disponible.
+Este es el WhatsApp de la oficina. | Este es el WhatsApp de la oficina.
+Una disculpa, número equivocado. | Le ofrezco una disculpa, me equivoqué de número.
+Perdón, no era para usted. | Una disculpa, el mensaje no era para usted.
+Ese mensaje no era para usted, bórrelo. | Una disculpa, ese mensaje no era para usted. Le agradecería omitirlo.
+Entonces quito su número de la lista. | De acuerdo, retiro su número de nuestro registro.
+Ya no le vuelvo a escribir. | De acuerdo, no volveremos a escribirle.
+¿Tiene otro número donde lo pueda localizar? | ¿Cuenta con otro número en el que pueda localizarle?
+¿Este número es de usted? | ¿Me confirma si este número es de usted, por favor?
+Confírmeme sus datos. | ¿Me podría confirmar sus datos, por favor?
+¿Me confirma su dirección? | ¿Me podría confirmar su dirección, por favor?
+¿Sigue viviendo en el mismo domicilio? | ¿Me confirma si continúa viviendo en el mismo domicilio?
+¿Todavía trabaja en el mismo lugar? | ¿Me confirma si continúa trabajando en el mismo lugar?
+Ok, gracias. | De acuerdo, muchas gracias.
+Ok, está bien. | De acuerdo, está bien.
+Ok, gracias. Quedo al pendiente. | De acuerdo, muchas gracias. Quedo al pendiente.
+Sale, gracias. | De acuerdo, muchas gracias.
+Va, quedamos así. | De acuerdo, quedamos así.
+Perfecto, gracias. | Perfecto, muchas gracias.
+Listo, ya quedó. | Listo, ya quedó.
+Ya quedó, gracias por pagar. | Ya quedó registrado. Muchas gracias por su pago.
+Gracias por su pago. | Muchas gracias por su pago.
+Gracias por avisar. | Muchas gracias por avisarme.
+Gracias por contestar. | Muchas gracias por su respuesta.
+Gracias por cumplir. | Muchas gracias por su cumplimiento.
+Gracias por la confianza. | Muchas gracias por su confianza.
+Gracias por su paciencia. | Muchas gracias por su paciencia.
+Le agradezco mucho. | Se lo agradezco mucho.
+De nada, para servirle. | Con gusto, estoy para servirle.
+De nada. | Con mucho gusto.
+Igualmente, que tenga buen día. | Igualmente, que tenga un excelente día.
+Que tenga bonita tarde. | Que tenga una excelente tarde.
+Que descanse. | Que descanse.
+Saludos. | Saludos cordiales.
+Nos vemos mañana. | Nos vemos mañana.
+Hasta luego. | Hasta luego, que esté muy bien.
+Está bien, yo le espero. | De acuerdo, yo le espero.
+Aquí lo espero. | Aquí le espero.
+Aquí sigo pendiente. | Sigo al pendiente.
+Entendido. | Entendido.
+Con gusto. | Con mucho gusto.
+Claro que sí. | Claro que sí, con gusto.
+Sí, se puede. | Sí, es posible.
+No, no se puede. | Lamentablemente no es posible.
+No se puede. | Lamentablemente no es posible.
+Sí, sin problema. | Sí, sin ningún problema.
+Yo le aviso. | Yo le confirmo.
+Yo le aviso cualquier cosa. | Yo le aviso cualquier novedad.
+En eso estoy. | Estoy trabajando en ello.
+Ahorita le digo. | En un momento le confirmo.
+Ahorita le contesto. | En un momento le respondo.
+Espéreme tantito. | Permítame un momento, por favor.
+Un momento. | Permítame un momento, por favor.
+Deme 5 minutos. | Permítame 5 minutos, por favor.
+Deje pregunto. | Permítame consultarlo.
+No sé, deje investigo. | Permítame investigarlo y le confirmo.
+Yo no sé de eso, pregunte en la tienda. | No cuento con esa información. Le sugiero consultarlo directamente en la tienda.
+Eso no lo veo yo. | Ese tema no lo atiendo directamente.
+Eso lo ve otra área. | Ese tema lo atiende otra área.
+Lo paso con mi compañero. | Le comunico con mi compañero.
+Mi compañera le va a llamar. | Mi compañera se comunicará con usted.
+Mi supervisor lo tiene que autorizar. | Es necesario que mi supervisor lo autorice.
+No le entendí. | Disculpe, no logré entenderle. ¿Me lo podría explicar de nuevo, por favor?
+No entiendo qué me quiere decir. | Disculpe, no me quedó claro. ¿Me lo podría explicar, por favor?
+Explíqueme bien. | ¿Me lo podría explicar con más detalle, por favor?
+¿Cómo que no debe? | ¿Me podría explicar por qué considera que no tiene adeudo?
+¿Entonces no va a pagar? | ¿Me confirma si no le será posible realizar el pago?
+¿Por qué no va a pagar? | ¿Me podría comentar el motivo por el que no podrá realizar el pago?
+¿Qué problema tiene? | ¿Me podría comentar qué dificultad se le presentó?
+¿Qué pasó? | ¿Me podría comentar qué pasó?
+¿Está seguro? | ¿Me lo confirma, por favor?
+¿Sí o no? | ¿Me lo puede confirmar, por favor?
+¿Me entendió? | ¿Me expliqué bien?
+¿Tiene alguna duda? | ¿Tiene alguna duda en la que pueda ayudarle?
+¿Leyó lo que le mandé? | ¿Me confirma si pudo revisar la información que le envié?
+¿Ya vio mi mensaje? | ¿Me confirma si pudo ver mi mensaje?
+Le mandé la información ayer. | Le envié la información el día de ayer.
+Ya se lo había explicado. | Es la información que le comentaba anteriormente.
+No es cierto, usted me dijo que el lunes. | De acuerdo con lo que platicamos, la fecha era el lunes.
+Usted me dijo otra cosa. | Tenía entendido algo distinto. ¿Me lo podría aclarar, por favor?
+Yo nunca le dije eso. | Creo que hubo una confusión, no fue eso lo que le comenté.
+Hubo un error de mi parte. | Hubo un error de mi parte, le ofrezco una disculpa.
+Me equivoqué en la cantidad, son 1300. | Una disculpa, me equivoqué en la cantidad: son $1,300.
+Me equivoqué, es el jueves, no el viernes. | Una disculpa, me equivoqué: es el jueves, no el viernes.
+Perdón, se me pasó. | Una disculpa, se me pasó.
+Perdón por la tardanza. | Una disculpa por la demora.
+Perdón por no contestar, andaba ocupado. | Una disculpa por no responder antes, me encontraba ocupado.
+Disculpe la molestia. | Una disculpa por la molestia.
+No es para molestarlo. | No es mi intención molestarle.
+No le estoy inventando. | La información que le comparto es la que tengo registrada.
+Es verdad lo que le digo. | Le comparto la información tal como la tengo registrada.
+Yo solo hago mi trabajo. | Mi labor es dar seguimiento a su cuenta y ayudarle a regularizarla.
+No me hable así, yo le estoy hablando con respeto. | Le pido que mantengamos una conversación respetuosa, como lo he hecho con usted.
+No me grite. | Le pido por favor que mantengamos una conversación tranquila.
+No se enoje. | Entiendo su molestia. Permítame ayudarle.
+Tranquilo, lo vamos a resolver. | Le entiendo, vamos a resolverlo.
+Si quiere poner una queja está en su derecho. | Si desea presentar una queja, está en todo su derecho.
+Mándeme su INE por los dos lados. | ¿Me podría enviar su INE por ambos lados, por favor?
+Necesito su comprobante de domicilio. | Necesito su comprobante de domicilio. ¿Me lo podría compartir, por favor?
+Le falta firmar el convenio. | Falta su firma en el convenio.
+Firme y me lo manda escaneado. | Por favor, fírmelo y envíemelo escaneado.
+Léalo bien antes de firmar. | Le sugiero leerlo con calma antes de firmarlo.
+Le mando el convenio para que lo lea. | Le comparto el convenio para que lo revise.
+¿Ya leyó el convenio? | ¿Me confirma si ya pudo revisar el convenio?
+Si está de acuerdo me contesta que sí. | Si está de acuerdo, por favor confírmemelo por este medio.
+¿Está de acuerdo? | ¿Está de acuerdo?
+¿Lo toma o no? | ¿Me confirma si le interesa la propuesta?
+Piénselo y me dice. | Piénselo con calma y me confirma.
+La propuesta es válida hasta el viernes. | La propuesta es válida hasta el viernes.
+Tarda 24 horas en actualizarse. | Tarda 24 horas en actualizarse.
+En 72 horas le mando su carta. | En 72 horas le envío su carta.
+Ya le mandé su carta al correo. | Ya le envié su carta por correo electrónico.
+Cheque su correo, a veces cae en spam. | Por favor, revise su correo; en ocasiones llega a la carpeta de spam.
+¿Le interesa? | ¿Le interesaría?
+¿Todavía le interesa el producto? | ¿Me confirma si aún le interesa el producto?
+Sí hay en existencia. | Sí contamos con existencias.
+Ya no hay, se acabó. | Por el momento está agotado.
+Llega la próxima semana. | Llega la próxima semana.
+Cuesta 850 más envío. | El precio es de $850 más el envío.
+El envío es gratis. | El envío es gratuito.
+Se lo aparto con 200. | Se lo puedo apartar con $200.
+Su pedido sale mañana. | Su pedido se envía el día de mañana.
+Su pedido ya va en camino. | Su pedido ya va en camino.
+¿A dónde se lo mando? | ¿Me podría indicar la dirección de envío, por favor?
+Páseme su dirección completa. | ¿Me podría compartir su dirección completa, por favor?
+Su cita es el martes a las 4. | Su cita es el martes a las 4.
+¿Me confirma la cita de mañana? | ¿Me confirma su cita del día de mañana, por favor?
+Tenemos que cambiar la cita. | Es necesario reprogramar su cita. ¿Qué día le acomoda?
+Ya está listo, puede pasar por él. | Ya está listo. Puede pasar a recogerlo.
+No le puedo hacer el cambio. | Lamentablemente no me es posible realizar el cambio.
+Se lo cambio sin problema. | Con gusto se lo cambio, sin ningún problema.
+Le mando fotos. | Le comparto fotos.
+Ahorita le mando la cotización. | En un momento le envío la cotización.
+Le sale en 1200 todo. | El total es de $1,200.
+Si se lleva dos se lo dejo en 900. | Si se lleva dos, le queda en $900.
+Hola, buen día, ¿ya pudo hacer el pago? | Hola, buen día. ¿Me confirma si ya pudo realizar su pago, por favor?
+Buenas tardes, le recuerdo su pago de hoy de 950. | Buenas tardes. Le recuerdo su pago de $950 correspondiente al día de hoy. Quedo al pendiente.
+Buenos días, ¿cómo está? Le escribo por su pago. | Buenos días, ¿cómo está? Me comunico con usted para dar seguimiento a su pago.
+Buenas noches, disculpe la hora, solo quería saber si ya depositó. | Buenas noches, una disculpa por la hora. ¿Me podría confirmar si ya realizó su depósito?
+Hola, soy Carlos, le escribo por su crédito, ¿tiene un minuto? | Hola, soy Carlos. Me comunico con usted respecto a su crédito. ¿Me permite un minuto, por favor?
+Sí recibí su pago pero faltaron 300, ¿cuándo me los da? | Recibí su pago, muchas gracias. Quedaron pendientes $300. ¿Cuándo le sería posible cubrirlos?
+Está bien, le doy hasta el viernes pero sin falta. | De acuerdo, puedo esperar hasta el viernes; le agradecería cumplir con esa fecha sin falta.
+Le espero hasta el sábado pero ya no me quede mal. | Puedo esperar hasta el sábado. Le agradecería mucho cumplir con esa fecha.
+No puedo quitarle los intereses pero sí le puedo dar más tiempo. | No me es posible quitarle los intereses, pero sí puedo darle más tiempo.
+Pague 700 hoy y el resto el lunes. | Puede cubrir $700 el día de hoy y el resto el lunes.
+Si no puede completo, deposite 400 y el sábado me da lo demás. | Si no le es posible cubrirlo completo, puede depositar $400 y el sábado cubrir el resto.
+Deposite antes de las 6 y me manda el ticket. | Por favor, realice su depósito antes de las 6 y compártame el ticket.
+Haga el pago y me manda el comprobante para mandarle su carta. | En cuanto realice el pago, compártame el comprobante, por favor, para enviarle su carta.
+Le quedan dos pagos, uno el 15 y otro el 30. | Le quedan dos pagos: uno el día 15 y otro el día 30.
+El primer pago es de 1000 y los demás de 500. | El primer pago es de $1,000 y los siguientes son de $500.
+Son 2400, 1200 ahorita y 1200 en 15 días. | El total es de $2,400: $1,200 en este momento y $1,200 en 15 días.
+Ya me autorizaron el descuento, queda en 2800, ¿lo puede pagar hoy? | Ya me autorizaron el descuento: el monto queda en $2,800. ¿Le sería posible cubrirlo el día de hoy?
+No me ha pagado y ya le di tiempo, ¿qué va a pasar? | Aún no se ha registrado su pago y ya le habíamos dado tiempo. ¿Me podría confirmar cuándo lo realizará?
+Yo sé que está enfermo pero ayúdeme con algo. | Entiendo que está delicado de salud. Si le es posible, le agradecería apoyarme con algún pago.
+Le hablé a su trabajo y me dijeron que ya no está ahí. | Me comuniqué a su trabajo y me informaron que ya no labora ahí. ¿Me podría actualizar sus datos, por favor?
+Me contestó su esposa y me dijo que usted me marcaba. | Me respondió su esposa y me comentó que usted se comunicaría conmigo. Quedo al pendiente.
+Ya hablé con mi jefe y sí se puede, pero tiene que pagar hoy. | Ya lo consulté con mi jefe y sí es posible, siempre que realice el pago el día de hoy.
+Si paga antes del 10 le quito 500 pesos. | Si realiza su pago antes del día 10, puedo descontarle $500.
+Ya no le va a llegar el cobro, ya quedó pagado. | Ya no recibirá el cobro, su cuenta ya quedó pagada.
+Oiga, ¿me puede depositar aunque sea la mitad hoy y lo demás el viernes? | ¿Le sería posible depositar la mitad el día de hoy y el resto el viernes, por favor?
+Oiga, ¿y si mejor lo hacemos en tres partes? | ¿Qué le parece si lo dividimos en tres pagos?
+Oiga, ya vi que no me depositó, ¿qué pasó? | Aún no veo reflejado su depósito. ¿Me podría comentar qué pasó?
+Fíjese que todavía no me cae nada. | Le comento que aún no veo reflejado ningún pago.
+Fíjese que sí se puede pero tiene que ser hoy. | Le comento que sí es posible, siempre que se realice el día de hoy.
+Mire, lo que podemos hacer es bajarle el pago a 700. | Lo que podemos hacer es reducir su pago a $700.
+Mire, con que me dé 300 yo le aguanto hasta la otra semana. | Si le es posible cubrir $300, puedo esperarle hasta la próxima semana.
+La mera verdad ya no le puedo ayudar más. | Lamentablemente ya no me es posible apoyarle más.
+La verdad no creo que se lo autoricen. | Considero poco probable que se lo autoricen.
+Pues si no puede, ni modo, lo vemos el mes que entra. | Si por ahora no le es posible, lo revisamos el próximo mes.
+Pues yo le puedo aguantar hasta el lunes. | Puedo esperarle hasta el lunes.
+Ya ve que quedamos en eso. | Es lo que habíamos acordado.
+Ya nomás es que me mande el ticket y listo. | Solo falta que me comparta el ticket y queda listo.
+Nada más le falta pagar 450. | Solo le falta cubrir $450.
+Nada más me confirma y se lo mando. | En cuanto me confirme, se lo envío.
+Ándele, haga un esfuercito. | Le agradecería mucho su esfuerzo.
+¿No que hoy me pagaba? | Me había comentado que realizaría su pago el día de hoy. ¿Me confirma si sigue en pie?
+¿Entonces qué, sí o no? | ¿Me podría confirmar su decisión, por favor?
+¿Entonces sí nos vemos el sábado? | ¿Me confirma si nos vemos el sábado?
+¿Y lo del otro pago qué? | ¿Me podría comentar qué pasó con el otro pago?
+¿Y luego, ya no me dijo nada? | Quedé en espera de su respuesta. ¿Me podría confirmar, por favor?
+No tengo reporte de su pago, si ya lo hizo haga caso omiso. | Por el momento no tengo registrado su pago. Si ya lo realizó, por favor haga caso omiso de este mensaje.
+Si ya pagó, haga caso omiso. | Si ya realizó su pago, por favor haga caso omiso de este mensaje.
+Pague a tiempo para que no le cobren recargos. | Le recomiendo realizar su pago a tiempo para evitar recargos.
+Ya nada más porque es usted le voy a respetar el precio. | En atención a usted, le voy a respetar el precio.
+Le voy a hacer el paro, pero no le diga a nadie. | Le voy a apoyar con esto, y le agradecería su discreción.
+Me urge que me pague. | Necesito contar con su pago lo antes posible. ¿Me podría confirmar cuándo lo realizará?
+Me urge su respuesta. | Le agradecería su respuesta lo antes posible.
+Es urgente, márqueme. | Es un asunto urgente. ¿Me podría llamar, por favor?
+¿Me puede marcar? Es importante. | ¿Me podría llamar, por favor? Es importante.
+Ya le pasé su caso a mi jefe. | Ya turné su caso con mi jefe.
+Ya hice todo lo que pude. | Hice todo lo que estuvo a mi alcance.
+Ahí le encargo su pago. | Le encargo mucho su pago, por favor.
+Ahí le encargo que no se le olvide. | Le agradecería tenerlo presente.
+No se vaya a atrasar otra vez. | Le agradecería mantener sus pagos al corriente.
+Ya no se atrase por favor. | Le agradecería mucho realizar sus pagos a tiempo.
+Mañana sin falta me deposita. | Cuento con su depósito el día de mañana, sin falta.
+Mañana temprano le marco para ver cómo vamos. | Mañana temprano le llamo para dar seguimiento.
+En la semana le marco. | Durante la semana me comunico con usted.
+Cuando tenga el dinero me avisa. | Cuando cuente con el dinero, por favor avíseme.
+Cuando le paguen me avisa para mandarle la referencia. | Cuando reciba su pago, avíseme por favor para enviarle la referencia.
+¿Le sirve si le doy hasta el fin de mes? | ¿Le ayudaría si le doy hasta fin de mes?
+¿Le ayudo si le bajo el pago? | ¿Le ayudaría que redujéramos el monto del pago?
+¿Le mando otra vez la referencia? | ¿Le envío nuevamente la referencia?
+¿Quiere que se lo explique? | ¿Desea que se lo explique?
+¿Quiere que le mande el convenio? | ¿Desea que le envíe el convenio?
+¿Quiere pagar todo o en partes? | ¿Prefiere realizar un solo pago o cubrirlo en partes?
+¿Prefiere pagar de contado con descuento o en mensualidades? | ¿Prefiere pagar de contado con descuento o en mensualidades?
+Solo se puede en una exhibición. | Solo es posible en una sola exhibición.
+Son 36 mensualidades de 640. | Son 36 mensualidades de $640.
+Serían como 200 por semana. | Serían alrededor de $200 por semana.
+Le sale más barato si liquida. | Le resulta más económico si liquida.
+Lo que le ofrecí ya no está disponible. | La propuesta que le ofrecí ya no está disponible.
+Esa promoción ya se acabó. | Esa promoción ya concluyó.
+Hay otra promoción, ¿se la explico? | Contamos con otra promoción. ¿Desea que se la explique?
+Le conseguí una mejor opción. | Le conseguí una mejor opción.
+Se la autorizaron, felicidades. | Se la autorizaron, ¡felicidades!
+No se la autorizaron. | Lamentablemente no se la autorizaron.
+Todavía no me contestan, en cuanto sepa le aviso. | Aún no me dan respuesta. En cuanto la tenga, le confirmo.
+Ese dato no se lo puedo dar por mensaje. | Por seguridad, no me es posible compartirle ese dato por mensaje.
+No le pase sus datos a nadie. | Por su seguridad, no comparta sus datos con nadie.
+Nunca le vamos a pedir su contraseña. | Nunca le solicitaremos su contraseña.
+Solo deposite a las cuentas que le mando yo. | Por seguridad, deposite únicamente a las cuentas que yo le comparta.
+Si le habla otra persona no le dé información. | Si le contacta otra persona, le recomiendo no compartir información.
+Ya cambió mi horario, ahora estoy de 8 a 4. | Mi horario cambió: ahora le atiendo de 8 a 4.
+Mañana no trabajo, lo veo el lunes. | Mañana no laboro. Lo revisamos el lunes.
+Hoy es día festivo, mañana lo reviso. | Hoy es día festivo. Mañana lo reviso con gusto.
+Voy a estar de vacaciones, lo atiende mi compañera Ana. | Estaré de vacaciones; le atenderá mi compañera Ana.
+El banco abre a las 9. | El banco abre a las 9.
+El sistema anda fallando. | El sistema presenta fallas en este momento.
+No hay sistema, más tarde lo checo. | Por el momento no hay sistema. Más tarde lo reviso.
+Se me fue el internet, por eso no contesté. | Tuve un problema con el internet, por eso no pude responder antes.
+Se me acabó la pila. | Una disculpa, se me terminó la batería.
+Ya le bajé el interés. | Ya le reduje el interés.
+Ya le ajusté el pago a 1100. | Ya le ajusté el pago a $1,100.
+Le cambié la fecha para el día 5. | Le cambié la fecha para el día 5.
+Le dejé el pago en 900 para que no se le haga pesado. | Le dejé el pago en $900 para que le resulte más cómodo.
+Con lo que me dio ya bajó a 2600. | Con el pago que realizó, su saldo bajó a $2,600.
+Ese pago se fue a intereses. | Ese pago se aplicó a los intereses.
+Ese pago se fue directo a capital. | Ese pago se aplicó directamente al capital.
+Lleva pagado 3200 y le faltan 1800. | Ha pagado $3,200 y le faltan $1,800.
+De los 5000 ya nada más debe 1200. | De los $5,000, su saldo pendiente es de únicamente $1,200.
+Si paga 1000 baja a 2000. | Si realiza un pago de $1,000, su saldo baja a $2,000.
+No es de este mes, es del pasado. | No corresponde a este mes, sino al anterior.
+No es deuda nueva, es la misma. | No se trata de un adeudo nuevo, es el mismo.
+No le estoy cobrando de más. | El monto que le indico es el correcto, no hay un cobro adicional.
+No le voy a cobrar la visita. | La visita no tiene ningún costo.
+No tiene que pagar nada más. | No tiene que realizar ningún otro pago.
+No se necesita aval. | No se requiere aval.
+No es necesario que venga. | No es necesario que acuda.
+No me pague a mí, pague en la tienda. | Su pago no se realiza conmigo; por favor, realícelo directamente en la tienda.
+No deposite hoy, el banco está fallando. | Le sugiero no depositar hoy, ya que el banco presenta fallas.
+No borre este mensaje. | Le recomiendo conservar este mensaje.
+Tampoco es para tanto, lo podemos arreglar. | Tiene solución, lo podemos resolver.
+¿Me puede mandar su ubicación? | ¿Me podría compartir su ubicación, por favor?
+¿Me espera a las 5? | ¿Le parece bien si nos vemos a las 5?
+Ya estoy afuera. | Ya me encuentro afuera.
+Ya voy para allá. | Voy en camino.
+Llego en 20 minutos. | Llego en 20 minutos.
+Paso por el pago a las 3. | Paso a recoger el pago a las 3.
+¿Va a estar en su casa en la tarde? | ¿Se encontrará en su domicilio por la tarde?
+Fui a su casa y no había nadie. | Acudí a su domicilio y no encontré a nadie. ¿En qué horario le puedo localizar?
+Le dejé un documento con su vecina. | Le dejé un documento con su vecina.
+Le dejé un aviso en su puerta. | Le dejé un aviso en su domicilio.
+¿Le llegó la carta? | ¿Me confirma si recibió la carta?
+Feliz Navidad, que la pase bien. | ¡Feliz Navidad! Que la pase muy bien.
+Feliz año. | ¡Feliz año nuevo!
+Felicidades por su cumpleaños. | ¡Muchas felicidades por su cumpleaños!
+Bendiciones. | Bendiciones.
+Dios lo bendiga. | Que Dios le bendiga.
+Aunque sea deme 200 para que vean que tiene la intención de pagar. | Le sugiero cubrir al menos $200 para que quede constancia de su intención de pago.
+Con cualquier cosa que abone le paro las llamadas. | Con cualquier abono que realice, puedo detener las llamadas de seguimiento.
+Abone 350 para que no le suban los recargos. | Le sugiero abonar $350 para evitar que aumenten los recargos.
+Para que no le cobren intereses pague antes del día 8. | Para evitar que se generen intereses, le sugiero pagar antes del día 8.
+Deme algo hoy y el lunes vemos lo demás. | Si le es posible, realice un pago el día de hoy y el lunes revisamos el resto.
+Dígame cuánto y cuándo y yo lo meto a autorización. | Indíqueme qué monto y en qué fecha podría pagar, y yo lo envío a autorización.
+Dígame qué día y yo le mando recordatorio. | Indíqueme qué día le acomoda y yo le envío un recordatorio.
+Dígame si le interesa para apartarle el descuento. | Indíqueme si le interesa para apartarle el descuento.
+Dígame si ya cobró. | ¿Me confirma si ya recibió su sueldo?
+Dígame si va a venir. | ¿Me confirma si va a venir?
+Si no va a pagar, dígamelo y ya. | Si no le será posible realizar el pago, le agradecería que me lo confirmara.
+Si no puede pagar todo, vemos otra opción. | Si no le es posible cubrir el total, podemos revisar otra opción.
+Si tiene dudas me pregunta. | Si tiene alguna duda, con gusto le ayudo.
+Si le marcan de otro lado, es de aquí mismo. | Si recibe llamadas de otro número, también son de nuestra parte.
+Si puede hoy, mejor. | Si le es posible hoy, sería mejor.
+Si me paga hoy le ahorro 800 pesos. | Si realiza su pago el día de hoy, se ahorra $800.
+Si paga el total hoy ya no debe nada. | Si cubre el total el día de hoy, su cuenta queda liquidada.
+Si ya no quiere que le marque, póngase al corriente. | Al ponerse al corriente, dejará de recibir nuestras llamadas.
+Me dijeron que usted ya no vive ahí. | Me informaron que usted ya no vive en ese domicilio. ¿Me podría actualizar su dirección, por favor?
+Me dijo que le iban a prestar, ¿sí le prestaron? | Me comentó que le harían un préstamo. ¿Le fue posible obtenerlo?
+Me dijo que en la quincena y ya pasó. | Me comentó que realizaría su pago en la quincena y la fecha ya pasó. ¿Me podría confirmar cuándo lo realizará?
+Me dijo que el lunes y no me depositó. | Me comentó que depositaría el lunes y aún no veo reflejado su depósito. ¿Me podría comentar qué pasó?
+Me marca cuando salga de trabajar. | Por favor, llámeme cuando salga de trabajar.
+Me regala su nombre completo. | ¿Me podría proporcionar su nombre completo, por favor?
+¿Me regala un minuto? | ¿Me permite un minuto, por favor?
+Le agradezco que me haya contestado. | Le agradezco mucho su respuesta.
+Le mando un audio. | Le envío un audio.
+No puedo escuchar audios, escríbame. | En este momento no puedo escuchar audios. ¿Me podría escribir, por favor?
+Se lo mandé hace rato. | Se lo envié hace un momento.
+Se lo mando otra vez. | Se lo envío de nuevo.
+Se lo explico rápido. | Se lo explico brevemente.
+¿Lo hacemos hoy de una vez? | ¿Le parece si lo realizamos hoy mismo?
+¿Lo puede pagar alguien más? | ¿Hay alguien más que pudiera realizar el pago?
+¿Tiene alguien que le preste? | ¿Cuenta con alguien que pudiera apoyarle con un préstamo?
+¿Tiene tarjeta de débito? | ¿Cuenta con tarjeta de débito?
+¿Tiene a la mano el número de contrato? | ¿Tiene a la mano su número de contrato?
+Mi jefe me pide que cierre su expediente. | Mi jefe me solicita que cierre su expediente.
+Mi supervisora quiere saber qué pasó con su cuenta. | Mi supervisora desea saber qué pasó con su cuenta.
+El sistema no me deja registrar pagos hasta el lunes. | El sistema no me permite registrar pagos hasta el lunes.
+El sistema no me deja hacer el cambio. | El sistema no me permite realizar el cambio.
+La página está caída, intente más tarde. | La página no está disponible por el momento. Le sugiero intentarlo más tarde.
+Todavía está a tiempo de aprovechar la promoción. | Aún está a tiempo de aprovechar la promoción.
+Todavía alcanza el descuento si paga esta semana. | Aún puede aprovechar el descuento si realiza su pago esta semana.
+Ya se le acabó el tiempo para el descuento. | El plazo para aprovechar el descuento ya concluyó.
+Agarre el descuento ahorita que está disponible. | Le sugiero aprovechar el descuento ahora que está disponible.
+Si gusta le llamo y se lo explico. | Si gusta, le llamo y se lo explico.
+Si gusta pasar, lo atiendo a las 12. | Si gusta pasar, le atiendo a las 12.
+Si quiere le mando la información por correo. | Si gusta, le envío la información por correo.
+Si quiere hablamos mañana con más calma. | Si le parece bien, hablamos mañana con más calma.
+Ya casi salgo, ¿me va a contestar? | Ya casi termina mi horario. ¿Me podría responder, por favor?
+Ya me voy, mañana seguimos. | Mi horario ya concluyó. Continuamos el día de mañana.
+Salgo a las 6, avíseme antes. | Mi horario termina a las 6. Le agradecería avisarme antes.
+¿Le urge o puede esperar a mañana? | ¿Es urgente o puede esperar a mañana?
+¿Lo quiere hoy o hasta la próxima semana? | ¿Lo requiere hoy o la próxima semana?
+¿Quién le dijo eso? | ¿Me podría indicar quién le comentó eso?
+¿Con quién habló? | ¿Me podría indicar con quién habló?
+¿Quién lo atendió la vez pasada? | ¿Me podría indicar quién le atendió la vez pasada?
+¿El pago lo hace usted o su mamá? | ¿El pago lo realizará usted o su mamá?
+El pago lo puede hacer cualquier persona. | El pago lo puede realizar cualquier persona.
+Puede mandar a alguien a pagar, no hay problema. | Puede enviar a alguien a realizar el pago, no hay ningún problema.
+No tiene que venir usted, puede venir un familiar. | No es necesario que acuda usted; puede venir un familiar.
+No tiene que mandar nada más, con eso es suficiente. | No es necesario enviar nada más, con eso es suficiente.
+No necesita firmar, nada más contésteme que sí. | No es necesario firmar; solo confírmeme por este medio.
+Nada más mándeme su nombre, lo demás ya lo tengo. | Solo necesito que me comparta su nombre; lo demás ya lo tengo.
+Solo necesito una foto, no hace falta el original. | Solo necesito una foto; no es necesario el original.
+No es un fraude, puede revisar en la página oficial. | No se trata de un fraude; puede verificarlo en la página oficial.
+No es estafa, le puedo mandar mi identificación. | No se trata de una estafa. Puedo enviarle mi identificación.
+Ya le expliqué que no es un fraude. | Como le comentaba, no se trata de un fraude.
+Ya le dije varias veces que no se puede. | Como le he comentado, no es posible.
+¿Cuántas veces le tengo que decir que sí se puede? | Le reitero que sí es posible.
+Entiendo su desconfianza, puede llamar a la tienda y preguntar. | Entiendo su desconfianza. Puede llamar a la tienda para confirmarlo.
+Le hablo con la verdad, es lo que hay. | Le hablo con total sinceridad: es la opción disponible.
+¿Ya no vive ahí la señora Rosa? ¿Sabe dónde la puedo encontrar? | ¿Me podría confirmar si la señora Rosa ya no vive ahí? ¿Sabe en dónde la puedo localizar?
+¿Es familiar del señor Luis? ¿Le puede dar un recado? | ¿Es usted familiar del señor Luis? ¿Podría darle un recado, por favor?
+¿Me pasa el número de su hijo para hablar con él? | ¿Me podría compartir el número de su hijo para comunicarme con él?
+Deme un número donde lo encuentre siempre. | ¿Me podría compartir un número en el que siempre pueda localizarle?
+Páseme el teléfono de su trabajo. | ¿Me podría compartir el teléfono de su trabajo, por favor?
+Páseme una referencia, un familiar o un vecino. | ¿Me podría compartir una referencia, ya sea un familiar o un vecino?
+¿Me manda su recibo de nómina? | ¿Me podría enviar su recibo de nómina, por favor?
+Buenas, señor Pedro, le hablo por la cuenta de Coppel. | Buen día, señor Pedro. Me comunico con usted por la cuenta de Coppel.
+Buenas tardes, ¿se encuentra la señora Elena? | Buenas tardes. ¿Se encuentra la señora Elena?
+Hola, señora Ana, ¿se acuerda de mí? Soy Marcos, del despacho. | Hola, señora Ana. Soy Marcos, del despacho. ¿Me recuerda?
+Buenos días, le mando la información que me pidió. | Buenos días. Le envío la información que me solicitó.
+Buenas tardes, ya tengo la respuesta de lo que me pidió. | Buenas tardes. Ya tengo la respuesta a lo que me solicitó.
+Le aviso con tiempo para que junte el dinero. | Le aviso con anticipación para que pueda reunir el dinero.
+Le aviso desde ahorita que el lunes no voy a estar. | Le comento con anticipación que el lunes no estaré disponible.
+Se lo digo para que no se atrase. | Se lo comento para que evite un atraso.
+Se lo digo por su bien. | Se lo comento pensando en su beneficio.
+Lo hago para ayudarlo, no para presionarlo. | Mi intención es ayudarle, no presionarle.
+No lo quiero presionar, pero necesito una respuesta. | No es mi intención presionarle, pero necesito una respuesta, por favor.
+Hoy es 17 y usted me dijo que el 15 pagaba. | Hoy es día 17 y me había comentado que pagaría el día 15. ¿Me podría confirmar cuándo realizará su pago?
+Me dijo que cobraba el viernes, ¿ya le pagaron? | Me comentó que cobraba el viernes. ¿Me confirma si ya recibió su sueldo?
+Usted me dijo que su hijo le iba a ayudar, ¿qué pasó? | Me comentó que su hijo le apoyaría. ¿Me podría comentar qué pasó?
+¿En qué quedamos ayer? | ¿Me podría confirmar en qué quedamos el día de ayer?
+¿Qué pasó con lo que quedamos el lunes? | ¿Me podría comentar qué pasó con lo que acordamos el lunes?
+Le mandé un mensaje ayer, ¿lo vio? | Le envié un mensaje el día de ayer. ¿Me confirma si pudo verlo?
+Le mandé la cuenta en la mañana, ¿sí la recibió? | Le envié los datos de la cuenta por la mañana. ¿Me confirma si los recibió?
+La referencia es la misma que le mandé la vez pasada. | La referencia es la misma que le envié la vez pasada.
+Los datos son los mismos, no han cambiado. | Los datos son los mismos, no han cambiado.
+Ese pago fue de otra cuenta, no de la mía. | Ese pago corresponde a otra cuenta, no a la mía.
+Ese pago es de otro crédito, no de este. | Ese pago corresponde a otro crédito, no a este.
+¿Cuánto le falta para completar? | ¿Me podría indicar cuánto le falta para completar?
+¿Cuánto lleva juntado? | ¿Me podría indicar cuánto ha logrado reunir?
+¿Para cuándo junta lo que le falta? | ¿Para qué fecha podría reunir lo que le falta?
+Está bien, pero que sea antes de las 4 para que se refleje hoy. | De acuerdo, siempre que sea antes de las 4 para que se refleje el día de hoy.
+Está bien, pero mándeme el ticket luego luego. | De acuerdo. Por favor, envíeme el ticket en cuanto lo tenga.
+Está bien, lo espero, pero avíseme si algo pasa. | De acuerdo, le espero. Por favor, avíseme si se presenta algún inconveniente.
+Está bien, lo dejamos para el sábado. | De acuerdo, lo dejamos para el sábado.
+Está bien, señor, lo anoto para el día 20. | De acuerdo, señor, lo dejo registrado para el día 20.
+No se apure, ya quedó registrado su pago de 800. | No se preocupe, su pago de $800 ya quedó registrado.
+No se apure, lo resolvemos. | No se preocupe, lo resolvemos.
+No se preocupe, yo lo espero hasta el lunes, pero que sea seguro. | No se preocupe, puedo esperarle hasta el lunes. Le agradecería que sea una fecha segura.
+Solo quería confirmar si su pago es para mañana, ¿verdad? | Solo quería confirmar: su pago es para mañana, ¿verdad?
+Nomás para confirmar, ¿son dos pagos o tres? | Solo para confirmar, ¿son dos pagos o tres?
+¿Puede ser en dos partes, 800 y 800? | ¿Le sería posible en dos partes de $800 cada una?
+¿Puede ser 500 hoy y 500 el lunes? | ¿Le sería posible cubrir $500 el día de hoy y $500 el lunes?
+Con 1500 hoy y 1500 el 30 queda liquidado. | Con $1,500 el día de hoy y $1,500 el día 30, su cuenta queda liquidada.
+Con 1000 ahorita y el resto en dos quincenas ya sale. | Con $1,000 en este momento y el resto en dos quincenas, queda cubierto.
+Le conviene más pagar los 3000 de un jalón. | Le resulta más conveniente pagar los $3,000 en una sola exhibición.
+Le conviene más pagar en partes que no pagar. | Le resulta más conveniente pagar en partes que dejar de pagar.
+Yo le ayudo, pero necesito que me dé algo hoy, aunque sean 200. | Con gusto le ayudo, pero necesito que realice algún pago el día de hoy, aunque sean $200.
+Yo le ayudo, pero usted también ayúdeme. | Con gusto le ayudo, y le agradecería también su apoyo.
+Si no me responde no lo puedo ayudar. | Si no recibo su respuesta, no me es posible ayudarle.
+Si no me confirma hoy se lo doy a otra persona. | Si no me confirma el día de hoy, se lo asignaré a otra persona.
+Si no contesta voy a tener que ir a buscarlo. | Si no recibo su respuesta, será necesario acudir a su domicilio.
+Si ya no puede, dígame y buscamos otra opción. | Si ya no le es posible, coménteme y buscamos otra opción.
+Si no quiere pagar, dígamelo claro. | Si no desea realizar el pago, le agradecería que me lo comentara con claridad.
+El mínimo es de 700, pero si puede dar más, mejor. | El mínimo es de $700, pero si le es posible cubrir más, mejor.
+Son 3900 en total, ya con recargos y todo. | Son $3,900 en total, ya con los recargos incluidos.
+Aunque sea abone 300 para que no le suban los intereses. | Le sugiero abonar al menos $300 para evitar que aumenten los intereses.
+Aunque sea poquito, pero que vean que está pagando. | Aunque sea una cantidad pequeña, ayuda a que se refleje que está pagando.
+Dígame la verdad, ¿sí va a pagar o no? | Con toda confianza, ¿me confirma si realizará el pago o no?
+No me sirve que me diga que sí y luego no pague. | Le agradecería que me confirmara solo si realmente podrá realizar el pago.
+Prefiero que me diga que no puede a que me quede mal. | Prefiero que me comente si no le es posible, a que no se cumpla la fecha.
+Disculpe la hora, pero necesito saber si ya depositó. | Una disculpa por la hora. Necesito saber si ya realizó su depósito.
+Ya le avisé a mi compañero para que ya no lo llame. | Ya le avisé a mi compañero para que no vuelva a llamarle.
+Ya le pasé su número a la señora. | Ya le compartí su número a la señora.
+Ya lo di de baja del sistema. | Ya le di de baja del sistema.
+Ya le mandé la solicitud, falta que contesten. | Ya envié la solicitud; solo falta que respondan.
+Me falta que mi jefe lo firme. | Solo falta la firma de mi jefe.
+Lo tengo que consultar, no depende de mí. | Necesito consultarlo, ya que no depende de mí.
+No depende de mí, depende de la tienda. | No depende de mí, sino de la tienda.
+Eso ya no se puede cambiar. | Eso ya no es posible cambiarlo.
+Eso ya lo habíamos platicado. | Eso ya lo habíamos platicado.
+Todo va bien, no se preocupe. | Todo va bien, no se preocupe.
+Me da gusto que ya esté mejor. | Me da mucho gusto que ya esté mejor.
+Me da gusto, señora, muchas felicidades. | Me da mucho gusto, señora. ¡Muchas felicidades!
+Espero que esté bien usted y su familia. | Espero que usted y su familia se encuentren muy bien.
+Échele ganas, ya casi termina. | ¡Mucho ánimo! Ya está muy cerca de terminar.
+Vamos bien, ya nada más faltan dos pagos. | Vamos muy bien, ya solo faltan dos pagos.
+Usted ha sido muy cumplido, gracias. | Usted ha sido muy cumplido, se lo agradezco mucho.
+Traiga su identificación y el ticket. | Por favor, traiga su identificación y el ticket.
+Llegue 10 minutos antes. | Le pido por favor llegar 10 minutos antes.
+Pregunte por mí cuando llegue. | Cuando llegue, por favor pregunte por mí.
+Estamos en la calle Hidalgo, frente al mercado. | Estamos en la calle Hidalgo, frente al mercado.
+Está en el segundo piso. | Se encuentra en el segundo piso.
+El licenciado sale a las 5. | El licenciado se retira a las 5.
+El lunes no hay servicio. | El lunes no habrá servicio.
+Hay mucha gente ahorita, mejor venga en la tarde. | En este momento hay mucha gente. Le sugiero venir por la tarde.
+Le mando el PDF con todo explicado. | Le envío el PDF con toda la explicación.
+Le mando la foto del estado de cuenta. | Le envío la foto del estado de cuenta.
+Ahí le mandé un audio, escúchelo con calma. | Le envié un audio; escúchelo con calma, por favor.
+Lea el mensaje de arriba, ahí viene todo. | En el mensaje anterior encontrará toda la información.
+Abra el archivo que le mandé. | Por favor, abra el archivo que le envié.
+Descargue la aplicación y ahí le sale su saldo. | Puede descargar la aplicación y ahí podrá consultar su saldo.
+Entre a la página y ponga su número de cliente. | Ingrese a la página y capture su número de cliente.
+Me equivoqué de foto, esta es la buena. | Una disculpa, me equivoqué de foto. Esta es la correcta.
+Se me olvidó mandarle la cuenta. | Una disculpa, olvidé enviarle los datos de la cuenta.
+Se me olvidó decirle que son 50 pesos de comisión. | Olvidé comentarle que hay una comisión de $50.
+Me confundí, no era usted. | Una disculpa, me confundí; no era usted.
+No vi su mensaje. | Una disculpa, no había visto su mensaje.
+No me llegó nada. | No he recibido nada.
+No me llegó la foto, ¿me la manda otra vez? | No recibí la foto. ¿Me la podría enviar de nuevo, por favor?
+¿Sí me explico? | ¿Me explico?
+¿Me está escuchando? | ¿Me escucha bien?
+¿Sigue ahí? | ¿Continúa ahí?
+¿Entonces cómo le hacemos? | ¿Entonces cómo procedemos?
+¿Qué necesita que haga? | ¿Qué necesita de mi parte?
+¿Qué más necesita? | ¿Hay algo más en lo que pueda ayudarle?
+¿Para qué lo necesita? | ¿Me podría indicar para qué lo necesita?
+¿Ya comió? Le marco en una hora. | ¿Ya comió? Le llamo en una hora.
+Cuente conmigo. | Cuente conmigo.
+Hágalo hoy por favor. | Le agradecería realizarlo hoy, por favor.
+No lo deje para después. | Le recomiendo no dejarlo para después.
+No pasa nada si paga un día después. | No hay ningún problema si realiza el pago un día después.
+No importa la hora, usted escríbame. | Puede escribirme a cualquier hora.
+Tiene razón, fue mi error. | Tiene razón, fue un error de mi parte.
+Tiene razón, ya lo corregí. | Tiene razón, ya lo corregí.
+Está en su derecho. | Está en su derecho.
+Usted decide. | La decisión es suya.
+Ni modo, ya será otro día. | No se preocupe, ya será en otra ocasión.
+Ahí le mando el estado de cuenta. | Le comparto su estado de cuenta.
+Ahí le mando la lista de pagos. | Le comparto la relación de pagos.
+Ahí le mandé la información completa. | Le envié la información completa.
+Le mando el archivo con todos los pagos. | Le comparto el archivo con el detalle de todos los pagos.
+Le mando el link para que pague. | Le comparto el enlace para que pueda realizar su pago.
+Le paso el dato del banco. | Le comparto los datos del banco.
+Le paso el número de mi supervisor. | Le comparto el número de mi supervisor.
+Le paso el número de la oficina para que marque. | Le comparto el número de la oficina para que pueda comunicarse.
+Ya le pasé los datos por aquí. | Los datos ya se los compartí por este medio.
+Ya le mandé la cuenta, revise arriba. | Ya le compartí la cuenta; puede consultarla en los mensajes anteriores.
+Ya le mandé lo que me pidió. | Ya le envié lo que me solicitó.
+Ya le mandé todo por correo. | Ya le envié toda la información por correo.
+Ya le mandé la referencia, es la misma de siempre. | Ya le envié la referencia; es la misma de siempre.
+Le mandé la foto pero no sé si le llegó. | Le envié la foto, pero no estoy seguro de que la haya recibido.
+Se la mando en la tarde. | Se la envío en la tarde.
+Se los mando al rato. | Se los envío más tarde.
+Mañana le mando la cuenta. | Mañana le comparto la cuenta.
+Mañana temprano le mando la referencia. | Mañana temprano le comparto la referencia.
+En un rato le mando su carta. | En un momento le envío su carta.
+En cuanto la tenga se la mando. | En cuanto la tenga, se la envío.
+En cuanto me la den se la paso. | En cuanto me la entreguen, se la comparto.
+No me ha llegado nada, yo le aviso. | Aún no he recibido nada. En cuanto tenga noticias, le aviso.
+No me ha llegado nada todavía, reviso y le digo. | Hasta el momento no he recibido nada. Lo reviso y le confirmo.
+Todavía no me llega, lo checo mañana. | Aún no lo recibo; mañana lo vuelvo a revisar.
+No me ha caído nada, deje checo bien. | Todavía no se refleja nada. Permítame revisarlo con detalle.
+Ya chequé y sí está. | Ya lo revisé y sí aparece registrado.
+Ya chequé y no está. | Ya lo revisé y no aparece registrado.
+Ya chequé su caso y sí se puede. | Ya revisé su caso y sí es posible.
+Checo y le confirmo. | Lo reviso y le confirmo.
+Checo con mi jefe y le digo. | Lo consulto con mi jefe y le confirmo.
+Checo en el sistema y le marco. | Lo reviso en el sistema y le llamo.
+Le confirmo en un ratito. | En un momento le confirmo.
+Le confirmo mañana. | Mañana le confirmo.
+Le confirmo cuando lo vea reflejado. | Le confirmo en cuanto lo vea reflejado.
+Sí me llegó, gracias. | Sí lo recibí, muchas gracias.
+Sí me llegó pero no se ve. | Sí lo recibí, pero no se alcanza a ver.
+Ya me llegó la foto pero está cortada. | Ya recibí la foto, pero aparece incompleta.
+Me llegó un depósito pero no sé si es suyo. | Recibí un depósito, pero necesito confirmar si es suyo.
+Me llegaron 600, ¿usted los mandó? | Recibí un depósito de $600. ¿Me confirma si usted lo realizó?
+Me llegó un pago sin nombre, ¿es de usted? | Recibí un pago sin nombre. ¿Me podría confirmar si es suyo?
+Usted me dijo que cobraba el 10 y ya es 12. | Usted me comentó que cobraba el día 10 y ya es 12.
+Usted me dijo que cobraba el viernes y ya es lunes. | Usted me comentó que cobraba el viernes y ya es lunes.
+Usted dijo que hoy y ya se acabó el día. | Me comentó que sería hoy y el día ya está por terminar.
+Usted quedó en mandarme el comprobante. | Quedamos en que usted me compartiría el comprobante.
+Usted quedó en hablarme y no me habló. | Quedamos en que usted me llamaría y no recibí su llamada.
+Quedó en venir y no vino. | Quedamos en que vendría y no fue posible verlo.
+Quedó en avisarme y no me avisó. | Quedamos en que me avisaría y no recibí su mensaje.
+Me dijo que ayer me pagaba y no pagó. | Me comentó que ayer realizaría su pago y no se registró.
+Me dijo que ayer me depositaba y no me llegó. | Me comentó que ayer realizaría el depósito y no lo he recibido.
+Me dijo que en la noche y me quedé esperando. | Me comentó que sería en la noche y me quedé en espera.
+Me dijo que su esposo iba a pasar a pagar. | Me comentó que su esposo pasaría a realizar el pago.
+Me dijo que iba a vender algo para pagarme. | Me comentó que vendería algo para realizar su pago.
+Me dijo que ya no trabaja ahí. | Me comentó que ya no trabaja en ese lugar.
+Me dijo que eran 900 y me mandó 700. | Me comentó que serían $900 y me envió $700.
+Me contestó otra persona. | Me respondió otra persona.
+Me contestó un niño. | Me contestó un menor de edad.
+Eso mismo me dijo el mes pasado. | El mes pasado me comentó lo mismo.
+Eso me dijo la semana pasada y no pagó. | La semana pasada me comentó lo mismo y el pago no se realizó.
+Es la tercera vez que me dice eso. | Es la tercera ocasión en que me comenta lo mismo.
+Ya habíamos quedado en otra cosa. | Ya habíamos acordado algo distinto.
+No fue lo que acordamos. | No es lo que habíamos acordado.
+Lo que acordamos fueron 1200, no 800. | Lo que acordamos fueron $1,200, no $800.
+Si no me dice nada no sé cómo ayudarle. | Si no me comenta nada, no sé de qué manera ayudarle.
+Si no me avisa yo no sé si ya pagó. | Si no me avisa, no tengo forma de saber si ya realizó su pago.
+Si no me manda el ticket no puedo comprobar el pago. | Si no me envía el ticket, no puedo comprobar el pago.
+Si no me manda el INE no avanza el trámite. | Si no me comparte su INE, el trámite no puede avanzar.
+Si no deposita antes de las 6 se refleja hasta mañana. | Si no deposita antes de las 6, el pago se refleja hasta mañana.
+Si no le contesto es que estoy en llamada. | Si no le respondo de inmediato, es porque me encuentro en una llamada.
+Si no le llega la referencia me avisa. | Si no recibe la referencia, por favor avíseme.
+Si no puede hoy, dígame qué día. | Si no le es posible hoy, por favor indíqueme qué día podría.
+Si no puede ir usted, mande a alguien. | Si usted no puede acudir, puede enviar a alguien en su lugar.
+Si no puede pagar en Oxxo, haga transferencia. | Si no le es posible pagar en Oxxo, puede hacerlo por transferencia.
+Si me avisa antes le puedo mover la fecha. | Si me avisa con anticipación, puedo cambiarle la fecha.
+Si me manda el ticket hoy, hoy mismo lo registro. | Si me envía el ticket hoy, hoy mismo lo registro.
+Si me da 500 ahorita le espero lo demás. | Si me cubre $500 en este momento, puedo esperarle con el resto.
+Si me paga 800 hoy, el resto se lo paso al 30. | Si cubre $800 el día de hoy, el resto se lo puedo pasar al día 30.
+Si le sirve lo dejamos en 450 por quincena. | Si le resulta conveniente, lo dejamos en $450 por quincena.
+Si le parece lo dejamos en dos pagos de 700. | Si le parece bien, lo dejamos en dos pagos de $700.
+Si le parece bien lo dejamos para el lunes. | Si está de acuerdo, lo dejamos para el lunes.
+Si le queda mejor el sábado, no hay problema. | Si le resulta mejor el sábado, no hay ningún inconveniente.
+Si le urge le marco ahorita. | Si le urge, le llamo en este momento.
+Si le marca alguien más, no le haga caso. | Si alguien más se comunica con usted, le sugiero no atenderlo.
+Si le cobran de más me dice. | Si le cobran de más, por favor avíseme.
+Si ya mandó el dinero, espere a que caiga. | Si ya envió el dinero, solo falta esperar a que se refleje.
+Si ve que no cae, me avisa. | Si nota que no se refleja, por favor avíseme.
+Si se puede hoy mejor, si no mañana. | De preferencia hoy; de no ser posible, mañana.
+Si gusta venir, aquí lo atiendo. | Si gusta acudir, con gusto lo atiendo aquí.
+Si gusta le mando foto de los datos. | Si gusta, le envío una foto de los datos.
+Si gusta le hablo en la noche. | Si gusta, le llamo en la noche.
+Si tiene algún problema me dice y lo vemos. | Si tiene algún inconveniente, coménteme y lo revisamos.
+Si va a pagar, ¿para qué se espera? | Si ya tiene contemplado realizar el pago, ¿habría algún motivo para esperar?
+No me deje esperando. | Le agradecería que no me dejara en espera.
+No me deje sin respuesta. | Le agradecería que no me dejara sin respuesta.
+No me deje plantado. | Le agradecería mucho que no faltara a nuestra cita.
+No se espere hasta el último día. | Le sugiero no esperar hasta el último día.
+No se espere a que le cobren más. | Le sugiero no esperar a que aumente el cobro.
+No me cuelgue. | Por favor, no me cuelgue.
+No me bloquee. | Le pido, por favor, que no me bloquee.
+No me mande mensajes de voz. | Le pido, por favor, que no me envíe mensajes de voz.
+No me mande el dinero a mí. | Por favor, no me envíe el dinero a mí.
+No mande el pago todavía. | Por favor, no envíe el pago todavía.
+No pague todavía, espéreme. | Por favor, no realice el pago todavía; espéreme un momento.
+No haga el depósito hasta que yo le diga. | Por favor, no realice el depósito hasta que yo le confirme.
+No firme nada todavía. | Por favor, no firme nada todavía.
+No tire el recibo. | Por favor, conserve su recibo.
+No cambie de número sin avisarme. | Si cambia de número, por favor avíseme.
+No se me vaya a olvidar, yo le recuerdo. | Lo tengo presente y yo se lo recuerdo.
+No es que no quiera ayudarle, es que no me dejan. | Me gustaría ayudarle, pero no me lo permiten.
+No es mi intención incomodarlo. | No es mi intención incomodarlo.
+No es por presionar, pero ya vence mañana. | No es mi intención presionarlo, pero el plazo vence mañana.
+No es seguro que lo autoricen, pero lo intento. | No es seguro que lo autoricen, pero haré el intento.
+No es obligatorio, es opcional. | No es obligatorio, es opcional.
+No es hoy, es mañana. | No es hoy, sino mañana.
+No es esa cuenta, es la otra. | No es esa cuenta, sino la otra.
+No son 1500, son 1800. | No son $1,500, sino $1,800.
+No fue en Oxxo, fue en el banco. | No fue en Oxxo, sino en el banco.
+No le puedo decir hasta que me confirmen. | No le puedo dar una respuesta hasta que me confirmen.
+No le puedo dar más días. | No me es posible darle más días.
+No le puedo asegurar nada. | Por el momento no le puedo asegurar nada.
+No le puedo mandar la carta si no ha terminado. | No me es posible enviarle la carta mientras no haya terminado de pagar.
+No puedo hablar ahorita, escríbame. | En este momento no puedo hablar. ¿Me podría escribir, por favor?
+No puedo salir a esa hora. | No me es posible salir a esa hora.
+No puedo recibir pagos en efectivo. | No me es posible recibir pagos en efectivo.
+No alcancé a contestarle. | No alcancé a responderle, una disculpa.
+No he podido revisar lo suyo. | Aún no he podido revisar su asunto.
+No he tenido respuesta. | Hasta el momento no he tenido respuesta.
+No tenga pena, dígame. | No tenga pena; con confianza, dígame.
+No tiene caso que venga hoy. | No es necesario que venga hoy.
+No tiene nada pendiente. | No tiene ningún pago pendiente.
+No hace falta que me mande nada. | No es necesario que me envíe nada.
+No hace falta que venga, por aquí lo vemos. | No es necesario que venga; lo podemos revisar por este medio.
+Ese pago es de su otra cuenta, no de esta. | Ese pago corresponde a su otra cuenta, no a esta.
+Ese depósito es de enero, no de febrero. | Ese depósito corresponde a enero, no a febrero.
+Ese ticket es de otra persona. | Ese ticket corresponde a otra persona.
+Ese ticket ya lo había registrado. | Ese ticket ya lo tenía registrado.
+Ese dato está mal. | Ese dato no es correcto.
+Ese número ya no existe. | Ese número ya no se encuentra en servicio.
+Ese día no trabajo. | Ese día no me encuentro laborando.
+Ese día no puedo, mejor el martes. | Ese día no me es posible; sería mejor el martes.
+Eso fue lo que me dijeron. | Es la información que me proporcionaron.
+Eso ya lo pagó. | Eso ya está cubierto.
+Eso va incluido. | Eso ya va incluido.
+Eso lo tiene que ver con el banco. | Ese tema lo tendría que revisar directamente con el banco.
+Eso se lo puedo resolver yo. | Ese tema se lo puedo resolver yo.
+Esa cuenta ya la cerramos. | Esa cuenta ya fue cerrada.
+Esa es la buena. | Esa es la correcta.
+Esa no es la referencia, es la otra. | Esa no es la referencia correcta; es la otra.
+Esos 300 son de comisión. | Esos $300 corresponden a la comisión.
+Esos 500 se los abono a la deuda. | Esos $500 se abonan a su adeudo.
+¿Quién me va a depositar, usted o su hijo? | ¿Quién realizará el depósito, usted o su hijo?
+¿Quién fue a pagar, usted o su esposa? | ¿Quién acudió a pagar, usted o su esposa?
+¿Quién me contestó ayer? | ¿Con quién tuve el gusto de hablar ayer?
+¿Quién es el titular de la cuenta? | ¿Me podría indicar quién es el titular de la cuenta?
+¿Cuándo le toca cobrar? | ¿En qué fecha recibe su pago?
+¿Cuándo le dan su aguinaldo? | ¿En qué fecha recibe su aguinaldo?
+¿Cuándo puede venir? | ¿Qué día le sería posible venir?
+¿Cuándo me va a mandar el comprobante? | ¿Cuándo me podría compartir el comprobante?
+¿Cuándo le puedo llamar? | ¿En qué momento le puedo llamar?
+¿Cuándo empezó a trabajar ahí? | ¿Desde cuándo trabaja en ese lugar?
+¿Cuánto lleva pagado según usted? | De acuerdo con sus registros, ¿cuánto lleva pagado?
+¿Cuánto le cobraron de comisión? | ¿Cuánto le cobraron de comisión?
+¿Cuánto me puede dar el viernes? | ¿Qué cantidad le sería posible cubrir el viernes?
+¿Cuánto me va a depositar mañana? | ¿Qué cantidad va a depositar mañana?
+¿Cuánto tiempo necesita? | ¿Cuánto tiempo necesitaría?
+¿Cuánto gana a la semana? | ¿Me podría indicar cuál es su ingreso semanal?
+¿Cuántos pagos lleva? | ¿Cuántos pagos lleva realizados?
+¿Cuántos días necesita para juntarlo? | ¿Cuántos días necesitaría para reunirlo?
+¿Dónde le queda más cerca pagar? | ¿Dónde le queda más cerca para realizar su pago?
+¿Dónde trabaja? | ¿Me podría indicar dónde trabaja?
+¿Dónde lo puedo encontrar? | ¿Dónde lo puedo localizar?
+¿Dónde me dijo que vive? | ¿Me recuerda su domicilio, por favor?
+¿Qué día me dijo? | ¿Qué día me comentó?
+¿Qué día le queda mejor? | ¿Qué día le resulta mejor?
+¿Qué día va a tener el dinero? | ¿Qué día contaría con el dinero?
+¿Qué banco tiene? | ¿Con qué banco cuenta?
+¿Qué le dijeron en el banco? | ¿Qué le comentaron en el banco?
+¿Qué le contestaron? | ¿Qué respuesta le dieron?
+¿Qué nombre le pongo al recibo? | ¿A nombre de quién elaboro el recibo?
+¿Qué cantidad le escribo? | ¿Qué cantidad anoto?
+¿Qué me dice, lo hacemos? | ¿Qué le parece, lo realizamos?
+¿Cómo quiere que le hagamos? | ¿Cómo prefiere que lo hagamos?
+¿Cómo le fue? | ¿Cómo le fue?
+¿Cómo le fue con su trámite? | ¿Cómo le fue con su trámite?
+¿Cómo va su familiar? | ¿Cómo sigue su familiar?
+¿Cómo se llama su esposa? | ¿Me podría indicar el nombre de su esposa?
+¿Cómo se apellida? | ¿Me podría indicar su apellido?
+¿Por qué me depositó menos? | ¿Hubo algún motivo por el que el depósito fue menor?
+¿Por qué no fue a pagar? | ¿Hubo algún motivo por el que no pudo ir a pagar?
+¿Por qué no me avisó? | ¿Hubo algún motivo por el que no me avisó?
+¿Por qué cambió de número? | ¿Me permite preguntarle por qué cambió de número?
+¿Sí le van a prestar? | ¿Me confirma si le van a prestar?
+¿Sí le alcanza para mañana? | ¿Considera que lo tendría listo para mañana?
+¿Sí le quedó claro? | ¿Le quedó clara la información?
+¿Sí le llegó mi mensaje? | ¿Me confirma si recibió mi mensaje?
+¿Sí me va a mandar los papeles? | ¿Me confirma si me va a enviar los documentos?
+¿Sí es usted el titular? | ¿Me confirma si usted es el titular?
+¿Le mando a alguien por el dinero? | ¿Quiere que envíe a alguien por el dinero?
+¿Le mando la ubicación de la tienda? | ¿Quiere que le comparta la ubicación de la tienda?
+¿Le mando el recibo por aquí? | ¿Le envío el recibo por este medio?
+¿Le puedo mandar un mensaje mañana? | ¿Le puedo enviar un mensaje mañana?
+¿Le puedo hablar a su trabajo? | ¿Me permite llamarle a su trabajo?
+¿Le explico cómo pagar? | ¿Le explico cómo realizar el pago?
+¿Le aparto la fecha? | ¿Le reservo la fecha?
+¿Le recuerdo mañana? | ¿Quiere que se lo recuerde mañana?
+¿Me manda su ubicación? | ¿Me podría compartir su ubicación?
+¿Me manda otra foto? | ¿Me podría enviar otra foto?
+¿Me manda el número de su esposo? | ¿Me podría compartir el número de su esposo?
+¿Me manda una foto de su recibo de luz? | ¿Me podría enviar una foto de su recibo de luz?
+¿Me espera un minuto? | ¿Me permite un minuto, por favor?
+¿Me avisa cuando salga? | ¿Me podría avisar cuando salga?
+¿Me puede decir qué pasó? | ¿Me podría comentar qué ocurrió?
+¿Me puede dar una respuesta hoy? | ¿Me podría dar una respuesta hoy?
+¿Me puede hablar más tarde? | ¿Me podría llamar más tarde?
+¿Me confirma si le llegó? | ¿Me confirma si lo recibió?
+¿Me confirma la cantidad? | ¿Me confirma la cantidad, por favor?
+¿Puede hablar o está ocupado? | ¿Puede hablar en este momento o se encuentra ocupado?
+¿Puede mandarlo otra vez? | ¿Me lo podría enviar de nuevo, por favor?
+¿Puede venir su esposa? | ¿Le sería posible venir a su esposa?
+¿Puede hacer dos depósitos? | ¿Le sería posible hacer dos depósitos?
+¿Puede hoy antes de las 5? | ¿Le sería posible hoy antes de las 5?
+¿Puede dar 300 más? | ¿Le sería posible cubrir $300 más?
+¿Se puede en pagos? | ¿Sería posible en pagos?
+¿Se puede el jueves? | ¿Sería posible el jueves?
+¿Se acuerda de mí? | ¿Me recuerda?
+¿Se le ofrece algo más? | ¿Se le ofrece algo más?
+¿Va a venir hoy o mañana? | ¿Vendrá hoy o mañana?
+¿Va a querer factura? | ¿Requiere factura?
+¿Va a ir al banco? | ¿Tiene contemplado ir al banco?
+¿Ya fue al banco? | ¿Ya pudo ir al banco?
+¿Ya habló con su esposa? | ¿Ya pudo hablar con su esposa?
+¿Ya le contestaron? | ¿Ya le respondieron?
+¿Ya le dieron el préstamo? | ¿Ya le otorgaron el préstamo?
+¿Ya vendió lo que iba a vender? | ¿Ya pudo realizar la venta que me comentó?
+¿Ya se siente mejor? | ¿Ya se siente mejor?
+¿Ya encontró el ticket? | ¿Ya encontró el ticket?
+¿Ya consiguió trabajo? | ¿Ya consiguió trabajo?
+¿Ya revisó la propuesta? | ¿Ya pudo revisar la propuesta?
+¿Todavía no le pagan? | ¿Todavía no recibe su pago?
+¿Todavía no sale? | ¿Aún no sale?
+¿Todavía vive con sus papás? | ¿Todavía vive con sus padres?
+Yo le marco. | Yo le llamo.
+Yo le marco a las 4. | Yo le llamo a las 4.
+Yo le marco cuando tenga noticias. | Yo le llamo en cuanto tenga noticias.
+Yo me encargo. | Yo me encargo.
+Yo se lo mando por aquí. | Yo se lo envío por este medio.
+Yo lo reviso. | Yo lo reviso.
+Yo lo registro cuando me mande el ticket. | Yo lo registro en cuanto me envíe el ticket.
+Yo paso por el dinero. | Yo paso por el dinero.
+Yo le digo a mi compañero. | Yo le comento a mi compañero.
+Yo hablo con él. | Yo hablo con él.
+Yo ya hice mi parte. | De mi parte, ya hice lo que me correspondía.
+Yo no fui quien le marcó. | No fui yo quien le llamó.
+Yo no tengo su dirección. | No cuento con su dirección.
+Yo no le puse esa cantidad. | Yo no establecí esa cantidad.
+Yo salgo a las 7. | Yo salgo a las 7.
+Yo entro a las 9. | Yo entro a las 9.
+Ahorita no estoy en la oficina. | En este momento no me encuentro en la oficina.
+Ahorita estoy atendiendo a otra persona. | En este momento estoy atendiendo a otra persona.
+Ahorita vengo. | En un momento regreso.
+Ahorita lo checo. | En un momento lo reviso.
+Ahorita no tengo la información. | En este momento no cuento con la información.
+Ahorita no hay descuentos. | Por el momento no hay descuentos disponibles.
+Ahorita le hago su recibo. | En un momento le elaboro su recibo.
+Ahorita le abro el espacio. | En un momento le abro el espacio.
+Ahorita que tenga tiempo le marco. | En cuanto tenga un momento, le llamo.
+Al rato lo vemos. | Más tarde lo revisamos.
+Al rato le paso los datos. | Más tarde le comparto los datos.
+Al rato paso. | Más tarde paso.
+Luego le explico. | Más adelante le explico.
+Luego lo vemos. | Lo revisamos más adelante.
+Mañana paso por su casa. | Mañana paso a su domicilio.
+Mañana paso como a las 10. | Mañana paso alrededor de las 10.
+Mañana lo busco. | Mañana lo busco.
+Mañana le tengo una respuesta. | Mañana le tengo una respuesta.
+Mañana es el último día. | Mañana es el último día.
+Mañana me dice. | Mañana me confirma, por favor.
+El lunes le tengo su carta. | El lunes le tengo lista su carta.
+El lunes le hablo. | El lunes le llamo.
+El lunes nos ponemos de acuerdo. | El lunes nos ponemos de acuerdo.
+El martes le marco para ver lo del depósito. | El martes le llamo para dar seguimiento al depósito.
+El jueves paso por el pago. | El jueves paso por el pago.
+El sábado estoy hasta las 2. | El sábado estoy disponible hasta las 2.
+El domingo no trabajo. | El domingo no laboro.
+El día 15 le mando la referencia. | El día 15 le comparto la referencia.
+El 30 es día inhábil, deposite antes. | El día 30 es inhábil; le sugiero depositar antes.
+Hoy no puedo, mañana sí. | Hoy no me es posible, pero mañana sí.
+Hoy no hay sistema. | Hoy no contamos con sistema.
+Hoy me quedo hasta tarde. | Hoy estaré disponible hasta tarde.
+Hoy mismo queda. | Hoy mismo queda resuelto.
+Hoy mismo le mando la cuenta. | Hoy mismo le comparto la cuenta.
+Ayer le marqué dos veces. | Ayer le llamé en dos ocasiones.
+Ayer no vine a trabajar. | Ayer no me presenté a trabajar.
+Ayer me depositó otra persona. | Ayer recibí el depósito de otra persona.
+Ya casi es hora de cerrar. | Ya casi es la hora de cierre.
+Ya casi cierro, ¿va a depositar hoy? | Ya estoy por cerrar. ¿Me confirma si va a depositar hoy?
+Ya casi me voy, dígame si me va a mandar el ticket. | Ya estoy por retirarme. ¿Me confirma si me va a enviar el ticket?
+Ya casi son las 6 y no me ha dicho nada. | Ya casi son las 6 y no he recibido su respuesta.
+Ya casi es quincena, prepárese. | La quincena está próxima; le sugiero tenerlo contemplado.
+Ya voy saliendo. | Ya voy de salida.
+Ya voy llegando. | Ya voy llegando.
+Ya estoy en la oficina. | Ya me encuentro en la oficina.
+Ya le avisé. | Ya le informé.
+Ya le dije a mi jefe. | Ya se lo comenté a mi jefe.
+Ya le dije cómo está la situación. | Ya le expliqué cuál es la situación.
+Ya le contesté arriba. | Ya le respondí en el mensaje anterior.
+Ya le hice el descuento. | Ya le apliqué el descuento.
+Ya le puse el pago. | Ya le registré el pago.
+Ya le quité el recargo. | Ya le retiré el recargo.
+Ya le cambié el nombre. | Ya realicé el cambio de nombre.
+Ya le abrí otro convenio. | Ya le generé un nuevo convenio.
+Ya se lo mandé a su esposa. | Ya se lo envié a su esposa.
+Ya se lo dije a su hija. | Ya se lo comenté a su hija.
+Ya se lo pasé al área encargada. | Ya lo turné al área encargada.
+Ya se venció. | Ya venció.
+Ya se cerró el mes. | El mes ya cerró.
+Ya se le mandó. | Ya se le envió.
+Ya lo tengo anotado. | Ya lo tengo registrado.
+Ya lo hablé con usted. | Ya lo había platicado con usted.
+Ya lo vi, gracias. | Ya lo revisé, muchas gracias.
+Ya me había dicho. | Ya me lo había comentado.
+Ya me di cuenta. | Ya me percaté.
+Ya no es necesario. | Ya no es necesario.
+Ya no hay tiempo. | Ya no contamos con tiempo.
+Ya no trabajo con esa empresa. | Ya no colaboro con esa empresa.
+Ya no lo tengo yo, lo tiene otra persona. | Ya no lo tengo a mi cargo; lo lleva otra persona.
+Ya no me aparece el descuento. | El descuento ya no me aparece disponible.
+Ya no me deje de contestar. | Le agradecería que mantengamos la comunicación.
+Ya no quedó ningún saldo. | Ya no queda ningún saldo pendiente.
+Ya nomás esperamos que se refleje. | Solo esperamos a que se refleje.
+Ya nomás falta su firma. | Solo falta su firma.
+Ya nada más mándeme la foto. | Solo falta que me envíe la foto, por favor.
+Ya pasó el día y no pagó. | La fecha ya pasó y el pago no se realizó.
+Ya pasaron tres días. | Ya transcurrieron tres días.
+Ya quedamos, gracias. | Quedamos de acuerdo, muchas gracias.
+Ya quedamos en que el viernes. | Quedamos en que sería el viernes.
+Ya son dos quincenas. | Ya son dos quincenas.
+Ya son muchos días. | Ya han pasado varios días.
+Ya sabe que aquí estoy. | Ya sabe que estoy a sus órdenes.
+Ya será mañana. | Será mañana, entonces.
+Todavía no me autorizan. | Aún no me lo autorizan.
+Todavía no me dicen nada. | Aún no me dan una respuesta.
+Todavía no me llega su depósito. | Aún no recibo su depósito.
+Todavía no está listo. | Aún no está listo.
+Todavía falta lo de la comisión. | Aún falta lo correspondiente a la comisión.
+Todavía le puedo respetar el precio. | Todavía le puedo respetar el precio.
+Todavía me debe lo de la quincena pasada. | Aún está pendiente el pago de la quincena pasada.
+Todavía tiene chance hasta el viernes. | Todavía tiene oportunidad hasta el viernes.
+Me debe dos pagos. | Tiene dos pagos pendientes.
+Me falta uno de los pagos. | Me falta uno de los pagos.
+Me falta que me diga la fecha. | Solo me falta que me indique la fecha.
+Me falta su firma. | Me falta su firma.
+Me faltan sus datos. | Me faltan sus datos.
+Me hace falta su INE. | Me hace falta su INE.
+Me sirve cualquier cantidad. | Cualquier cantidad que pueda cubrir es de gran ayuda.
+Me sirve más si paga hoy. | Sería mucho mejor si pudiera realizar su pago hoy.
+Me ayudaría mucho si me contesta. | Me ayudaría mucho contar con su respuesta.
+Me ayudaría mucho si paga antes del 10. | Me ayudaría mucho que pudiera pagar antes del día 10.
+Me avisa si cambia algo. | Le agradecería que me avisara si hay algún cambio.
+Me avisa si no puede. | Le agradecería que me avisara en caso de no poder.
+Me avisa si no le funciona. | Si no le funciona, por favor avíseme.
+Me avisa por favor. | Le agradecería que me avisara, por favor.
+Me lo manda por aquí. | Me lo puede enviar por este medio.
+Me lo confirma en la tarde. | Me lo confirma en la tarde, por favor.
+Me lo pidió mi jefe. | Me lo solicitó mi jefe.
+Me lo está pidiendo la oficina. | Me lo están solicitando en la oficina.
+Me mandaron su expediente a mí. | Me asignaron su expediente.
+Me marcó un número que no conozco, ¿era usted? | Recibí una llamada de un número que no conozco. ¿Era usted?
+Me quedo pendiente de lo que me diga. | Quedo al pendiente de lo que me comente.
+Me urge cerrar este mes. | Me es urgente cerrar este mes.
+Me regañaron por no tener su pago. | Me llamaron la atención por no contar con su pago.
+Me tiene que mandar los dos lados. | Necesito que me envíe ambos lados, por favor.
+Me tocó llevar su cuenta. | Me asignaron su cuenta.
+Me tardo 10 minutos. | Me tomará alrededor de 10 minutos.
+Le conviene, piénselo. | Es una opción que le conviene; le sugiero considerarla.
+Le conviene hacerlo por transferencia. | Le conviene más hacerlo por transferencia.
+Le conviene más el plan de 6 pagos. | Le conviene más el plan de 6 pagos.
+Le falta la mitad. | Le falta cubrir la mitad.
+Le falta poco. | Ya le falta poco.
+Le faltan los 400 de la semana pasada. | Están pendientes los $400 de la semana pasada.
+Le faltan dos semanas. | Le faltan dos semanas.
+Le quedan 3 pagos de 600 y acaba. | Le quedan 3 pagos de $600 y con eso concluye.
+Le quedan dos días para aprovechar el descuento. | Le quedan dos días para aprovechar el descuento.
+Le queda un saldo de 950. | Le queda un saldo de $950.
+Le llega en dos días. | Le llega en dos días.
+Le va a llegar un mensaje del banco. | Recibirá un mensaje del banco.
+Le va a llegar un código, no se lo dé a nadie. | Recibirá un código; por favor, no lo comparta con nadie.
+Le van a marcar de otro número. | Le llamarán de otro número.
+Le van a hacer una encuesta. | Le realizarán una encuesta.
+Le subieron los intereses. | Los intereses aumentaron.
+Le bajaron el pago a 600. | Su pago se redujo a $600.
+Le aprobaron tres meses más. | Le autorizaron tres meses más.
+Le toca pagar el viernes. | Su pago corresponde al viernes.
+Le toca dar 750. | Le corresponde cubrir $750.
+Le estoy hablando en serio. | Le hablo con toda seriedad.
+Le estoy dando una buena opción. | Le estoy ofreciendo una buena opción.
+Le estoy dando facilidades. | Le estoy brindando facilidades.
+Le estoy avisando desde hoy para que no diga que no supo. | Le aviso desde hoy para que lo tenga presente.
+Le estoy avisando antes para que se prepare. | Le aviso con anticipación para que pueda prepararse.
+Le estuve marcando en la mañana. | Le estuve llamando en la mañana.
+Le escribí el lunes y no me contestó. | Le escribí el lunes y no recibí respuesta.
+Le escribo mañana entonces. | Entonces le escribo mañana.
+Le pregunto a mi supervisor y le digo. | Lo consulto con mi supervisor y le confirmo.
+Le prometo que hoy queda. | Le aseguro que hoy queda resuelto.
+Le pido una disculpa. | Le ofrezco una disculpa.
+Le pido que me entienda. | Le pido su comprensión, por favor.
+Le pido que sea puntual. | Le pido, por favor, que sea puntual.
+Le encargo mucho lo de mañana. | Le encargo mucho el tema de mañana, por favor.
+Le agradezco que haya cumplido. | Le agradezco que haya cumplido.
+Se lo descuento del total. | Se lo descuento del total.
+Se lo paso para el otro mes. | Se lo paso para el próximo mes.
+Se lo dejo en 1900. | Se lo dejo en $1,900.
+Se lo dejo así nada más por esta vez. | Se lo dejo de esta manera únicamente por esta ocasión.
+Se lo digo de buena manera. | Se lo comento con todo respeto.
+Se le junta con el del otro mes. | Se le acumularía con el pago del próximo mes.
+Se le agrega un cargo de 150. | Se le agrega un cargo de $150.
+Se le está haciendo tarde. | El tiempo para realizarlo está por terminar.
+Se le va a mandar por correo. | Se le enviará por correo.
+Se cobra cada mes. | El cobro es mensual.
+Se paga en cualquier banco. | Se puede pagar en cualquier banco.
+Se tarda un día. | El proceso tarda un día.
+Se pasó la fecha. | La fecha ya pasó.
+Haga su pago hoy. | Le pido, por favor, realizar su pago el día de hoy.
+Haga una captura y me la manda. | Tome una captura y envíemela, por favor.
+Haga la transferencia y me avisa. | Realice la transferencia y avíseme, por favor.
+Haga cuentas y me dice cuánto puede. | Revíselo con calma e indíqueme qué cantidad le sería posible.
+Deposítele a mi compañera. | Por favor, realice el depósito a la cuenta de mi compañera.
+Deposítelo hoy porque mañana no abren. | Le sugiero depositarlo hoy, ya que mañana no abren.
+Deposite lo que tenga. | Puede depositar la cantidad con la que cuente.
+Deposite 500 y me manda foto. | Deposite $500 y envíeme una foto, por favor.
+Mande la foto completa. | Por favor, envíe la foto completa.
+Mande a su hijo con el dinero. | Puede enviar a su hijo con el dinero.
+Mándeme su nombre completo y su dirección. | ¿Me podría compartir su nombre completo y su dirección, por favor?
+Mándeme lo que tenga del crédito. | ¿Me podría enviar la información que tenga del crédito?
+Mándeme mensaje cuando llegue. | Envíeme un mensaje cuando llegue, por favor.
+Mándeme el dinero con mi compañero. | Puede enviarme el dinero con mi compañero.
+Mándemelo en PDF. | ¿Me lo podría enviar en PDF, por favor?
+Pase a pagar antes de las 7. | Puede pasar a pagar antes de las 7.
+Pase el lunes y aquí lo arreglamos. | Puede pasar el lunes y aquí lo resolvemos.
+Pase con la cajera. | Puede pasar con la cajera.
+Páseme con su esposo. | ¿Me podría comunicar con su esposo, por favor?
+Páseme el nombre de su jefe. | ¿Me podría indicar el nombre de su jefe?
+Pague hoy y se evita la visita. | Si paga hoy, se evita la visita.
+Pague aunque sea la mitad. | ¿Le sería posible cubrir al menos la mitad?
+Pague primero esto y luego lo demás. | Le sugiero cubrir primero este pago y después lo demás.
+Pregúntele a su esposa y me dice. | Consúltelo con su esposa y me confirma, por favor.
+Pregunte en la caja. | Puede preguntar en la caja.
+Espere mi llamada. | Por favor, espere mi llamada.
+Espéreme hasta mañana. | ¿Me podría esperar hasta mañana?
+Espere a que le confirme. | Por favor, espere a que le confirme.
+Revise que el nombre esté bien. | Por favor, verifique que el nombre sea correcto.
+Revise si le hicieron el cargo. | Por favor, verifique si le realizaron el cargo.
+Dígale a su esposo que me marque. | ¿Le podría pedir a su esposo que me llame, por favor?
+Dígale a su mamá que gracias. | Agradézcale a su mamá de mi parte, por favor.
+Dígame con quién hablo. | ¿Con quién tengo el gusto?
+Dígame si ya lo vio. | ¿Me confirma si ya lo vio?
+Dígame qué le dijeron. | ¿Me podría comentar qué le dijeron?
+Dígame a qué hora y ahí estoy. | Indíqueme la hora y ahí estaré.
+Dígame en qué le puedo ayudar. | ¿En qué le puedo ayudar?
+Dígame si no va a poder para darle el lugar a otro. | Si no le va a ser posible, avíseme, por favor, para asignarle el lugar a otra persona.
+Dígame sí o no, pero contésteme. | Le agradecería una respuesta, ya sea afirmativa o negativa.
+Contésteme cuando pueda. | Le agradecería que me respondiera cuando pueda.
+Contésteme aunque sea para decirme que no. | Le agradecería una respuesta, aunque sea negativa.
+Escríbame más tarde. | ¿Me podría escribir más tarde, por favor?
+Escríbame a este número. | Puede escribirme a este número.
+Apúrese porque ya van a cerrar. | Le sugiero darse prisa, ya que están por cerrar.
+Apúntelo para que no se le olvide. | Le sugiero anotarlo para que no se le olvide.
+Aproveche ahorita que hay descuento. | Le sugiero aprovechar ahora que hay descuento.
+Acérquese a la sucursal. | Puede acudir a la sucursal.
+Llévese su INE. | Le pido llevar su INE, por favor.
+Tenga listo su comprobante. | Le pido tener listo su comprobante, por favor.
+Tenga confianza, sí se puede. | Tenga la confianza de que sí es posible.
+Vaya al cajero. | Puede acudir al cajero.
+Vaya hoy porque mañana cierran. | Le sugiero ir hoy, ya que mañana cierran.
+Vamos a cerrar su cuenta. | Vamos a cerrar su cuenta.
+Vamos a esperar hasta el lunes. | Vamos a esperar hasta el lunes.
+Vamos a hacer cuentas. | Vamos a revisar las cuentas.
+Vamos paso a paso. | Vamos paso a paso.
+Voy a esperar su llamada. | Quedo en espera de su llamada.
+Voy a checar si todavía está el descuento. | Voy a revisar si el descuento sigue disponible.
+Voy a pasar su caso a mi supervisor. | Voy a turnar su caso a mi supervisor.
+Voy a tener que ir a su casa. | Tendré que acudir a su domicilio.
+Voy a salir, regreso a las 4. | Voy a salir y regreso a las 4.
+Voy manejando, ahorita le contesto. | Voy manejando; en un momento le respondo.
+Estoy checando su cuenta. | Estoy revisando su cuenta.
+Estoy en la calle, no tengo la información a la mano. | Me encuentro fuera y no tengo la información a la mano.
+Estoy esperando que me contesten. | Estoy en espera de una respuesta.
+Estoy esperando su comprobante. | Quedo en espera de su comprobante.
+Estoy para ayudarle. | Estoy para ayudarle.
+Estoy viendo que tiene dos créditos. | Veo que tiene dos créditos.
+Estamos a tiempo. | Todavía estamos a tiempo.
+Estamos cerrando el mes. | Estamos en cierre de mes.
+Tengo que reportar su pago hoy. | Debo reportar su pago el día de hoy.
+Tengo que entregar cuentas a las 5. | Debo entregar mi reporte a las 5.
+Tengo otra opción para usted. | Tengo otra opción para usted.
+Tengo anotado que son 1400. | Tengo registrado que son $1,400.
+Tengo dos números suyos, ¿cuál es el bueno? | Tengo dos números registrados a su nombre. ¿Cuál es el correcto?
+Tiene hasta las 8 de la noche. | Tiene hasta las 8 de la noche.
+Tiene que hablar con el gerente. | Es necesario que hable con el gerente.
+Tiene que ir usted en persona. | Es necesario que acuda usted en persona.
+Tiene que ser hoy porque mañana cambia. | Tiene que ser hoy, ya que mañana cambia.
+Tiene un saldo a favor de 200. | Tiene un saldo a favor de $200.
+Tiene tres opciones. | Tiene tres opciones.
+Quiero saber si va a venir. | ¿Me podría confirmar si va a venir?
+Quiero saber cuánto me va a dar. | ¿Me podría indicar qué cantidad va a cubrir?
+Quiero ayudarle a salir de esto. | Quiero ayudarle a resolver esta situación.
+Quiero que quede hoy. | Me gustaría que quedara resuelto hoy.
+Necesito hablar con usted. | Necesito hablar con usted, por favor.
+Necesito hablar con el señor Raúl. | ¿Me podría comunicar con el señor Raúl, por favor?
+Necesito que me firme aquí. | Necesito que me firme aquí, por favor.
+Necesito que me mande los papeles hoy. | Necesito que me envíe los documentos hoy, por favor.
+Necesito que venga mañana. | Necesito que venga mañana, por favor.
+Necesito saber hoy porque mañana ya no estoy. | Necesito saberlo hoy, ya que mañana no estaré.
+Necesito 600 para que no se le cancele. | Se requieren $600 para que no se le cancele.
+Puede hacerlo desde su celular. | Puede hacerlo desde su celular.
+Puede pagar con tarjeta. | Puede pagar con tarjeta.
+Puede pagar menos si lo hace antes del 20. | Puede pagar menos si lo realiza antes del día 20.
+Puede venir quien sea con su nombre. | Puede acudir cualquier persona, solo indicando el nombre de usted.
+Podemos esperar hasta el 5. | Podemos esperar hasta el día 5.
+Podemos hacerlo de otra forma. | Podemos buscar otra alternativa.
+Podemos empezar con 300. | Podemos comenzar con $300.
+Podría ser el lunes en la mañana. | Podría ser el lunes en la mañana.
+Es que no me cuadra la cantidad. | La cantidad no me coincide.
+Es que no me han contestado. | Aún no me han respondido.
+Es que no le entiendo a su mensaje. | No me queda claro su mensaje.
+Es que el sistema cierra a las 6. | El sistema cierra a las 6.
+Es con el gerente, no conmigo. | Ese tema corresponde al gerente, no a mí.
+Es mejor que lo haga hoy. | Lo más conveniente es que lo haga hoy.
+Es para que no le vuelvan a marcar. | Es para que no vuelvan a llamarle.
+Es por su bien. | Es por su beneficio.
+Es el mismo número de cuenta. | Es el mismo número de cuenta.
+Son los datos que le di. | Son los datos que le proporcioné.
+Son 1100 del pago y 100 de recargo. | Son $1,100 del pago y $100 de recargo.
+Son 12 pagos de 350. | Son 12 pagos de $350.
+Sería el 15 el primer pago. | El primer pago sería el día 15.
+Sería lo mejor para los dos. | Sería lo más conveniente para ambos.
+Queda en 1600 nada más. | Queda únicamente en $1,600.
+Queda igual que antes. | Queda igual que antes.
+Queda cancelado su convenio. | Su convenio queda cancelado.
+Quedo a la espera. | Quedo en espera de su respuesta.
+Fue un error del sistema. | Fue un error del sistema.
+Fue un gusto. | Fue un gusto.
+Fue lo que me dijo su esposa. | Fue lo que me comentó su esposa.
+Hay que pagar la mitad para empezar. | Para comenzar, es necesario cubrir la mitad.
+Hay que esperar 24 horas. | Es necesario esperar 24 horas.
+Hay un error en su nombre. | Hay un error en su nombre.
+Hay recargo si se pasa del día 5. | Se genera un recargo si se pasa del día 5.
+Hubo un retraso con su carta. | Hubo un retraso con su carta.
+Con esos 700 cubre dos semanas. | Con esos $700 cubre dos semanas.
+Con usted ya no hay problema. | Con usted ya no hay ningún problema.
+Con 400 hoy evita el recargo. | Con $400 el día de hoy evita el recargo.
+De los 900 me falta la mitad. | De los $900 falta la mitad.
+De todos modos le aviso. | De cualquier manera, le aviso.
+De una vez quedamos en una fecha. | Le propongo que acordemos una fecha de una vez.
+Para que quede hoy necesito el ticket antes de las 5. | Para que quede registrado hoy, necesito el ticket antes de las 5.
+Para que no se le olvide le mando mensaje un día antes. | Para que lo tenga presente, le envío un mensaje un día antes.
+Para mañana ya cambia el precio. | A partir de mañana cambia el precio.
+Por eso le estoy marcando. | Por ese motivo le estoy llamando.
+Por mí no hay problema. | De mi parte no hay ningún inconveniente.
+Por ahora está bien así. | Por ahora está bien así.
+Por hoy ya no puedo hacer nada. | Por el día de hoy ya no me es posible hacer nada.
+Pero sí va a pagar, ¿verdad? | Entonces, ¿sí va a realizar el pago?
+Pero ya no me vuelva a fallar. | Le pido, por favor, que en esta ocasión se cumpla lo acordado.
+Pues sí, pero ya es la segunda vez. | Lo comprendo, pero ya es la segunda ocasión.
+Pues usted dígame. | Usted me indica.
+Entonces mañana sin falta. | Entonces, mañana sin falta.
+Entonces no fue usted. | Entonces no fue usted.
+Entonces espero su mensaje. | Entonces quedo en espera de su mensaje.
+Entonces le mando la referencia y usted paga. | Entonces le comparto la referencia para que realice su pago.
+Entonces serían 650 hoy y 650 el martes. | Entonces serían $650 hoy y $650 el martes.
+Gracias, ya lo registré. | Muchas gracias, ya lo registré.
+Gracias, lo reviso y le aviso. | Muchas gracias. Lo reviso y le aviso.
+Gracias por la información. | Muchas gracias por la información.
+Gracias por mandarlo. | Muchas gracias por enviarlo.
+Gracias por su ayuda. | Muchas gracias por su apoyo.
+Gracias por esperarme. | Muchas gracias por esperarme.
+Perdón, me equivoqué de cuenta. | Una disculpa, me equivoqué de cuenta.
+Perdón, me equivoqué de día. | Una disculpa, me equivoqué de día.
+Perdón, no le entendí. | Una disculpa, no le entendí.
+Perdón, estaba en otra llamada. | Una disculpa, me encontraba en otra llamada.
+Perdón la insistencia. | Disculpe la insistencia.
+Perdón por la confusión. | Una disculpa por la confusión.
+Una disculpa, ya lo corrijo. | Una disculpa, en un momento lo corrijo.
+Disculpe, ¿ya no trabaja ahí? | Disculpe, ¿ya no trabaja en ese lugar?
+Bueno, avíseme. | De acuerdo, avíseme, por favor.
+Bueno, lo espero. | De acuerdo, lo espero.
+Bueno, está bien, mañana. | De acuerdo, mañana entonces.
+Ok, lo anoto. | De acuerdo, lo anoto.
+Ok, lo reviso. | De acuerdo, lo reviso.
+Ok, mañana le marco. | De acuerdo, mañana le llamo.
+Ok, entonces el viernes. | De acuerdo, entonces el viernes.
+Sí, mándemelo. | Sí, por favor, envíemelo.
+Sí, yo le marco. | Sí, yo le llamo.
+Sí, pero tiene que ser hoy. | Sí, pero tendría que ser hoy.
+Sí, puede pasar cuando guste. | Sí, puede pasar cuando guste.
+Sí le entiendo, pero no depende de mí. | Lo comprendo, pero no depende de mí.
+Sí tengo su pago. | Sí tengo registrado su pago.
+Sí se lo respeto. | Sí se lo respeto.
+No, todavía no. | No, todavía no.
+No, ese no es. | No, ese no es.
+No, gracias. | No, muchas gracias.
+No, así está bien. | No, así está bien.
+Claro, dígame. | Claro que sí, dígame.
+Claro que se puede. | Claro que es posible.
+Exacto, así es. | Así es, exactamente.
+Así es. | Así es.
+Así quedamos. | Así quedamos.
+Correcto, son 800. | Correcto, son $800.
+Seguro, no se preocupe. | Por supuesto, no se preocupe.
+Ojalá me pueda ayudar. | Espero contar con su apoyo.
+Ojalá que sí pueda. | Espero que le sea posible.
+Aquí está bien. | Aquí está bien.
+Aquí le dejo mi número. | Le comparto mi número.
+Aquí tiene su recibo. | Le comparto su recibo.
+Aquí dice que debe 2200. | De acuerdo con el registro, tiene un adeudo de $2,200.
+Allá le explican. | En el lugar le explicarán.
+Afuera hay un cajero. | Afuera hay un cajero.
+Nadie me contestó. | Nadie me contestó.
+Nadie me avisó. | No recibí ningún aviso.
+Nunca me llegó. | No lo recibí.
+Nunca me contesta. | No he logrado obtener respuesta de su parte.
+Nunca es tarde para arreglarlo. | Siempre es buen momento para resolverlo.
+Nos vemos el lunes a las 9. | Nos vemos el lunes a las 9.
+Nos falta su comprobante de domicilio. | Nos falta su comprobante de domicilio.
+Nos mandaron otra lista. | Nos enviaron otra lista.
+Tenemos que quedar en una fecha. | Es necesario que acordemos una fecha.
+Tenemos 3 planes. | Contamos con 3 planes.
+Trabajo de lunes a sábado. | Laboro de lunes a sábado.
+Acabo de entrar. | Acabo de entrar.
+Acabo de ver su mensaje. | Acabo de ver su mensaje.
+Acabo de hablar con el banco y dicen que sí pasó. | Acabo de hablar con el banco y me confirman que sí se realizó.
+Acaban de mandarme la autorización. | Acaban de enviarme la autorización.
+Ando en la calle, le marco en una hora. | Me encuentro fuera; le llamo en una hora.
+Andamos con mucho trabajo. | Tenemos mucha carga de trabajo.
+Cuando guste. | Cuando guste.
+Cuando me deposite le mando el recibo. | En cuanto realice el depósito, le envío el recibo.
+Cuando termine de pagar le damos su carta. | Al terminar de pagar, le entregamos su carta.
+Cuando venga le explico. | Cuando venga, le explico.
+Cuando llegue pregunta por Laura. | Cuando llegue, pregunte por Laura.
+Como usted quiera. | Como usted lo prefiera.
+Como le decía, son 900. | Como le comentaba, son $900.
+Como ya le dije, vence hoy. | Como ya le comenté, vence hoy.
+Cualquier duda me marca. | Ante cualquier duda, puede llamarme.
+Cada quien paga lo suyo. | Cada quien cubre lo que le corresponde.
+Cada pago baja la deuda. | Cada pago reduce su adeudo.
+Antes de pagar me pregunta. | Antes de pagar, consúlteme, por favor.
+Antes del jueves me dice. | Le agradecería que me confirmara antes del jueves.
+Desde el lunes no sé nada de usted. | Desde el lunes no he tenido noticias suyas.
+Desde aquí le hago el trámite. | Desde aquí le realizo el trámite.
+Hasta el día 8 se puede. | Es posible hasta el día 8.
+Hasta mañana entonces. | Entonces, hasta mañana.
+Primero pague y luego vemos lo demás. | Le sugiero primero realizar el pago y después revisamos lo demás.
+Primero necesito su nombre. | Primero necesito su nombre, por favor.
+Solo es para informarle. | Es únicamente para informarle.
+Solo falta un documento. | Solo falta un documento.
+Solo me deja hacer un cambio. | Solo se me permite hacer un cambio.
+Solo es un día más. | Es solo un día más.
+Nada más son 5 minutos. | Son solo 5 minutos.
+Nada más firme y listo. | Solo falta su firma y queda listo.
+Nada más no se le olvide. | Solo le pido que no se le olvide, por favor.
+También puede dejarlo con mi compañera. | También puede dejarlo con mi compañera.
+También le mandé un correo. | También le envié un correo.
+Tampoco me llegó el correo. | Tampoco recibí el correo.
+Total, son 3000. | En total son $3,000.
+Ustedes me avisan. | Ustedes me avisan, por favor.
+Ustedes me dijeron que sí. | Ustedes me comentaron que sí.
+El dinero no me llegó a mí. | El dinero no lo recibí yo.
+El dinero está detenido en el banco. | El dinero está detenido en el banco.
+El pago le quedó mal registrado. | Su pago quedó registrado de forma incorrecta.
+El pago mínimo es de 500. | El pago mínimo es de $500.
+El recibo se lo mando mañana. | El recibo se lo envío mañana.
+El convenio ya lo firmó. | El convenio ya lo firmó.
+El descuento ya no aplica. | El descuento ya no aplica.
+El descuento lo autoriza el gerente. | El descuento lo autoriza el gerente.
+El otro número ya no lo uso. | El otro número ya no lo utilizo.
+El cobrador pasa los lunes. | El gestor pasa los lunes.
+El trámite es gratis. | El trámite es gratuito.
+La cuenta está a nombre de mi compañera. | La cuenta está a nombre de mi compañera.
+La cuenta termina en 4521. | La cuenta termina en 4521.
+La tienda cierra a las 9. | La tienda cierra a las 9.
+La próxima quincena le toca otro. | La próxima quincena le corresponde otro pago.
+La última vez pagó 600. | La última vez pagó $600.
+La semana que viene le marco. | La próxima semana le llamo.
+Los datos están bien. | Los datos son correctos.
+Los pagos son los días 1 y 16. | Los pagos son los días 1 y 16.
+Los intereses no los pongo yo. | Los intereses no los establezco yo.
+Mi compañero va a pasar por el pago. | Mi compañero pasará por el pago.
+Mi compañero ya no trabaja aquí. | Mi compañero ya no trabaja aquí.
+Mi jefe no me deja. | Mi jefe no me lo permite.
+Mi jefe quiere cerrar su cuenta esta semana. | Mi jefe quiere cerrar su cuenta esta semana.
+Mi horario es de 9 a 6. | Mi horario es de 9 a 6.
+Mi número es este, guárdelo. | Este es mi número; le sugiero guardarlo.
+Su pago ya se aplicó. | Su pago ya se aplicó.
+Su pago está en proceso. | Su pago está en proceso.
+Su pago es el 15, no el 20. | Su pago es el día 15, no el 20.
+Su esposo ya sabe. | Su esposo ya está enterado.
+Su mamá me dijo que usted llega a las 6. | Su mamá me comentó que usted llega a las 6.
+Su nombre no me aparece. | Su nombre no me aparece.
+Su cuenta sigue abierta. | Su cuenta sigue abierta.
+Su cuenta ya está al corriente. | Su cuenta ya se encuentra al corriente.
+Su saldo bajó a 1700. | Su saldo se redujo a $1,700.
+Su caso lo lleva mi compañera Laura. | Su caso lo atiende mi compañera Laura.
+Son 4 abonos, no 3. | Son cuatro abonos, no tres.
+Quedamos en 900, no en 600. | Acordamos $900, no $600.
+Era el lunes, no el miércoles. | La fecha era el lunes, no el miércoles.
+Su pago es de 1100, no de 1000. | Su pago es de $1,100, no de $1,000.
+Debe dos semanas, no una. | Tiene dos semanas pendientes, no una.
+Es lo menos que le puedo aceptar. | Es el monto mínimo que le puedo aceptar.
+Ya es lo más barato que se lo puedo dejar. | Es el monto más bajo que le puedo ofrecer.
+Más no le puedo rebajar. | No me es posible hacerle un descuento mayor.
+De ahí ya no le puedo bajar, es lo último. | No me es posible reducir más el monto, es lo último que le puedo ofrecer.
+Es mi última oferta. | Es la última opción que le puedo ofrecer.
+Si este ya no es su número, disculpe. | Si este ya no es su número, le ofrezco una disculpa.
+Si usted no es la señora Rosa, perdón por molestar. | Si usted no es la señora Rosa, le ofrezco una disculpa por la molestia.
+Si me equivoqué de persona, perdón. | Si me equivoqué de persona, le ofrezco una disculpa.
+Si no lo conoce, dígame para borrar el número. | Si no lo conoce, ¿me lo podría indicar para dar de baja el número, por favor?
+La espero el jueves a las 10 en la sucursal. | La espero el jueves a las 10 en la sucursal.
+Aquí lo espero a las 4, no me vaya a fallar. | Lo espero aquí a las 4. Le agradecería mucho su puntualidad.
+Lo espero en la tienda el sábado, no se le olvide. | Lo espero en la tienda el sábado. Le agradecería tenerlo presente.
+La espero hoy en la oficina, no falte. | La espero el día de hoy en la oficina. Le agradecería no faltar.
+Véngase mañana temprano, aquí lo atiendo. | Puede venir mañana temprano; con gusto lo atiendo aquí.
+No me grite, yo nada más hago mi trabajo. | Le pido que nos hablemos con respeto; yo solo hago mi trabajo.
+No me insulte, yo le hablo bien. | Le pido que nos hablemos con respeto, como yo lo hago con usted.
+No tiene por qué hablarme así. | Le agradecería que nos hablemos con respeto.
+Yo también tengo jefe, entiéndame. | Yo también tengo que rendir cuentas; le agradecería su comprensión.
+Yo no puse los intereses, solo cobro. | Yo no determino los intereses; solo me encargo de la cobranza.
+Yo solo le paso el recado. | Yo solo le transmito el recado.
+Cuando termine de pagar le doy su carta. | En cuanto termine de pagar, le entrego su carta.
+En cuanto liquide se le manda su carta de no adeudo. | En cuanto liquide, se le envía su carta de no adeudo.
+Cuando acabe de pagar lo saco del sistema. | En cuanto termine de pagar, doy de baja su adeudo del sistema.
+Cuando pague le paso su recibo. | En cuanto realice su pago, le comparto su recibo.
+¿Pagó completo o le faltó? | ¿Me confirma si pagó completo o le faltó una parte?
+¿Lo pagó usted o su esposo? | ¿Me confirma si el pago lo realizó usted o su esposo?
+¿Va a venir o le marco? | ¿Va a venir o prefiere que le llame?
+¿Lo espero o se va a tardar? | ¿Lo espero o se va a tardar?
+¿En efectivo o por transferencia? | ¿Su pago será en efectivo o por transferencia?
+¿Ya lo tiene o le espero unos días? | ¿Ya cuenta con el pago o necesita unos días más?
+¿Junta los 500 o le bajo a 400? | ¿Le es posible reunir los $500 o lo dejamos en $400?
+¿Ya completó o le falta? | ¿Me confirma si ya completó o aún le falta?
+Voy hoy a su casa a las 3, ¿va a estar? | Hoy paso a su domicilio a las 3. ¿Me confirma si va a estar?
+El jueves paso a verlo, ¿a qué hora lo encuentro? | El jueves paso a visitarlo. ¿A qué hora lo puedo encontrar?
+Ahorita voy para allá, ¿está en su casa? | En este momento voy para allá. ¿Se encuentra en su domicilio?
+Pasé a su casa y no salió nadie. | Pasé a su domicilio y nadie me atendió.
+Fui a buscarlo ayer y no estaba. | El día de ayer pasé a buscarlo y no lo encontré.
+Mañana va mi compañero a su casa. | Mañana mi compañero pasará a su domicilio.
+Puede venir su esposa a pagar, no pasa nada. | Su esposa puede venir a realizar el pago, no hay ningún inconveniente.
+Puede mandar a su hijo a pagar. | Puede enviar a su hijo a realizar el pago.
+Lo puede pagar cualquiera con la referencia. | Cualquier persona puede realizar el pago con la referencia.
+Su hermano puede hacer el depósito, no hay problema. | Su hermano puede realizar el depósito, no hay ningún inconveniente.
+No tiene que venir usted, puede mandar a alguien. | No es necesario que venga usted; puede enviar a alguien más.
+Si paga hoy le quito los recargos. | Si paga el día de hoy, le quito los recargos.
+Si me da 700 hoy le quito la mitad de los intereses. | Si me paga $700 el día de hoy, le quito la mitad de los intereses.
+Dando 900 mañana le perdono los recargos. | Si paga $900 el día de mañana, le condono los recargos.
+Los recargos sí se los puedo quitar, el capital no. | Los recargos sí se los puedo quitar; el capital no.
+No le puedo quitar los recargos, pero le doy otra semana. | No me es posible quitarle los recargos, pero le puedo dar otra semana.
+No le puedo dar descuento, pero sí más plazo. | No me es posible ofrecerle un descuento, pero sí más plazo.
+Pagando 1500 ya no debe nada. | Con un pago de $1,500 ya no debe nada.
+Pagando la mitad hoy se le borran los intereses. | Si paga la mitad el día de hoy, se le quitan los intereses.
+Lo sigo esperando desde el martes. | Sigo en espera de su pago desde el martes.
+Sigo esperando su respuesta desde ayer. | Sigo en espera de su respuesta desde el día de ayer.
+Aquí me quedo esperando su comprobante. | Quedo en espera de su comprobante.
+Me dijo que el lunes y ya es jueves. | Me comentó que sería el lunes y ya es jueves.
+Dijo que hoy y no me ha llegado nada. | Me comentó que sería hoy y aún no he recibido nada.
+Me dijo que ayer depositaba y no ha caído. | Me comentó que depositaría el día de ayer y aún no se ve reflejado.
+Me dijo que me marcaba y nunca marcó. | Me comentó que me llamaría y no recibí su llamada.
+Quedó de pagar ayer y no pagó. | Acordamos su pago para el día de ayer y no se realizó.
+Siempre me dice que mañana. | En varias ocasiones me ha comentado que sería al día siguiente.
+Ya van dos veces que me queda mal. | Ya son dos ocasiones en las que no se cumple lo acordado.
+Otra vez me está diciendo lo mismo. | Nuevamente me está comentando lo mismo.
+Ya son muchas veces que me dice eso. | Ya me ha comentado eso en varias ocasiones.
+Es la tercera vez que me lo dice. | Es la tercera ocasión en la que me lo comenta.
+Le hice el favor de darle más días y no pagó. | Le di más días como apoyo y su pago no se realizó.
+Yo le cumplí y usted no. | Yo cumplí con lo acordado; le agradecería que usted también lo hiciera.
+¿Cuándo le pagan a su marido? | ¿Qué día recibe su sueldo su esposo?
+¿Qué día le depositan a usted? | ¿Qué día recibe usted su depósito?
+¿Cuándo le pagan en su trabajo? | ¿Qué día recibe su sueldo?
+¿Le pagan por semana o por quincena? | ¿Su sueldo lo recibe por semana o por quincena?
+Mi compañera le va a explicar. | Mi compañera le explicará.
+Lo comunico con mi supervisor, él le ayuda. | Lo comunico con mi supervisor; él le ayudará.
+Le paso a la licenciada, ella ve su caso. | La comunico con la licenciada; ella atiende su caso.
+Mi compañero Raúl le va a hablar en la tarde. | Mi compañero Raúl se comunicará con usted en la tarde.
+Le va a marcar otra persona, contéstele. | Le llamará otra persona; le agradecería atender su llamada.
+Gracias por pagar, ya está al corriente. | Muchas gracias por su pago. Su cuenta ya está al corriente.
+Ya quedó al corriente, gracias. | Su cuenta ya quedó al corriente. ¡Muchas gracias!
+Gracias, ya vi su pago. | Muchas gracias, ya vi reflejado su pago.
+Le agradezco que haya pagado a tiempo. | Le agradezco que haya realizado su pago a tiempo.
+Gracias por pagar, al rato le paso su recibo. | Muchas gracias por su pago. Más tarde le comparto su recibo.
+Gracias por avisarme, ya lo apunté. | Muchas gracias por avisarme, ya lo registré.
+¿Me regala un minuto? | ¿Me permite un minuto, por favor?
+Deme 5 minutos y le marco. | Permítame cinco minutos y le llamo.
+¿Me deja explicarle? | ¿Me permite explicarle?
+Regáleme tantito tiempo para revisarlo. | Permítame un momento para revisarlo, por favor.
+Vi que ya lo leyó, ¿qué me dice? | Vi que ya leyó mi mensaje. ¿Qué me comenta?
+Me dejó en visto. | Vi que leyó mi mensaje y no recibí su respuesta.
+Ya vi que lo leyó y no me contesta. | Vi que ya leyó mi mensaje y aún no recibo su respuesta.
+No me deje esperando. | Le agradecería que no me dejara esperando.
+¿Por qué me colgó? | ¿Me podría comentar por qué me colgó?
+¿Por qué ya no me contesta? | ¿Me podría comentar por qué ya no me responde?
+¿Por qué me bloqueó? | ¿Me podría comentar por qué me bloqueó?
+No le conviene esperarse más. | No le conviene esperar más.
+Entre más se espere, más sube. | Mientras más tiempo pase, más aumenta su saldo.
+Le sale más barato pagar todo hoy. | Le resulta más económico liquidar el total el día de hoy.
+No deje que crezca la deuda. | Le recomiendo no dejar que su adeudo aumente.
+Todavía lo podemos arreglar. | Todavía lo podemos resolver.
+Todavía está a tiempo. | Aún está a tiempo.
+Hoy es el último día para el descuento. | Hoy es el último día para aprovechar el descuento.
+Mañana ya no le puedo respetar ese precio. | A partir de mañana ya no podré respetarle ese monto.
+Aproveche que todavía está el descuento. | Le sugiero aprovechar el descuento, que todavía está disponible.
+Se lo guardo hasta las 6, después ya no. | Se lo puedo respetar hasta las 6; después ya no será posible.
+La promoción se acaba hoy, aprovéchela. | La promoción termina el día de hoy. Le sugiero aprovecharla.
+Le aparté el descuento, pero vence mañana. | Le aparté el descuento, pero vence el día de mañana.
+Dígame de una vez si no va a poder. | ¿Me podría confirmar desde ahora si no le será posible?
+Si no va a poder el lunes, avíseme antes. | Si el lunes no le será posible, le agradecería avisarme con anticipación.
+Si no puede, dígamelo. | Si no le es posible, le agradecería que me lo comentara.
+Si no va a pagar, dígame y ya no le insisto. | Si no le será posible pagar, le agradecería que me lo comentara para ya no insistirle.
+Si tiene algún problema, cuénteme. | Si tiene algún inconveniente, con toda confianza coméntemelo.
+No haga caso de lo que dicen en Facebook. | Le sugiero no guiarse por lo que se dice en Facebook.
+No les crea, aquí sí le ayudamos. | Le sugiero no guiarse por esos comentarios; aquí sí le ayudamos.
+No es estafa, somos la empresa. | No se trata de un fraude, somos la empresa.
+¿Por qué cree que es fraude? | ¿Me podría comentar por qué cree que se trata de un fraude?
+Ya le dije muchas veces que no es estafa. | Como le he comentado en varias ocasiones, no se trata de un fraude.
+¿Cuántas veces quiere que se lo explique? | Con gusto se lo explico las veces que sea necesario.
+Vaya al OXXO y dé su número de cliente. | Puede acudir al OXXO y dar su número de cliente.
+En caja diga que es pago de servicio. | En caja indique que es un pago de servicio.
+Dígale al cajero que es para la cuenta de la empresa. | Indíquele al cajero que es para la cuenta de la empresa.
+Guarde el ticket hasta que se refleje. | Conserve el ticket hasta que su pago se vea reflejado.
+No vaya a perder el ticket. | Le recomiendo conservar bien el ticket.
+También puede pagar en el Coppel. | También puede pagar en Coppel.
+Lo puede pagar en cualquier Soriana. | Lo puede pagar en cualquier Soriana.
+Pase a la tienda de 9 a 6. | Puede acudir a la tienda de 9 a 6.
+Mándeme su ubicación y le digo qué tienda le queda cerca. | ¿Me podría compartir su ubicación? Así le indico qué tienda le queda cerca.
+Dígame en qué colonia vive y le digo dónde pagar. | ¿Me podría indicar en qué colonia vive? Así le digo dónde puede pagar.
+Pase al banco y pida su estado de cuenta. | Puede acudir al banco y solicitar su estado de cuenta.
+Me falta la foto de atrás de su credencial. | Me falta la foto de la parte de atrás de su credencial.
+Le faltó firmar la hoja 2. | Le faltó firmar la hoja 2.
+Nomás me falta su firma para cerrar. | Solo me falta su firma para concluir.
+Nomás espero que me diga que sí para mandarle todo. | Solo espero su confirmación para enviarle todo.
+Con su nombre y número basta. | Con su nombre y su número es suficiente.
+No ocupo su INE, nomás el número de cliente. | No necesito su INE, solo su número de cliente.
+El sistema está lento, espéreme tantito. | El sistema está lento. Permítame un momento, por favor.
+Su pago tarda un día en aparecer. | Su pago tarda un día en verse reflejado.
+Ya lo subí al sistema. | Ya lo registré en el sistema.
+Necesitamos que se refleje hoy. | Necesitamos que su pago se vea reflejado el día de hoy.
+Necesito que su pago entre hoy al sistema. | Necesito que su pago quede registrado el día de hoy en el sistema.
+Le hablo de parte de Famsa. | Me comunico con usted de parte de Famsa.
+Le hablo por la cuenta de Liverpool. | Me comunico con usted por la cuenta de Liverpool.
+Buenas, le hablo por lo de Electrolux. | Buen día. Me comunico con usted por lo de Electrolux.
+Soy Yadira, le hablo por su cuenta. | Soy Yadira; me comunico con usted por su cuenta.
+¿Es usted el señor Evaristo? | ¿Me comunico con el señor Evaristo?
+¿Usted conoce al señor Ulises? | ¿Usted conoce al señor Ulises?
+¿Quién me puede ayudar a localizar a la señora Maricruz? | ¿Quién me podría ayudar a localizar a la señora Maricruz?
+Dígale a Maricruz que me marque. | ¿Le podría pedir a Maricruz que me llame, por favor?
+Don Refugio, ¿ya pudo juntar algo? | Don Refugio, ¿ya pudo reunir alguna cantidad?
+Su saldo de Banco Azteca es de 3400. | Su saldo de Banco Azteca es de $3,400.
+Es por su tarjeta de Suburbia. | Es por su tarjeta de Suburbia.
+El señor ya no vive aquí. | El señor ya no vive en este domicilio.
+Me dijeron que usted ya no trabaja ahí, ¿es cierto? | Me comentaron que usted ya no trabaja ahí. ¿Es cierto?
+Su esposa me dijo que está fuera, ¿cuándo regresa? | Su esposa me comentó que se encuentra fuera. ¿Cuándo regresa?
+Páseme el teléfono de su trabajo para marcarle allá. | ¿Me podría compartir el teléfono de su trabajo para llamarle ahí?
+¿Hay otro número donde le pueda hablar? | ¿Cuenta con otro número donde le pueda llamar?
+Deme un teléfono donde sí conteste. | ¿Me podría compartir un teléfono donde lo pueda localizar?
+Nomás le confirmo que su pago es mañana. | Solo le confirmo que su pago es el día de mañana.
+Es para el viernes su pago, ¿verdad? | Su pago es para el viernes, ¿verdad?
+Solo quería confirmar si va a venir hoy. | Solo quería confirmar si va a venir el día de hoy.
+Quedamos que hoy, ¿verdad? | Acordamos que sería hoy, ¿verdad?
+Sí va a depositar mañana, ¿verdad? | ¿Me confirma que mañana realizará su depósito?
+Entonces quedamos en 800, ¿no? | Entonces lo dejamos en $800, ¿verdad?
+¿Cuánto ha juntado? | ¿Cuánto ha podido reunir?
+¿Ya mero junta lo del pago? | ¿Ya está por reunir lo de su pago?
+¿Cuánto le falta para completar? | ¿Me podría indicar cuánto le falta para completar?
+¿Cuándo termina de juntar el dinero? | ¿Cuándo termina de reunir el dinero?
+No hace falta que venga, lo arreglamos por aquí. | No es necesario que venga; lo podemos resolver por este medio.
+No necesita llevar nada, solo el número de referencia. | No necesita llevar nada, solo el número de referencia.
+Me urge que me confirme hoy. | Es importante que me confirme el día de hoy.
+¿Le urge o puede esperar al lunes? | ¿Le urge o puede esperar al lunes?
+A mi jefe le urge que cierre esta cuenta. | A mi supervisor le urge que cierre esta cuenta.
+Esa referencia ya venció, le paso otra. | Esa referencia ya venció; le comparto otra.
+La cuenta es la misma de siempre. | La cuenta es la misma de siempre.
+Es el mismo número de la vez pasada. | Es el mismo número de la vez pasada.
+Use la misma referencia. | Puede utilizar la misma referencia.
+El descuento no es acumulable. | El descuento no es acumulable.
+Su número de cliente viene en el recibo. | Su número de cliente viene en el recibo.
+La oficina abre a las 9. | La oficina abre a las 9.
+Su deuda es con el banco, no conmigo. | Su adeudo es con el banco, no conmigo.
+Yo no le puedo dar esa información. | No me es posible proporcionarle esa información.
+El pago mínimo sale en 280 a la semana. | El pago mínimo es de $280 a la semana.
+Le quedan 3 semanas para terminar. | Le quedan tres semanas para terminar.
+Faltan dos días para que venza. | Faltan dos días para el vencimiento.
+Ya casi termina, solo le faltan 900. | Ya está muy cerca de terminar; solo le faltan $900.
+Tiene hasta las 8 para pagar. | Tiene hasta las 8 para realizar su pago.
+No tengo esa información, pero la busco. | Por el momento no cuento con esa información, pero la busco.
+No sé, pero pregunto y le digo. | No cuento con ese dato, pero lo consulto y le confirmo.
+Eso no lo veo yo, pero le paso con quien sí. | Yo no atiendo ese tema, pero lo comunico con quien sí lo hace.
+Su abono sería de 450. | Su abono sería de $450.
+¿De cuánto quiere que sean los pagos? | ¿De qué cantidad le gustaría que fueran los pagos?
+¿Le parece si empezamos con 300? | ¿Le parece bien si empezamos con $300?
+Podemos empezar con poquito. | Podemos empezar con una cantidad pequeña.
+Lo dejamos en 2 pagos si quiere. | Si gusta, lo dejamos en dos pagos.
+Lo voy a reportar como que no quiso pagar. | Tendré que registrar que no fue posible llegar a un acuerdo de pago.
+Mi jefe me pidió que le cierre el caso hoy. | Mi supervisor me pidió cerrar su caso el día de hoy.
+Si ya pagó no haga caso de este mensaje. | Si ya realizó su pago, le pido hacer caso omiso de este mensaje.
+Ya se lo expliqué, los intereses suben cada semana. | Como le comentaba, los intereses aumentan cada semana.
+Lo que me depositó no alcanza. | El monto que depositó no es suficiente.
+Me depositó de menos, faltan 150. | Su depósito fue por una cantidad menor; faltan $150.
+¿Con quién hablo? | ¿Con quién tengo el gusto?
+¿Ya depositó? | ¿Me confirma si ya realizó su depósito, por favor?
+¿Ya abonó? | ¿Me confirma si ya realizó su abono, por favor?
+¿Ya hizo el pago? | ¿Me confirma si ya realizó el pago, por favor?
+¿Ya pudo? | ¿Me confirma si ya le fue posible, por favor?
+¿Ya pudo pagar? | ¿Me confirma si ya pudo realizar su pago, por favor?
+¿Ya pudo depositar? | ¿Me confirma si ya pudo realizar su depósito, por favor?
+¿Ya le depositó? | ¿Me confirma si ya le realizó el depósito, por favor?
+¿Ya quedó? | ¿Me confirma si ya quedó, por favor?
+¿Ya quedó su pago? | ¿Me confirma si su pago ya quedó realizado, por favor?
+Ya quedó su pago. | Su pago ya quedó registrado. ¡Muchas gracias!
+¿Cuándo deposita? | ¿Qué día realizará su depósito?
+¿Cuándo paga? | ¿Qué día realizará su pago?
+¿Cuándo me deposita? | ¿Qué día me realizará el depósito?
+¿A qué hora deposita? | ¿A qué hora realizará su depósito?
+¿A qué hora paga? | ¿A qué hora realizará su pago?
+¿Qué día paga? | ¿Qué día realizará su pago?
+¿Qué día puede? | ¿Qué día le sería posible?
+¿Qué día puede pagar? | ¿Qué día le sería posible realizar su pago?
+¿Para cuándo? | ¿Para qué fecha sería?
+¿Hoy paga? | ¿Realizará su pago el día de hoy?
+¿Hoy deposita? | ¿Realizará su depósito el día de hoy?
+¿Hoy sí paga? | ¿Me confirma si hoy sí realizará su pago?
+¿Hoy sí? | ¿Me confirma si hoy sí será posible?
+¿Mañana sí? | ¿Me confirma si mañana sí será posible?
+¿Mañana paga? | ¿Realizará su pago el día de mañana?
+¿Va a pagar? | ¿Me confirma si realizará su pago, por favor?
+¿Va a pagar hoy? | ¿Me confirma si realizará su pago el día de hoy, por favor?
+¿Va a depositar? | ¿Me confirma si realizará su depósito, por favor?
+¿Va a poder? | ¿Me confirma si le será posible, por favor?
+¿Va a poder hoy? | ¿Me confirma si hoy le será posible, por favor?
+¿Puede hoy? | ¿Le sería posible hoy?
+¿Puede mañana? | ¿Le sería posible mañana?
+¿Puede pagar hoy? | ¿Le sería posible realizar su pago el día de hoy?
+¿Cuánto va a dar? | ¿Qué cantidad va a cubrir?
+¿Cuánto me va a dar? | ¿Qué cantidad va a cubrir?
+¿Cuánto me puede dar? | ¿Qué cantidad le sería posible cubrir?
+¿Cuánto junta? | ¿Qué cantidad le es posible reunir?
+¿Me confirma? | ¿Me lo confirma, por favor?
+Me confirma. | Me lo confirma, por favor.
+Me avisa. | Me avisa, por favor.
+Me avisa cualquier cosa. | Cualquier cosa me avisa, por favor.
+¿Me avisa? | ¿Me avisa, por favor?
+Mándeme el ticket. | ¿Me podría compartir su ticket, por favor?
+Mándeme foto del ticket. | ¿Me podría compartir una foto del ticket, por favor?
+Mándeme el comprobante. | ¿Me podría compartir su comprobante, por favor?
+Mándeme foto del comprobante. | ¿Me podría compartir una foto del comprobante, por favor?
+¿Me manda el comprobante? | ¿Me podría compartir su comprobante, por favor?
+¿Me manda el ticket? | ¿Me podría compartir su ticket, por favor?
+Ya le mandé los datos. | Ya le envié los datos.
+Le paso los datos. | Le comparto los datos.
+Le mando los datos. | Le comparto los datos.
+Le paso la cuenta. | Le comparto la cuenta.
+Le mando la cuenta. | Le comparto la cuenta.
+Ahí le van los datos. | Le comparto los datos.
+Ahí le mando los datos. | Le comparto los datos.
+Le marco. | Le llamo.
+Ahorita le marco. | En un momento le llamo.
+Ahorita le aviso. | En un momento le aviso.
+Ahorita le digo. | En un momento le confirmo.
+Ya lo reviso. | En este momento lo reviso.
+Lo reviso y le aviso. | Permítame revisarlo y le aviso.
+Deme un momento. | Permítame un momento, por favor.
+Deme chance. | Permítame un momento, por favor.
+Un momento, por favor. | Permítame un momento, por favor.
+Un momento. | Permítame un momento, por favor.
+No se preocupe. | No se preocupe.
+A sus órdenes. | Quedo a sus órdenes.
+Conteste. | ¿Me podría responder, por favor?
+Contésteme, por favor. | ¿Me podría responder, por favor?
+¿Me puede contestar? | ¿Me podría responder, por favor?
+¿Va a contestar? | ¿Me podría responder, por favor?
+¿Quiere el descuento? | ¿Le gustaría aprovechar el descuento?
+¿Quiere que le ayude? | ¿Le gustaría que le ayude?
+¿Cómo va? | ¿Cómo va?
+¿Cómo va con lo del pago? | ¿Cómo va con lo de su pago?
+Sí, claro. | Claro que sí.
+Está bien. | De acuerdo.
+Ok. | De acuerdo.
+Gracias. | Muchas gracias.
+¿Sigue ahí? | ¿Continúa ahí?
+¿Qué pasó? | ¿Me podría comentar qué pasó?
+¿Qué pasó con su pago? | ¿Me podría comentar qué pasó con su pago?
+¿Qué pasó, no que hoy? | Habíamos acordado que sería hoy. ¿Me podría comentar qué pasó?

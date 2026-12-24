@@ -25,8 +25,7 @@ import { CloudSession, validSignature, webhookVerifyToken } from './cloud.js'
 import { CampaignRunner } from './campaigns.js'
 import { WarmupManager, library as warmupLibrary } from './warmup.js'
 import { smartEnabled, setSmartEnabled } from './smart.js'
-import { correctorStatus, correctorSave, rewrite } from './corrector.js'
-import { assistChat } from './chat-assistant.js'
+import { calienta, iaArranca, iaEstado, iaGuarda, iaSalud, pule, reescribe, sugiere } from './ia.js'
 import { setupExtras } from './extras.js'
 import { setupSheet } from './sheet.js'
 import { setupLocation } from './location.js'
@@ -69,7 +68,8 @@ app.get('/version', (req, res) => res.set('Cache-Control', 'no-store').type('tex
 
 // Railway define RAILWAY_VOLUME_MOUNT_PATH solo cuando hay un volumen conectado
 const persistent = () => !process.env.RAILWAY_ENVIRONMENT || Boolean(process.env.RAILWAY_VOLUME_MOUNT_PATH)
-app.get('/health', (req, res) => res.json({ ok: true, volume: process.env.RAILWAY_VOLUME_MOUNT_PATH || null }))
+app.get('/health', (req, res) => res.json({ ok: true, volume: process.env.RAILWAY_VOLUME_MOUNT_PATH || null, ia: iaSalud() }))
+setTimeout(iaArranca, 100e3).unref()
 setupNative({ app })
 
 // Diagnóstico de conexiones (sin datos personales) para depurar desconexiones
@@ -545,17 +545,25 @@ app.post('/api/send-template', route(async req => {
 app.get('/api/settings/smart', route(() => ({ enabled: smartEnabled() })))
 app.put('/api/settings/smart', route(req => { setSmartEnabled(req.body.enabled !== false); return { enabled: smartEnabled() } }))
 
-// ---- Corrección de texto (local, sin IA) ----
-app.get('/api/settings/ai', route(() => correctorStatus()))
-app.put('/api/settings/ai', route(req => correctorSave(req.body || {})))
-app.post('/api/ai/rewrite', route(req => rewrite(req.body || {})))
-app.post('/api/ai/assist', route(req => {
-	const { accountId, jid } = convKey(req.body?.key)
-	const conv = manager.conversation(accountId, jid)
+// ---- IA propia: pule lo que escribes y sugiere qué contestar (todo en este servidor) ----
+app.get('/api/settings/ai', route(() => iaEstado()))
+app.put('/api/settings/ai', route(req => iaGuarda(req.body || {})))
+const chatDe = req => {
+	const { accountId, jid } = convKey(req.body?.key), conv = manager.conversation(accountId, jid)
 	if (!conv) throw Object.assign(new Error('Conversación no encontrada'), { status: 404 })
-	if (conv.isGroup) throw new Error('El asistente está disponible en chats individuales')
-	return assistChat({ accountId, jid, action: req.body.action, text: req.body.text, tone: req.body.tone })
+	return { accountId, jid, conv }
+}
+app.post('/api/ai/polish', route(req => {
+	const { text, trato, otra, previas, rapido } = req.body || {}
+	return pule({ ...(req.body?.key ? chatDe(req) : {}), text, trato, otra, previas, rapido })
 }))
+app.post('/api/ai/suggest', route(req => {
+	const { accountId, jid, conv } = chatDe(req)
+	if (conv.isGroup) throw new Error('Las sugerencias son para chats con una persona')
+	return sugiere({ accountId, jid, trato: req.body.trato })
+}))
+app.post('/api/ai/warm', route(() => ({ ok: calienta() })))
+app.post('/api/ai/rewrite', route(req => reescribe(req.body || {})))
 
 // ---- Calentamiento (tus números se escriben entre sí) ----
 app.get('/api/warmup', route(() => warmup.status()))

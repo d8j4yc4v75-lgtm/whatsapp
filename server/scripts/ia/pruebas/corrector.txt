@@ -1,0 +1,264 @@
+# Cada renglón: lo que se escribe con prisa y, tras la flecha, lo que debe salir en «Solo corregido»
+Podríamos divurlo en dos pagos de 2000 → Podríamos dividirlo en dos pagos de 2000.
+ya pago? → ¿Ya pagó?
+cuanto puede dar hoy → ¿Cuánto puede dar hoy?
+mandeme el conprobante cuando lo aga xfa → Mándeme el comprobante cuando lo haga, por favor.
+oye si me vas a depositar los 1500 el viernes o q paso → Oye, ¿sí me vas a depositar los 1500 el viernes o qué pasó?
+ya no le puedo dar mas tiempo si no paga hoy se va a juridico → Ya no le puedo dar más tiempo si no paga hoy se va a jurídico.
+ok gracias quedo al pendiente → Ok, gracias. Quedo al pendiente.
+oiga si me puede depositar aunq sea la mitad hoy y lo demas el viernes? → Oiga, ¿sí me puede depositar aunque sea la mitad hoy y lo demás el viernes?
+si le parece lo dejamos en 3 pagos de 850 cada quincena → Si le parece lo dejamos en 3 pagos de 850 cada quincena.
+no me a llegado nada checo y le digo → No me ha llegado nada, checo y le digo.
+le quedan 2 pagos de 1250 y termina → Le quedan 2 pagos de 1250 y termina.
+no puedo quitarle intereses pero si le doy mas dias → No puedo quitarle intereses, pero sí le doy más días.
+quien me va a pagar usted o su hermana? → ¿Quién me va a pagar, usted o su hermana?
+ya me dijo eso la otra vez y no pago → Ya me dijo eso la otra vez y no pagó.
+aunq sea abone 300 pa que no le suban los intereses → Aunque sea abone 300 para que no le suban los intereses.
+hola juan como estas te molesto por lo de tu pago → Hola, Juan, ¿cómo estás? Te molesto por lo de tu pago.
+perdon me equivoque de numero → Perdón, me equivoqué de número.
+me dijo q ayer y no cayo nada → Me dijo que ayer y no cayó nada.
+ntp yo le espero hasta el lunes pero ya sin falta → No te preocupes, yo le espero hasta el lunes, pero ya sin falta.
+cuando cobra? → ¿Cuándo cobra?
+mire yo le ayudo pero ocupo que me de algo hoy aunque sean 200 → Mire, yo le ayudo, pero ocupo que me dé algo hoy aunque sean 200.
+ya le mande la referencia la vez pasada es la misma → Ya le mandé la referencia la vez pasada, es la misma.
+si no me contesta no le puedo ayudar → Si no me contesta, no le puedo ayudar.
+esta bien pero que sea antes de las 3 pa que se refleje → Está bien, pero que sea antes de las 3 para que se refleje.
+el pago lo puede hacer su hijo no hay problema → El pago lo puede hacer su hijo, no hay problema.
+le conviene mas pagar los 4500 de un jalon → Le conviene más pagar los 4500 de un jalón.
+todavia estas a tiempo de agarrar el descuento → Todavía estás a tiempo de agarrar el descuento.
+ahi le mando el pdf con todo explicado → Ahí le mando el PDF con todo explicado.
+no es necesario que mande ine solo su nombre → No es necesario que mande INE solo su nombre.
+cuantas veces le voy a decir que no es fraude → ¿Cuántas veces le voy a decir que no es fraude?
+buenas señor pedro le hablo por la cuenta de elektra → Buenas, señor Pedro, le hablo por la cuenta de Elektra.
+con 1800 hoy y 1800 el 15 queda liquidado → Con 1800 hoy y 1800 el 15 queda liquidado.
+deme un numero de su trabajo para marcarle ahi → Deme un número de su trabajo para marcarle ahí.
+le estoy avisando con tiempo para que se organice → Le estoy avisando con tiempo para que se organice.
+ud me dijo que cobraba el 15 ya es 17 → Usted me dijo que cobraba el 15, y ya es 17.
+puede ser en 2 partes 1000 y 1000? → ¿Puede ser en 2 partes 1000 y 1000?
+mi jefe quiere que ya le cierre su cuenta → Mi jefe quiere que ya le cierre su cuenta.
+no se apure ya quedo registrado su pago de 650 → No se apure, ya quedó registrado su pago de 650.
+que paso con lo que quedamos ayer → ¿Qué pasó con lo que quedamos ayer?
+si gusta le marco y le explico → Si gusta le marco y le explico.
+ya casi me voy digame si va a pagar hoy → Ya casi me voy. Dígame si va a pagar hoy.
+le urge q le mande la carta o hasta el lunes? → ¿Le urge que le mande la carta o hasta el lunes?
+oiga nomas para confirmar si es para mañana su pago verdad → Oiga, nomás para confirmar si es para mañana su pago, ¿verdad?
+no me deje en visto porfavor → No me deje en visto, por favor.
+ese pago fue de otra cuenta no de esta → Ese pago fue de otra cuenta, no de esta.
+te mande un msj ayer lo viste? → Te mandé un mensaje ayer, ¿lo viste?
+cuanto le falta por juntar → ¿Cuánto le falta por juntar?
+el sistema no me deja aplicar el descuento hasta mañana → El sistema no me deja aplicar el descuento hasta mañana.
+buenas tardes señora le escribo x lo de su prestamo → Buenas tardes, señora, le escribo por lo de su préstamo.
+ya tiene los 800 o le doy mas dias → Ya tiene los 800 o le doy más días.
+me quedo esperando su deposito desde el lunes → Me quedo esperando su depósito desde el lunes.
+si me abona 600 hoy le quito los recargos → Si me abona 600 hoy, le quito los recargos.
+no le puedo bajar mas ya es lo ultimo → No le puedo bajar más, ya es lo último.
+paso mañana a su casa como a las 5 va a estar? → Paso mañana a su casa como a las 5, ¿va a estar?
+su hijo me dijo que ud ya no vive ahi es cierto? → Su hijo me dijo que usted ya no vive ahí, ¿es cierto?
+le falto mandar la parte de atras de su ine → Le faltó mandar la parte de atrás de su INE.
+mandeme la ubicacion y yo le digo cual oxxo le queda cerca → Mándeme la ubicación y yo le digo cuál OXXO le queda cerca.
+nomas me falta que me confirme pa mandarle el convenio → Nomás me falta que me confirme para mandarle el convenio.
+fijese que el banco me rechazo su transferencia → Fíjese que el banco me rechazó su transferencia.
+no fue lo que quedamos eran 1500 no 900 → No fue lo que quedamos eran 1500, no 900.
+si no puede el viernes digame de una vez → Si no puede el viernes, dígame de una vez.
+le agradesco su pago ya quedo al corriente → Le agradezco su pago, ya quedó al corriente.
+ya le habia explicado que los intereses corren diario → Ya le había explicado que los intereses corren diario.
+quiere que le mande los datos otra ves? → ¿Quiere que le mande los datos otra vez?
+cuando liquide le mando su carta de no adeudo → Cuando liquide, le mando su carta de no adeudo.
+la referencia ya no sirve le mando otra → La referencia ya no sirve, le mando otra.
+porque me bloqueo si nomas le estoy cobrando → ¿Por qué me bloqueó si nomás le estoy cobrando?
+le marque 3 veces y no me contesto → Le marqué 3 veces y no me contestó.
+ocupo que me firme el papel antes del jueves → Ocupo que me firme el papel antes del jueves.
+tiene hasta las 6 pa depositar → Tiene hasta las 6 para depositar.
+ya casi acaba nomas le quedan 700 → Ya casi acaba, nomás le quedan 700.
+el dinero lo puede depositar en cualquier oxxo → El dinero lo puede depositar en cualquier OXXO.
+no me hable feo yo solo hago mi trabajo → No me hable feo, yo solo hago mi trabajo.
+que dia le pagan a su esposo → ¿Qué día le pagan a su esposo?
+lo espero mañana a las 11 en la oficina no falte → Lo espero mañana a las 11 en la oficina, no falte.
+le hice el favor de esperarlo y no me cumplio → Le hice el favor de esperarlo y no me cumplió.
+me dice si le llego el recibo → Me dice si le llegó el recibo.
+son 3 meses los que debe no 2 → Son 3 meses los que debe, no 2.
+oye amigo ya va a ser el dia 30 y no me has pagado nada → Oye, amigo, ya va a ser el día 30 y no me has pagado nada.
+puedes pagarme mitad y mitad si quieres → Puedes pagarme mitad y mitad si quieres.
+te mando el numero de cuenta y me avisas cuando deposites → Te mando el número de cuenta y me avisas cuando deposites.
+no se deje llevar por lo q dicen aqui si le resolvemos → No se deje llevar por lo que dicen, aquí sí le resolvemos.
+hoy es el ultimo dia del descuento aprovechelo → Hoy es el último día del descuento, aprovéchelo.
+deposito completo o le falto? → ¿Depositó completo o le faltó?
+su cuenta esta por irse a buro y todavia lo podemos evitar → Su cuenta está por irse a buró y todavía lo podemos evitar.
+con quien deje el recado ayer → ¿Con quién dejé el recado ayer?
+le doy chance hasta el sabado pero me tiene que dar algo hoy → Le doy chance hasta el sábado, pero me tiene que dar algo hoy.
+gracias por su pago le mando su comprobante en la tarde → Gracias por su pago, le mando su comprobante en la tarde.
+ya van 3 veces que me dice lo mismo → Ya van 3 veces que me dice lo mismo.
+mande foto del recibo xfa → Mande foto del recibo, por favor.
+le urge al sistema q se registre su pago hoy → Le urge al sistema que se registre su pago hoy.
+vi q leyo mi mensaje y no contesto → Vi que leyó mi mensaje y no contestó.
+kien me puede dar razon de el señor → ¿Quién me puede dar razón del señor?
+si no es ud disculpe la molestia → Si no es usted, disculpe la molestia.
+ya cambio de numero verdad? → Ya cambió de número, ¿verdad?
+de cuanto seria su abono entonces → ¿De cuánto sería su abono entonces?
+puede pasar a la tienda y dar su numero de cliente → Puede pasar a la tienda y dar su número de cliente.
+le estoy guardando la promocion pero hoy se vence → Le estoy guardando la promoción, pero hoy se vence.
+me regala 5 min para explicarle → ¿Me regala 5 min para explicarle?
+pagando 1200 hoy se le borra lo demas → Pagando 1200 hoy, se le borra lo demás.
+no le conviene dejarlo crecer → No le conviene dejarlo crecer.
+aun esta a tiempo de arreglarlo → Aún está a tiempo de arreglarlo.
+va a querer factura? → ¿Va a querer factura?
+el pago minimo es de 350 semanal → El pago mínimo es de 350 semanal.
+que le parece si empezamos con algo chiquito → ¿Qué le parece si empezamos con algo chiquito?
+le voy a pasar con mi compañera ella le explica → Le voy a pasar con mi compañera, ella le explica.
+no tengo ese dato pero lo checo → No tengo ese dato, pero lo checo.
+ya le llego el correo? → ¿Ya le llegó el correo?
+ya deposito? → ¿Ya depositó?
+vi que ya deposito → Vi que ya depositó.
+su deposito no ha caido → Su depósito no ha caído.
+el deposito ayer pero no aparece → Él depositó ayer, pero no aparece.
+mañana paso por el dinero → Mañana paso por el dinero.
+que paso con su pago → ¿Qué pasó con su pago?
+ya paso la fecha → Ya pasó la fecha.
+le paso la cuenta → Le paso la cuenta.
+un deposito de 500 → Un depósito de 500.
+el primer pago ya paso → El primer pago ya pasó.
+me deposito 500 ayer → Me depositó 500 ayer.
+yo le deposito a su cuenta → Yo le deposito a su cuenta.
+le mande mensaje ayer y no contesto → Le mandé mensaje ayer y no contestó.
+no me contesto → No me contestó
+espero que este bien → Espero que esté bien.
+este pago es el ultimo → Este pago es el último.
+llame a este numero → Llame a este número.
+hoy no puedo pasar pero mañana si → Hoy no puedo pasar, pero mañana sí.
+esta seguro que ya pago → ¿Está seguro que ya pagó?
+para cuando me paga → ¿Para cuándo me paga?
+para cuando pueda → Para cuando pueda
+le aviso cuando este listo → Le aviso cuando esté listo.
+quedamos en que usted me compartiria el comprobante → Quedamos en que usted me compartiría el comprobante.
+ese dia no me encuentro laborando → Ese día no me encuentro laborando.
+me confundi no era usted → Me confundí, no era usted.
+si me paga hoy le ahorro 800 pesos → Si me paga hoy, le ahorro 800 pesos.
+tome una captura y enviemela por favor → Tome una captura y envíemela, por favor.
+le voy a reagendar su pago para el 30 → Le voy a reagendar su pago para el 30.
+ya le informe a mi supervisora → Ya le informé a mi supervisora.
+mandemelo por aqui → Mándemelo por aquí
+no se deje llevar por lo que dicen → No se deje llevar por lo que dicen.
+la ultima vez pago 600 → La última vez pagó 600.
+si puede pagar hoy le quito los recargos → Si puede pagar hoy, le quito los recargos.
+me dijo que me depositaba el lunes → Me dijo que me depositaba el lunes.
+necesito que me confirmen hoy → Necesito que me confirmen hoy.
+eso ya lo habiamos platicado → Eso ya lo habíamos platicado.
+ya le aplique el descuento → Ya le apliqué el descuento.
+voy a turnar su caso a mi supervisor → Voy a turnar su caso a mi supervisor.
+use la misma referencia → Use la misma referencia.
+yo solo le paso el recado → Yo solo le paso el recado.
+cuando acabe de pagar lo saco del sistema → Cuando acabe de pagar lo saco del sistema.
+ya lo tiene o le espero unos dias → ¿Ya lo tiene o le espero unos días?
+no se, pero pregunto y le digo → No sé, pero pregunto y le digo.
+esa referencia ya vencio, le paso otra → Esa referencia ya venció, le paso otra.
+no ocupo su ine, nomas el numero de cliente → No ocupo su INE, nomás el número de cliente.
+aproveche que todavia esta el descuento → Aproveche que todavía está el descuento.
+oiga mi jefe me esta pidiendo que ya cierre su caso → Oiga, mi jefe me está pidiendo que ya cierre su caso.
+oye mi jefa dice que si te da descuento → Oye, mi jefa dice que sí te da descuento.
+oiga jefe ya pudo depositar? → Oiga, jefe, ¿ya pudo depositar?
+oiga amigo ya pudo depositar? → Oiga, amigo, ¿ya pudo depositar?
+vecina ya tiene lo del pago? → Vecina, ¿ya tiene lo del pago?
+el banco dijo que si paso el deposito → El banco dijo que sí pasó el depósito.
+don refugio ya pudo juntar algo? → Don Refugio, ¿ya pudo juntar algo?
+señora rosa va a venir hoy? → Señora Rosa, ¿va a venir hoy?
+hoy, mañana o cuando? → ¿Hoy, mañana o cuándo?
+señor ya le mande los datos → Señor, ya le mandé los datos.
+la señora rosa ya pago → La señora Rosa ya pagó.
+señor juan perez ya le marque dos veces → Señor Juan Pérez, ya le marqué dos veces.
+busco a maria guadalupe hernandez lopez → Busco a María Guadalupe Hernández López.
+don luis flores ya casi termina → Don Luis Flores ya casi termina.
+hola jose luis buenas tardes → Hola, José Luis, buenas tardes.
+le hablo por la cuenta de jose luis garcia → Le hablo por la cuenta de José Luis García.
+oiga don beto qdamos q hoy me daba los 700 y ya son las 6 → Oiga, don Beto, quedamos que hoy me daba los 700 y ya son las 6.
+buenas tardes sra carmen, ya reviso lo q le mande ayer → Buenas tardes, señora Carmen, ¿ya revisó lo que le mandé ayer?
+le puedo aceptar 1500 ahorita y lo demas a fin de mes → Le puedo aceptar 1500 ahorita y lo demás a fin de mes.
+no se vale q nomas me traiga dando vueltas → No se vale que nomás me traiga dando vueltas.
+necesito q me diga si va a querer el descuento o ya no → Necesito que me diga si va a querer el descuento o ya no.
+esa no es mi culpa usted firmo el contrato → Esa no es mi culpa, usted firmó el contrato.
+ya le baje de 3200 a 2100 ya no hay mas → Ya le bajé de 3200 a 2100, ya no hay más.
+mandeme aunq sea 200 pa q no se le junte → Mándeme aunque sea 200 para que no se le junte.
+su hermana me dijo q usted ya no vive ahi → Su hermana me dijo que usted ya no vive ahí.
+ya pagaron otros vecinos suyos y les fue bien → Ya pagaron otros vecinos suyos y les fue bien.
+porfa pongale su nombre al ticket → Por favor, póngale su nombre al ticket.
+no le entiendo a su audio me lo escribe → No le entiendo a su audio, ¿me lo escribe?
+cuantos pagos le faltan segun usted → ¿Cuántos pagos le faltan según usted?
+el viernes es el ultimo dia despues ya sube a 2800 → El viernes es el último día, después ya sube a 2800.
+hola q tal si pudo ir al oxxo → Hola, ¿qué tal? ¿Sí pudo ir al OXXO?
+no quiero molestarlo pero ya se atraso 3 pagos → No quiero molestarlo, pero ya se atrasó 3 pagos.
+le mando su ficha pero me urge q sea hoy → Le mando su ficha, pero me urge que sea hoy.
+si ya deposito ignore el msj → Si ya depositó, ignore el mensaje.
+ud quedo de marcarme a las 4 y nada → Usted quedó de marcarme a las 4 y nada.
+nomas quiero saber si le va a entrar al plan de pagos → Nomás quiero saber si le va a entrar al plan de pagos.
+me puede dar el numero de su esposa → ¿Me puede dar el número de su esposa?
+hoy no puedo atenderlo pero mañana a primera hora le marco → Hoy no puedo atenderlo, pero mañana a primera hora le marco.
+disculpe la insistencia pero mi jefe quiere su respuesta hoy → Disculpe la insistencia, pero mi jefe quiere su respuesta hoy.
+no es necesario q venga con una transferencia basta → No es necesario que venga, con una transferencia basta.
+le doy chance pero digame una fecha exacta → Le doy chance, pero dígame una fecha exacta.
+q paso con el deposito de ayer no lo veo → ¿Qué pasó con el depósito de ayer? No lo veo.
+esta pagando de mas no son 600 son 450 → Está pagando de más, no son 600, son 450.
+ya hable con el gerente y si le autorizo el descuento → Ya hablé con el gerente y sí le autorizó el descuento.
+si no me responde antes de las 5 lo pierde → Si no me responde antes de las 5, lo pierde.
+cuanto le depositan a la quincena → ¿Cuánto le depositan a la quincena?
+su cuenta sigue apareciendo vencida desde agosto → Su cuenta sigue apareciendo vencida desde agosto.
+gracias don pedro ya quedo su pago de 500 → Gracias, don Pedro, ya quedó su pago de 500.
+me regresa la llamada cuando tenga chance → Me regresa la llamada cuando tenga chance.
+no tengo su comprobante de mayo me lo puede reenviar → No tengo su comprobante de mayo, ¿me lo puede reenviar?
+oye ya mero termina el mes y no has abonado → Oye, ya mero termina el mes y no has abonado.
+te paso el numero de tarjeta pa q me deposites → Te paso el número de tarjeta para que me deposites.
+no me has dicho si te late lo de los 4 pagos → No me has dicho si te late lo de los 4 pagos.
+me avisas en cuanto hagas la transferencia → Me avisas en cuanto hagas la transferencia.
+cuando puedas pasa a firmar el convenio → Cuando puedas pasa a firmar el convenio.
+el de la tienda le puede decir cuanto debe → El de la tienda le puede decir cuánto debe.
+llevo toda la semana buscandola y no me contesta → Llevo toda la semana buscándola y no me contesta.
+sr ramiro le hablo de la financiera, tiene un minuto → Señor Ramiro, le hablo de la financiera. ¿Tiene un minuto?
+ya le explique 3 veces como pagar → Ya le expliqué 3 veces cómo pagar.
+el martes paso un compañero a su domicilio y no salio nadie → El martes pasó un compañero a su domicilio y no salió nadie.
+oiga y si mejor me da 300 cada 8 dias → Oiga, ¿y si mejor me da 300 cada 8 días?
+me quede esperando su deposito toda la tarde → Me quedé esperando su depósito toda la tarde.
+no se cuanto deba pero lo reviso y le aviso → No sé cuánto deba, pero lo reviso y le aviso.
+usted me firmo un convenio el 5 de marzo → Usted me firmó un convenio el 5 de marzo.
+a que hora la encuentro en su casa → ¿A qué hora la encuentro en su casa?
+necesito que me mande foto del recibo porque no aparece → Necesito que me mande foto del recibo porque no aparece.
+le agradesco mucho que haya pagado → Le agradezco mucho que haya pagado.
+que bueno que me contesta ya me tenia preocupado → Qué bueno que me contesta, ya me tenía preocupado.
+su saldo quedo en ceros felicidades → Su saldo quedó en ceros. Felicidades.
+ay disculpe me equivoque de numero → Ay, disculpe, me equivoqué de número.
+el pago lo hizo a otra cuenta por eso no aparece → El pago lo hizo a otra cuenta, por eso no aparece.
+me puede mandar el ticket completo se ve cortado → ¿Me puede mandar el ticket completo? Se ve cortado.
+ya no le voy a estar rogando → Ya no le voy a estar rogando.
+oye karla te marque en la mañana y no contestaste → Oye, Karla, te marqué en la mañana y no contestaste.
+mañana te mando la carta de no adeudo → Mañana te mando la carta de no adeudo.
+cual es tu correo para mandartela → ¿Cuál es tu correo para mandártela?
+no hagas caso de ese mensaje fue un error → No hagas caso de ese mensaje, fue un error.
+pagaste el mes pasado o no → ¿Pagaste el mes pasado o no?
+me dices si te sirve el plan de 4 quincenas → Me dices si te sirve el plan de 4 quincenas.
+no te vayas a atrasar otra vez porfa → No te vayas a atrasar otra vez, por favor.
+ahi te va la clabe 012180001234567890 → Ahí te va la CLABE 012180001234567890.
+de donde me esta llamando → ¿De dónde me está llamando?
+la señora que me contesto me dijo que no lo conoce → La señora que me contestó me dijo que no lo conoce.
+yo le recomiendo que aproveche porque se termina hoy → Yo le recomiendo que aproveche porque se termina hoy.
+no puedo esperarle mas de una semana → No puedo esperarle más de una semana.
+segun el sistema debe 4 abonos → Según el sistema debe 4 abonos.
+con quien hablo → ¿Con quién hablo?
+digame a que banco le queda mejor → Dígame a qué banco le queda mejor.
+su credito esta por irse a juridico → Su crédito está por irse a jurídico.
+no es amenaza es para que este enterado → No es amenaza, es para que esté enterado.
+cuanto es lo mas que puede dar → ¿Cuánto es lo más que puede dar?
+gracias por su comprension que tenga bonita tarde → Gracias por su comprensión. Que tenga bonita tarde.
+a las 5:30 p.m. paso a su casa → A las 5:30 p.m. paso a su casa.
+le marco a las 5pm → Le marco a las 5 p.m.
+a las 10 am abre la tienda → A las 10 a.m. abre la tienda.
+ya hablo con el lic. perez? → ¿Ya habló con el lic. Pérez?
+sr. pedro buenas tardes → Señor Pedro, buenas tardes.
+vivo en la col. roma → Vivo en la col. Roma.
+no. de cuenta 4152313312345678 → Número de cuenta 4152313312345678.
+señora garcia ya deposito? → Señora García, ¿ya depositó?
+le marco a las 5pm esta bien? → Le marco a las 5 p.m., ¿está bien?
+le paso la cuenta 4152 3133 1234 5678 deposite 1500 → Le paso la cuenta 4152 3133 1234 5678. Deposite 1500.
+mi numero es 55 1234 5678 marqueme → Mi número es 55 1234 5678. Márqueme.
+son 1500.50 en total → Son 1500.50 en total.
+mande el recibo a pagos@empresa.com por favor → Mande el recibo a pagos@empresa.com, por favor.
+consulte con el gerente y si se puede → Consulté con el gerente y sí se puede.
+si puede deposite hoy → Si puede, deposite hoy.
+si gusta venga mañana a la tienda → Si gusta, venga mañana a la tienda.
+consulte con su esposa y me avisa → Consulte con su esposa y me avisa.

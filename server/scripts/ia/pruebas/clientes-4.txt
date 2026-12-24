@@ -1,0 +1,143 @@
+# Cuarta prueba: escrita sin ver los datos de entrenamiento ni los resultados
+pagado | ya quedo
+pagado | ya esta hecho el pago seño
+pagado | ahorita acabo de hacer la transferencia
+pagado | listo ya le transferi los 800
+pagado | ya le deje el dinero en el oxxo
+pagado | desde el lunes le pague a su compañero
+pagado | mi hija ya fue a depositar
+pagado | ya le abone 300 ayer en la tarde
+pagado | yo ya liquide esa cuenta desde marzo
+pagado | ya lo pague ahi le mando la foto
+pagado | me lo descontaron ya de la nomina
+pagado | ya estoy al corriente segun yo
+pagado | ayer mismo hice el deposito como a las 6
+promesa | puede pasar por el dinero el sabado
+promesa | mañana a primera hora le pago
+promesa | el dia 5 le cae el deposito
+promesa | dejeme cobrar el viernes y le transfiero
+promesa | yo le pago el domingo sin falta
+promesa | ahorita que salga del trabajo voy a depositar
+promesa | para el sabado ya le tengo los 1200
+promesa | deme chance hasta el martes
+promesa | en la quincena le liquido
+promesa | nomas que me paguen el viernes le mando
+promesa | hoy en la noche le hago la transferencia
+promesa | la otra semana me pongo al corriente
+promesa | en la tarde le deposito aunque sea 200
+promesa | el lunes voy al banco y le deposito
+promesa | me espera al 15 y le doy todo
+sin_dinero | ahorita no tengo ni para comer
+sin_dinero | me corrieron del trabajo la semana pasada
+sin_dinero | ando bien gastado con lo de la escuela de los niños
+sin_dinero | no me han pagado en la chamba
+sin_dinero | la verdad estoy muy corto de dinero
+sin_dinero | no me alcanza para pagarle
+sin_dinero | esta quincena no voy a poder
+sin_dinero | tuve gastos del hospital y no me quedo nada
+sin_dinero | mi esposo se quedo sin chamba
+sin_dinero | no tengo de donde sacar
+sin_dinero | se me junto todo y no puedo ahorita
+sin_dinero | apenas estoy juntando para la renta
+datos_pago | paseme el numero de tarjeta
+datos_pago | a donde le deposito
+datos_pago | cual es la clabe
+datos_pago | me manda la cuenta otra vez porfa
+datos_pago | a nombre de quien va el deposito
+datos_pago | puedo pagar en oxxo?
+datos_pago | y como le hago para pagar
+datos_pago | se puede en el banco azteca?
+datos_pago | mandeme la referencia
+datos_pago | cual es el concepto que le pongo
+datos_pago | digame donde le transfiero
+saldo | cuanto es lo que debo
+saldo | de cuanto es mi adeudo
+saldo | cuanto me falta para terminar
+saldo | y cuanto llevo pagado
+saldo | cuantos pagos me quedan
+saldo | por que me sale mas de lo que era
+saldo | me pasa mi estado de cuenta
+saldo | cuanto seria el total ya con intereses
+saldo | de que es esa deuda
+saldo | a mi me sale otro saldo
+negociar | no me puede hacer un descuento
+negociar | y si le doy la mitad ahorita y la mitad el otro mes
+negociar | me puede bajar los intereses
+negociar | puedo dar 200 por semana?
+negociar | habra chance de un convenio
+negociar | me puede dar mas tiempo
+negociar | que facilidades me da para pagar
+negociar | cuanto es lo minimo que puedo dar
+negociar | si le liquido todo cuanto me quita
+negociar | me puede dividir la deuda
+negociar | puedo cambiar la fecha de pago
+se_niega | yo no pienso pagar eso
+se_niega | hagan lo que quieran no voy a pagar
+se_niega | esa deuda no es mia ni la voy a pagar
+se_niega | no reconozco ese credito
+se_niega | ni crean que les voy a dar un peso
+se_niega | por mi demandenme
+se_niega | ya les dije que no les voy a pagar
+se_niega | yo no debo nada
+se_niega | eso ya prescribio
+baja | ya no me esten escribiendo
+baja | quiteme de su lista
+baja | dejen de marcarme
+baja | no quiero recibir mas mensajes
+baja | ya no me molesten por favor
+baja | no me vuelva a mandar mensajes
+baja | borre mi numero
+baja | los voy a bloquear si siguen
+equivocado | numero equivocado
+equivocado | aqui no vive nadie con ese nombre
+equivocado | no conozco a esa persona
+equivocado | yo no soy la señora lupita
+equivocado | se equivoco de persona
+equivocado | este numero es nuevo apenas lo compre
+equivocado | esa persona ya no tiene este numero
+equivocado | soy la mama el ya no usa este cel
+molesto | ya me tienen harta
+molesto | que necedad la suya
+molesto | como friegan
+molesto | todos los dias es lo mismo con ustedes
+molesto | ya basta de tanto mensaje
+molesto | no sea grosero conmigo
+molesto | ya le dije mil veces que si
+queja | los voy a reportar a la condusef
+queja | me fue a gritar su cobrador
+queja | voy a poner una denuncia por acoso
+queja | le estan marcando a mi familia y eso es ilegal
+queja | me cobraron dos veces lo mismo
+queja | le voy a hablar a mi abogado
+queja | su cobrador me amenazo
+queja | esto es un fraude
+- | de que se trata
+- | ando ocupado ahorita
+- | quien habla
+- | buenas tardes
+- | ok gracias
+- | si digame
+- | estoy manejando
+- | al rato le contesto
+- | no le entendi
+- | ya vi su mensaje
+- | gracias por la informacion
+- | que paso
+- | si soy yo
+- | ahi le mande un audio
+- | a que hora abren
+- | le mando saludos
+- | estoy en una junta
+- | me puede llamar mas tarde
+- | feliz navidad
+- | jajaja
+- | bueno
+- | esta bien
+- | perdon no habia visto el mensaje
+- | no he visto a mi hijo
+- | hoy no trabajo
+- | mi esposa le contesta
+- | donde estan ubicados
+- | es para confirmar
+- | le hablo mañana
+- | si me llego su mensaje

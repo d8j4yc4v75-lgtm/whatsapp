@@ -2901,7 +2901,7 @@ function renderComposer() {
 	row.innerHTML = `
 		<button class="round ghost cbtn" data-act="attach" aria-label="Adjuntar">${IC.plus}</button>
 		${isCloud ? `<button class="round ghost cbtn" data-act="tpl-chat" aria-label="Plantilla">${IC.template}</button>` : ''}
-		<div class="cap"><textarea id="text" rows="1" aria-label="Mensaje"></textarea><button type="button" class="ai-btn" data-act="ai-assist" aria-label="Asistente del chat" aria-haspopup="dialog" title="Asistente del chat">${IC.sparkle}</button></div>
+		<div class="cap"><textarea id="text" rows="1" aria-label="Mensaje"></textarea><button type="button" class="ai-btn" data-act="ai-assist" aria-label="Pulir mensaje o ver qué contestar" aria-haspopup="dialog" title="Pulir mensaje o ver qué contestar">${IC.sparkle}</button></div>
 		<button class="round ghost cbtn cam" id="cam-btn" data-act="camera" aria-label="Cámara">${IC.cameraW}</button>
 		<button class="round mic" id="send-btn" data-act="send" aria-label="Enviar">${IC.micF}</button>`
 	const ta = $('#text')
@@ -2924,7 +2924,7 @@ function renderComposer() {
 		// Como WhatsApp: al escribir se esconde la cámara
 		const cam = $('#cam-btn'); if (cam) cam.hidden = has
 	}
-	ta.oninput = () => { sync(); renderQuickReplies(); saveDraft(S.active, ta.value) }
+	ta.oninput = () => { sync(); renderQuickReplies(); saveDraft(S.active, ta.value); iaCalienta(ta.value) }
 	sync()
 }
 
@@ -3048,7 +3048,7 @@ function updateSuggestion() {
 	if (!ui) { el.hidden = true; el.innerHTML = ''; return }
 	const re = last.intent === 'pagado' && /comprobante/i.test(last.text || '') ? ui.replyIfProof : ui.reply
 	const r = re ? (S.replies || []).find(x => re.test(x.title) || re.test(x.text)) : null
-	const html = `<span class="sg-tag">${ui.tag}</span>${ui.note ? `<small>${esc(ui.note)}</small>` : ''}${r ? `<button class="chip" data-act="qr-pick" data-val="${r.id}">💡 ${esc(r.title)}</button>` : ''}${last.suggestion ? `<button class="chip" data-act="sg-use">✍️ Respuesta sugerida</button>` : ''}`
+	const html = `<span class="sg-tag">${ui.tag}</span>${ui.note ? `<small>${esc(ui.note)}</small>` : ''}${r ? `<button class="chip" data-act="qr-pick" data-val="${r.id}">💡 ${esc(r.title)}</button>` : ''}<button class="chip" data-act="sg-use">✍️ Qué contestar</button>`
 	if (el.innerHTML !== html) el.innerHTML = html
 	el.hidden = false
 }
@@ -3549,7 +3549,7 @@ async function sendText(override, skipReview) {
 	const text = (override ?? ta.value).trim()
 	const key = S.active, from = defaultFrom(key)
 	if (!text || !from) return
-	if (!skipReview && S.ai.review) return aiReview(text)
+	if (!skipReview && S.ai.review && !SIN_PULIR.test(text)) return openAi(text)
 	ta.value = ''
 	ta.dispatchEvent(new Event('input'))
 	const re = replyOf(key)
@@ -5218,11 +5218,18 @@ const SET_DRAW = {
 		drawPage(view, `${top}
 			<div class="group">${swRow('Entender respuestas de clientes', 'Detecta pagos y promesas y sugiere qué contestar', 'data-act="smart-toggle" id="smart-cb"', S.setVals?.smart ?? true)}</div>
 			<p class="hint">«Ya pagué» o «mañana le deposito» quedan en la nota del chat y en sus promesas. Si pregunta a qué cuenta deposita, su saldo, dice que no tiene dinero, se niega o está molesto, te deja lista una respuesta. Si pasa un día de la fecha sin que diga que pagó, te avisa. Las etiquetas no se ponen solas.</p>
-			<div class="group">${swRow('Revisar antes de enviar', 'Corrige ortografía y propone una versión mejor', 'data-act="ai-review-toggle" id="ai-review-cb"', S.ai.review)}</div>
-			<p class="hint">Al tocar enviar se abre tu mensaje corregido y una versión más cordial; eliges cuál mandar o la editas. También está en el botón ✨ junto al mensaje. Todo se hace en tu servidor, sin servicios externos.</p>
+			<div class="section">Tus mensajes</div>
+			<div class="group">${swRow('Revisar antes de enviar', 'Te enseña tu mensaje pulido antes de mandarlo', 'data-act="ai-review-toggle" id="ai-review-cb"', S.ai.review)}
+				<label class="item"><span class="grow">Cómo les hablas</span><select id="ai-trato" class="pick-val">${[['auto', 'Automático'], ['usted', 'De usted'], ['tu', 'De tú']].map(([v, t]) => `<option value="${v}"${(S.ai.trato || 'auto') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
+			<p class="hint">Mejora cómo está dicho sin cambiar montos, fechas ni el sentido. También está en el botón ✨ junto al mensaje; si no has escrito nada, te dice qué contestar. En automático sigue el trato que ya usas en ese chat. Es la IA de tu app: trabaja en tu servidor y nada sale de ahí.</p>
+			<div class="section">Pruébala</div>
+			<div class="group ia-prueba"><div><textarea id="ia-prueba" rows="2" maxlength="600" aria-label="Mensaje de prueba" placeholder="Podríamos divurlo en dos pagos de 2000"></textarea><button type="button" class="btn-soft" data-act="ai-try">${IC.sparkle}Pulir</button></div></div>
+			<div id="ia-res" class="ia-cartas"></div>
 		</div>`)
 		fetchLast('/settings/smart').then(r => { S.setVals.smart = r.enabled; const cb = $('#smart-cb'); if (cb) cb.checked = r.enabled }).catch(() => {})
-		api('GET', '/settings/ai').then(r => { S.ai = r; const cb = $('#ai-review-cb'); if (cb) cb.checked = r.review }).catch(() => {})
+		api('GET', '/settings/ai').then(r => { S.ai = r; const cb = $('#ai-review-cb'), t = $('#ai-trato'); if (cb) cb.checked = r.review; if (t) t.value = r.trato || 'auto' }).catch(() => {})
+		const t = $('#ai-trato', view)
+		if (t) t.onchange = async () => { try { S.ai = await api('PUT', '/settings/ai', { trato: t.value }) } catch (e) { toast(e.message); t.value = S.ai.trato || 'auto' } }
 	},
 
 	descanso(view, top) {
@@ -6104,178 +6111,168 @@ function bindSheetDrag(bg) {
 	sh.addEventListener('touchcancel', end)
 }
 
-// ---------- Corrección de texto antes de enviar ----------
-function openChatAssistant(trigger) {
-	const key = S.active
-	const composer = $('#text')
-	if (!key || !composer) return
-	const draft = composer.value
-	const hasDraft = Boolean(draft.trim())
-	const provider = S.ai.assistantProvider
-	const notice = provider === 'openai'
-		? 'OpenAI procesa los mensajes de texto recientes de este chat y el borrador que elijas mejorar.'
-		: provider === 'local'
-			? 'MultiWA usa los mensajes de texto recientes de este chat.'
-			: 'El asistente usa los mensajes de texto recientes de este chat y los procesa con OpenAI si está configurado.'
-	sheet('Asistente del chat', `
-		<p class="hint">${notice}</p>
-		<div class="group">
-			<label class="item"><span class="grow">Tono de la respuesta</span>
-				<select id="assistant-tone">
-					<option value="profesional">Profesional</option>
-					<option value="cercano">Cercano</option>
-					<option value="breve">Breve</option>
-				</select>
-			</label>
-			<button type="button" class="btn" data-assist-action="suggest">Sugerir respuesta</button>
-			${hasDraft ? '<button type="button" class="btn" data-assist-action="improve">Mejorar borrador</button>' : ''}
-			${hasDraft ? '<button type="button" class="btn" id="assistant-correct">Corregir ortografía</button>' : ''}
-		</div>
-		<p id="assistant-status" class="hint" role="status"></p>
-		<div id="assistant-preview" hidden>
-			<div class="group" id="assistant-analysis" hidden></div>
-			<div class="group" id="assistant-options" role="radiogroup" aria-label="Opciones de respuesta" hidden></div>
-			<div class="group"><label class="item assistant-editor">
-				<span>Borrador sugerido</span>
-				<textarea id="assistant-text" rows="4" maxlength="2000"></textarea>
-			</label></div>
-			<div class="pad"><button type="button" class="btn primary" id="assistant-apply">${hasDraft ? 'Reemplazar borrador' : 'Usar como borrador'}</button></div>
-		</div>`, el => {
-		const dialog = $('.sheet', el)
-		const close = $('[data-act="close-sheet"]', el)
-		dialog.setAttribute('role', 'dialog')
-		dialog.setAttribute('aria-modal', 'true')
-		dialog.setAttribute('aria-label', 'Asistente del chat')
-		el.dispose = () => { if (trigger.isConnected) trigger.focus() }
-		dialog.onkeydown = event => {
-			if (event.key === 'Escape') { event.stopPropagation(); closeSheet() }
-			if (event.key !== 'Tab') return
-			const controls = [...dialog.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled)')]
-				.filter(control => !control.closest('[hidden]'))
-			const boundary = event.shiftKey ? controls[0] : controls.at(-1)
-			if (document.activeElement !== boundary) return
-			event.preventDefault()
-			;(event.shiftKey ? controls.at(-1) : controls[0]).focus()
+// ---------- IA propia: pulir lo que escribes y qué contestar ----------
+// Lo que se manda tal cual aunque esté encendido «Revisar antes de enviar»: «ok», «gracias», números, emojis
+const SIN_PULIR = /^(?:(?:ok|oki|okey|va|sale|vale|s[ií]|no|hola|gracias|muchas gracias|listo|perfecto|claro|de acuerdo|enterad[oa]|ja(?:ja)+)[\s,.!👍🙏]*|[^\p{L}]*)$/iu
+let iaTibia = 0
+/** Al empezar a escribir se deja lista la IA del servidor, para que al tocar enviar ya no haya que esperarla */
+function iaCalienta(text) {
+	if (!S.ai.review || S.ai.motor === 'no' || text.trim().length < 12 || Date.now() - iaTibia < 120e3) return
+	iaTibia = Date.now()
+	api('POST', '/ai/warm').catch(() => {})
+}
+
+/** Con texto: tu mensaje pulido, solo corregido o como lo escribiste. Sin texto: tres respuestas para lo último que te dijeron */
+function openAi(draft = '') {
+	const key = S.active, ta = $('#text'), texto = draft.trim()
+	if (!key || !ta) return
+	const A = {
+		sel: 0, trato: S.ai.trato === 'tu' ? 'tu' : S.ai.trato === 'usted' ? 'usted' : '', vez: 0, previas: [], carga: true, puede: true, turno: 0,
+		cartas: texto ? [{ id: 'pulido', cap: 'Pulido', txt: null }, { id: 'corregido', cap: 'Solo corregido', txt: null }, { id: 'original', cap: 'Como lo escribiste', txt: texto }]
+			: [0, 1, 2].map(i => ({ id: 'r' + i, cap: '', txt: null }))
+	}
+	sheet(texto ? 'Pulir mensaje' : 'Qué contestar', `<div id="ia-lista"></div>
+		<div class="sf-go ia-go"><button type="button" class="btn-soft" id="ia-edit">Editar</button><button type="button" class="btn primary" id="ia-send">Enviar</button></div>`, el => {
+		const caja = $('.sheet', el), lista = $('#ia-lista', el), t0 = Date.now()
+		$('[data-act="close-sheet"]', el).textContent = 'Cancelar'
+		caja.setAttribute('role', 'dialog')
+		caja.setAttribute('aria-modal', 'true')
+		caja.setAttribute('aria-label', texto ? 'Pulir mensaje' : 'Qué contestar')
+		const viva = () => el.isConnected && S.active === key
+		const elegida = () => A.cartas[A.sel]
+		const pinta = () => {
+			const alto = caja.offsetHeight, html = `${A.cita ? `<div class="ia-cita" data-key="cita"><div>${esc(A.cita)}</div>${A.resumen ? `<small>${esc(A.resumen)}</small>` : ''}</div>` : A.resumen ? `<p class="hint" data-key="res">${esc(A.resumen)}</p>` : ''}
+				<div class="ia-cartas" role="radiogroup" data-key="cartas">${A.cartas.map((c, i) => `<button type="button" class="ia-carta${i === A.sel ? ' on' : ''}${c.txt == null ? ' cargando' : ''}" role="radio" aria-checked="${i === A.sel}" data-ia="${i}" data-key="${c.id}">
+					<span class="ia-cap">${c.id === 'pulido' ? IC.sparkle : ''}${esc(c.cap || 'Buscando…')}</span><span class="ia-txt" data-key="t${c.vez || 0}${c.txt == null ? 'x' : 'y'}">${esc(c.txt ?? (c.antes || texto || 'Un momento, estoy leyendo lo que te escribió.'))}</span></button>`).join('')}</div>
+				${A.aviso ? `<p class="hint ia-aviso" data-key="aviso">${esc(A.aviso)}</p>` : ''}
+				<div class="ia-ajuste" data-key="ajuste"><div class="seg"><button type="button" class="seg-btn ${A.trato !== 'tu' ? 'on' : ''}" data-trato="usted">De usted</button><button type="button" class="seg-btn ${A.trato === 'tu' ? 'on' : ''}" data-trato="tu">De tú</button></div>
+				${texto && A.puede ? `<button type="button" class="btn-soft" id="ia-otra"${A.carga ? ' disabled' : ''}>${IC.repeat}Otra versión</button>` : ''}</div>`
+			patch(lista, html)
+			$('#ia-send', el).disabled = $('#ia-edit', el).disabled = elegida()?.txt == null
+			// La hoja crece o se encoge suave, sin brincar
+			const d = caja.offsetHeight - alto
+			if (alto && Math.abs(d) > 2 && Date.now() - t0 > 380 && !reduceMotion() && caja.animate && !isWide()) caja.animate([{ transform: `translate3d(0, ${d}px, 0)` }, { transform: 'none' }], { duration: 320, easing: NAV.ease })
 		}
-		const status = $('#assistant-status', el)
-		const preview = $('#assistant-preview', el)
-		const analysis = $('#assistant-analysis', el)
-		const options = $('#assistant-options', el)
-		const output = $('#assistant-text', el)
-		const tone = $('#assistant-tone', el)
-		const apply = $('#assistant-apply', el)
-		const choices = [...el.querySelectorAll('[data-assist-action]')]
-		const correct = $('#assistant-correct', el)
-		choices[0].focus()
-		const current = () => el.isConnected && S.active === key && $('#text') === composer && composer.value === draft
-		const changed = () => { status.textContent = 'El borrador cambió. Vuelve a abrir el asistente para usar la versión actual.' }
-		if (correct) correct.onclick = () => current() ? aiReview(draft.trim(), { draftOnly: true }) : changed()
-		output.oninput = () => { apply.disabled = !output.value.trim() }
-		tone.onchange = () => {
-			preview.hidden = true
-			status.textContent = ''
+		const recibe = (r, final) => {
+			A.trato = r.trato || A.trato
+			const [p, c, o] = A.cartas, limpio = t => t.replace(/[\s.,¿?¡!]+/g, ' ').trim()
+			c && (c.txt = r.corregido)
+			if (r.pulido) { p.txt = r.pulido; p.vez = A.vez }
+			else if (final) p.txt = undefined
+			const quedan = A.cartas.filter((x, i, l) => x.txt !== undefined && (x.txt === null || !l.slice(0, i).some(y => y.txt === x.txt)))
+			// Si la versión pulida dice lo mismo, con la corregida basta
+			if (p.txt && c && limpio(p.txt) === limpio(c.txt)) { p.txt = c.txt; quedan.splice(0, quedan.length, p, ...(o.txt !== c.txt ? [o] : [])); p.cap = 'Corregido' }
+			const id = A.cartas[A.sel]?.id
+			A.cartas = quedan
+			A.sel = Math.max(0, quedan.findIndex(x => x.id === id))
+			A.puede = S.ai.motor !== 'no' && (Boolean(r.pulido) || !final)
+			A.carga = !final
+			if (final && quedan.length === 1) A.aviso = 'Tu mensaje ya está bien escrito.'
 		}
-		apply.onclick = () => {
-			if (!current()) return changed()
-			if (preview.hidden || !output.value.trim()) return
-			composer.value = output.value.trim()
-			composer.dispatchEvent(new Event('input'))
-			closeSheet()
-			composer.focus()
-		}
-		for (const choice of choices) choice.onclick = async () => {
-			if (!current()) return changed()
-			preview.hidden = true
-			status.textContent = 'Preparando sugerencia…'
-			if (document.activeElement === choice) close.focus()
-			for (const button of choices) button.disabled = true
-			if (correct) correct.disabled = true
-			tone.disabled = true
+		const pide = async () => {
+			const turno = ++A.turno, sigue = () => viva() && turno === A.turno, base = { key, text: texto, ...(A.trato ? { trato: A.trato } : {}) }
 			try {
-				const action = choice.dataset.assistAction
-				const result = await api('POST', '/ai/assist', { key, text: action === 'improve' ? draft.trim() : '', action, tone: tone.value })
-				if (!el.isConnected || S.active !== key) return
-				if (!current()) return changed()
-				renderAssistantPreview(result, { analysis, options, output, apply })
-				preview.hidden = false
-				status.textContent = result.fallback
-					? 'OpenAI no respondió. El asistente local preparó esta sugerencia.'
-					: 'Sugerencia lista para revisar.'
-			} catch (error) {
-				status.textContent = error.message
-			} finally {
-				for (const button of choices) button.disabled = false
-				if (correct) correct.disabled = false
-				tone.disabled = false
+				if (!texto) {
+					const r = await api('POST', '/ai/suggest', base)
+					if (!sigue()) return
+					Object.assign(A, { cita: r.cita, resumen: r.resumen, trato: r.trato, carga: false, cartas: r.opciones.map((o, i) => ({ id: 'r' + i, cap: o.titulo, txt: o.texto })) })
+					return pinta()
+				}
+				let r = await api('POST', '/ai/polish', { ...base, rapido: true })
+				if (!sigue()) return
+				recibe(r, r.listo)
+				pinta()
+				if (r.listo) return
+				r = await api('POST', '/ai/polish', { ...base, trato: r.trato })
+				if (!sigue()) return
+				recibe(r, true)
+				pinta()
+			} catch (e) {
+				if (!sigue()) return
+				if (!texto) { closeSheet(); return toast(e.message) }
+				recibe({ corregido: A.cartas.find(x => x.id === 'corregido')?.txt || texto }, true)
+				A.aviso = 'No se pudo revisar: ' + e.message
+				pinta()
 			}
 		}
+		const otra = async () => {
+			const p = A.cartas[0], antes = p.txt, turno = ++A.turno
+			A.sel = 0; A.carga = true; A.vez++
+			A.previas.push(antes)
+			Object.assign(p, { txt: null, antes })
+			pinta()
+			let r = null
+			try { r = await api('POST', '/ai/polish', { key, text: texto, trato: A.trato, otra: A.vez, previas: A.previas.slice(-6) }) } catch {}
+			if (!viva() || turno !== A.turno) return
+			A.carga = false
+			p.txt = r?.pulido || antes
+			p.vez = A.vez
+			if (!r?.pulido) { A.previas.pop(); toast('No encontré otra forma de decirlo') }
+			pinta()
+		}
+		const usa = manda => {
+			const c = elegida(), txt = c?.txt
+			if (!txt || !viva()) return
+			closeSheet()
+			if (manda) return sendText(txt, true)
+			const antes = ta.value
+			ta.value = txt
+			ta.dispatchEvent(new Event('input'))
+			ta.focus()
+			ta.setSelectionRange(txt.length, txt.length)
+			if (texto && txt !== antes) toast('Listo para editar', 4000, { text: 'Deshacer', run: () => { if (S.active !== key || !ta.isConnected) return; ta.value = antes; ta.dispatchEvent(new Event('input')) } })
+		}
+		$('#ia-send', el).onclick = () => usa(true)
+		$('#ia-edit', el).onclick = () => usa(false)
+		lista.onclick = e => {
+			const c = e.target.closest('[data-ia]'), tr = e.target.closest('[data-trato]')
+			if (c) { if (A.sel !== Number(c.dataset.ia)) { A.sel = Number(c.dataset.ia); tick(); pinta() } return }
+			if (e.target.closest('#ia-otra')) return otra()
+			if (!tr || tr.dataset.trato === A.trato) return
+			A.trato = tr.dataset.trato
+			Object.assign(A, { sel: 0, vez: 0, previas: [], carga: true, puede: true, aviso: '' })
+			if (texto) {
+				const viejo = id => A.cartas.find(x => x.id === id)
+				A.cartas = [{ id: 'pulido', cap: 'Pulido', txt: null, antes: viejo('pulido')?.txt || texto }, { id: 'corregido', cap: 'Solo corregido', txt: viejo('corregido')?.txt || viejo('pulido')?.txt || texto }, { id: 'original', cap: 'Como lo escribiste', txt: texto }]
+			}
+			pinta()
+			pide()
+		}
+		// En la computadora: flechas para elegir, Enter para enviar, Esc para cerrar
+		caja.tabIndex = -1
+		if (isWide()) caja.focus({ preventScroll: true })
+		el.onkeydown = e => {
+			if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeSheet(); return ta.focus() }
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); A.sel = (A.sel + (e.key === 'ArrowDown' ? 1 : A.cartas.length - 1)) % A.cartas.length; return pinta() }
+			if (e.key === 'Enter' && !e.repeat && Date.now() - t0 > 400 && !e.target.closest('#ia-edit, #ia-otra, [data-trato], [data-act]')) { e.preventDefault(); usa(true) }
+		}
+		pinta()
+		pide()
 	})
 }
 
-function renderAssistantPreview(result, { analysis, options, output, apply }) {
-	const primary = result.text?.trim()
-	if (!primary) throw new Error('No hay sugerencia para mostrar.')
-	const variants = [{ label: 'Respuesta principal', text: primary }]
-	for (const alternative of result.alternatives || []) {
-		const text = alternative.text?.trim()
-		if (!text || variants.some(variant => variant.text === text)) continue
-		variants.push({ label: alternative.label || `Alternativa ${variants.length}`, text })
-		if (variants.length === 3) break
-	}
-	options.hidden = variants.length === 1
-	options.innerHTML = options.hidden ? '' : variants.map((variant, index) =>
-		`<label class="ai-opt"><input type="radio" name="assistant-option" value="${index}"${index === 0 ? ' checked' : ''}><span>${esc(variant.label)}</span></label>`).join('')
-	let selected = 0
-	options.onchange = event => {
-		const index = Number(event.target.value)
-		const variant = variants[index]
-		if (!variant) return
-		variants[selected].text = output.value
-		selected = index
-		output.value = variant.text
-		apply.disabled = !output.value.trim()
-	}
-	const context = result.analysis || {}
-	const details = [
-		['Resumen', context.summary],
-		['Pendiente', Array.isArray(context.pending) ? context.pending.join(' · ') : context.pending],
-		['Siguiente paso', context.nextStep]
-	].filter(([, value]) => value?.trim())
-	analysis.hidden = !details.length
-	analysis.innerHTML = details.map(([label, value]) => `<div class="item"><span class="grow"><b>${label}</b><small>${esc(value)}</small></span></div>`).join('')
-	output.value = primary
-	apply.disabled = false
-}
-
-async function aiReview(text, { draftOnly = false } = {}) {
-	const key = S.active
-	const composer = $('#text')
-	const draft = composer?.value
-	sheet('Revisar mensaje', `<div id="ai-box" class="ai-box"><div class="ai-loading">${IC.sparkle}<span>Revisando…</span></div></div>`)
-	const box = $('#ai-box')
-	const current = () => box.isConnected && S.active === key && $('#text') === composer && composer?.value === draft
-	let r
+/** Asistente → «Probar con un mensaje» */
+async function iaPrueba() {
+	const box = $('#ia-prueba'), sal = $('#ia-res')
+	const text = box?.value.trim()
+	if (!text || !sal) return
+	const turno = sal._t = (sal._t || 0) + 1, sigue = () => sal.isConnected && sal._t === turno
+	// Que el resultado quede a la vista, arriba de la barra de abajo
+	const asoma = () => { const v = sal.closest('.view'), falta = sal.getBoundingClientRect().bottom + 16 - (isWide() ? innerHeight : $('#app > .tabs')?.getBoundingClientRect().top || innerHeight); if (v && falta > 0) v.scrollBy({ top: falta, behavior: reduceMotion() ? 'auto' : 'smooth' }) }
+	if (!isWide()) box.blur()
+	const ver = (cap, t, carga) => `<div class="ia-carta${carga ? ' cargando' : ''}" data-key="${cap}"><span class="ia-cap">${cap === 'Pulido' ? IC.sparkle : ''}${cap}</span><span class="ia-txt" data-key="${carga ? 'x' : 'y'}">${esc(t)}</span></div>`
 	try {
-		r = await api('POST', '/ai/rewrite', { text, accountId: accOf(key), jid: jidOf(key) })
-	} catch (e) {
-		if (!current()) return
-		box.innerHTML = `<p class="hint" style="color:var(--danger)">${esc(e.message)}</p>
-			${draftOnly ? '' : '<div class="group"><button class="btn primary" data-act="ai-pick" data-val="original">Enviar sin corregir</button></div>'}`
-		S.aiOpts = { original: text, current }
-		return
-	}
-	if (!current()) return
-	S.aiOpts = { ...r, current }
-	const opt = (id, title, body, checked) => `<label class="ai-opt"><input type="radio" name="ai-opt" value="${id}"${checked ? ' checked' : ''}><span><b>${title}</b><span class="ai-text">${esc(body)}</span></span></label>`
-	const same = r.corregido === r.original
-	box.innerHTML = `
-		${same ? '<p class="hint">✅ No se encontraron errores de ortografía.</p>' : ''}
-		<div class="group">
-			${opt('corregido', 'Ortografía corregida', r.corregido, true)}
-			${!draftOnly && r.mejorado !== r.corregido ? opt('mejorado', 'Respuesta mejorada', r.mejorado) : ''}
-			${same ? '' : opt('original', 'Original', r.original)}
-		</div>
-		<div class="group">${draftOnly ? '<button class="btn primary" data-act="ai-edit">Usar como borrador</button>' : '<button class="btn primary" data-act="ai-send">Enviar</button><button class="btn" data-act="ai-edit">Editar antes de enviar</button>'}</div>`
+		let r = await api('POST', '/ai/polish', { text, rapido: true })
+		if (!sigue()) return
+		patch(sal, ver('Pulido', r.pulido || r.corregido, !r.listo) + ver('Solo corregido', r.corregido))
+		if (r.listo && !r.pulido) patch(sal, ver('Solo corregido', r.corregido))
+		asoma()
+		if (r.listo) return
+		r = await api('POST', '/ai/polish', { text, trato: r.trato })
+		if (!sigue()) return
+		patch(sal, (r.pulido ? ver('Pulido', r.pulido) : '') + ver('Solo corregido', r.corregido))
+		asoma()
+	} catch (e) { if (sigue()) toast(e.message) }
 }
 
 // Pregunta con el diseño de iPhone; contesta true o false. El verbo de la pregunta es el botón («¿Borrar…?» → Borrar)
@@ -6668,25 +6665,9 @@ document.addEventListener('click', async e => {
 		case 'send':
 			if ($('#text').value.trim()) return sendText()
 			return $('#send-btn')?.dataset.mode === 'acc' ? toggleFrom() : startRecording()
-		case 'sg-use': {
-			const list = S.msgs[S.active] || []
-			const last = list[list.length - 1]
-			const ta = $('#text')
-			if (!last?.suggestion || !ta) return
-			ta.value = last.suggestion
-			ta.dispatchEvent(new Event('input'))
-			ta.focus()
-			return
-		}
-		case 'ai-assist': return openChatAssistant(el)
-		case 'ai-send': case 'ai-edit': case 'ai-pick': {
-			const o = S.aiOpts; if (!o?.current()) return
-			const choice = act === 'ai-pick' ? val : ($('input[name="ai-opt"]:checked')?.value || 'corregido')
-			const text = o[choice] || o.original
-			closeSheet()
-			if (act === 'ai-edit') { const ta = $('#text'); ta.value = text; ta.dispatchEvent(new Event('input')); ta.focus(); return }
-			return sendText(text, true)
-		}
+		case 'sg-use': return openAi()
+		case 'ai-assist': return openAi($('#text')?.value || '')
+		case 'ai-try': return iaPrueba()
 		case 'ai-review-toggle': {
 			try { S.ai = await api('PUT', '/settings/ai', { review: el.checked }); toast(S.ai.review ? 'Revisión antes de enviar activada' : 'Revisión antes de enviar desactivada') } catch (e) { toast(e.message); el.checked = !el.checked }
 			return

@@ -1,19 +1,20 @@
 import { db } from './db.js'
 import { sendPush } from './push.js'
+import { adivina, arreglado, norm } from './entender.js'
 
 // Asistente: entiende lo que contesta el cliente (sin poner etiquetas: esas solo las pones tú).
 // - Queja / amenaza de denuncia → aviso.
 // - Dice que ya pagó → nota y quita los recordatorios de promesa.
 // - Promete pagar → nota, historial de promesas y recordatorio el día que dijo (si no está conectada la hoja de pagos).
 // - En todos los casos deja una respuesta sugerida.
-// Funciona con reglas en español de México (sin servicios externos).
+// Primero corrige las faltas de ortografía, luego usa reglas en español de México y, si ninguna aplica, lo que aprendió de ejemplos (entender.js). Sin servicios externos.
 
 const TZ_OFFSET_H = Number(process.env.TZ_OFFSET_HOURS || -6) // México centro (sin horario de verano)
 
-export const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[¿?¡!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim()
+export { norm }
 
 const PAY_VERB = '(pago|deposito|transfiero|abono|liquido|cubro|pagare|depositare|transferire|abonare|hago el (pago|deposito)|mando el (pago|deposito)|voy a (pagar|depositar|abonar|transferir|liquidar))'
-const WHEN = '(hoy|manana|pasado manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|(la )?(proxima|siguiente) semana|quincena|fin de mes|el \\d{1,2}|dia \\d{1,2}|en la tarde|en la noche|al rato|mas tarde|en (\\d+|un|una|dos|tres|cuatro|cinco) dias?)'
+const WHEN = '(hoy|manana|pasado manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|(la )?(proxima|siguiente|otra) semana|semana que (entra|viene)|fin de semana|(?<!por |cada |por la )quincena|fin de mes|el \\d{1,2}|dia \\d{1,2}|en la tarde|en la noche|al rato|mas tarde|antes de las \\d{1,2}|en (\\d+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|diez|quince) dias?)'
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const MONTH_FOLLOWUP = new RegExp(
 	`\\b(?:(?:no (?:puedo|podre) pagar hasta)|(?<!no )(?:puedo|podria|podre|voy a) pagar (?:en|hasta)) (${MONTHS.join('|')})(?: (?:de )?(20\\d{2}))?\\b`
@@ -26,33 +27,49 @@ const CANT_PAY = /\bno (?:(?:le|les|te|me|lo|se) )?(?:puedo|podre|podria|podemos
 
 // El orden importa: lo más delicado primero
 const RULES = [
-	['queja', /\b(acoso|acosando|acosar|hostig\w*|denunci\w*|demand\w*|condusef|profeco|redeco|reportar\w*|reporte|amenaz\w*|extorsi\w*|fraude|estafa\w*|policia|abogado|ministerio publico)\b/],
+	['queja', /\b(acoso|acosando|acosar|hostig\w*|denunci\w*|demand(?!en\b|eme\b|enme\b)\w*|condusef|profeco|redeco|reportar\w*|reporte|amenaz\w*|extorsi\w*|fraude|estafa\w*|policia|abogado|ministerio publico)\b/],
 	['baja', /^(baja|stop|alto|no molestar)$|\b(ya no me (escriban|escribas|manden|mandes|envien|molesten|marquen|busquen)|dejen de (escribir\w*|mandar\w*|molestar\w*|marcar\w*)|no me (escriban|escribas|molesten|vuelvan a escribir|manden mensajes)|(eliminen|borren) mi numero|darme de baja|me doy de baja)\b/],
 	['equivocado', /\b(numero equivocado|esta equivocad\w*|se equivoc\w*|equivocacion|no soy (yo|esa persona|el|ella|quien busca\w*)|no conozco a|no lo conozco|no la conozco|no se quien es|aqui no vive|no vive aqui|no es mi (deuda|cuenta)|no tengo ninguna deuda|yo no tengo deuda|yo no saque)\b/],
 	['se_niega', /\b(no (voy|pienso|vamos) a pagar\w*|no (le|les|te) (debo|voy a pagar)|no (les|le|te) pienso (dar|pagar)|no reconozco (esa|la|ninguna) deuda|no pagare|no voy a dar (ni|nada))\b/],
-	['pagado', /\b(ya (le |te |les )?(pague|deposite|transferi|liquide|abone|cubri|salde|realice el pago|hice el (pago|deposito)|quedo pagado|esta pagado|quedo liquidado)|pago realizado|(ya )?(te|le) (mande|envie) el comprobante|(aqui|ahi) (esta|va|le va|te va) el comprobante|adjunto (el )?comprobante)\b/],
+	['pagado', /\b(ya (le |te |les )?(pague|deposite|transferi|liquide|abone|cubri|salde|realice el pago|hice el (pago|deposito)|quedo pagado|esta pagado|quedo liquidado)|(pago|deposito|transferencia) (realizad[oa]|hech[oa])|ya (quedo|esta|se hizo|salio|hice|realice) (hech[oa] )?(el|la|mi|su|ese|este) (pago|deposito|transferencia|abono)|ya (fui|fue|fueron)( (mi|el|la) [a-z]+)? a (pagar|depositar|abonar)|(ya )?(te|le) (mande|envie) el comprobante|(aqui|ahi) (esta|va|le va|te va) el comprobante|adjunto (el )?comprobante)\b/],
 	['seguimiento_pago', MONTH_FOLLOWUP],
 	['promesa', PROMISE],
-	['sin_dinero', /\b(no tengo (dinero|lana|trabajo|con que|para pagar)|(me )?(quede|estoy) sin (trabajo|chamba|dinero|lana)|me (corrieron|despidieron)|estoy (desempleado|enfermo|enferma|hospitalizad\w*)|ando (corto|corta|sin lana|bajo de dinero)|no me alcanza|ahorita no (puedo|tengo)|situacion (dificil|complicada)|no he podido pagar)\b/],
+	['sin_dinero', /\b(no tengo (dinero|lana|trabajo|con que|para pagar)|(me )?(quede|estoy) sin (trabajo|chamba|dinero|lana)|me (corrieron|despidieron)|estoy (desemplead[oa]|enfermo|enferma|hospitalizad\w*)|(no|aun no|todavia no) me (han|an|a|ha) pagado|la verdad no puedo|no puedo (ahora|ahorita|por (ahora|el momento)|este mes|esta (semana|quincena))$|ando (corto|corta|sin lana|bajo de dinero)|no me alcanza|ahorita no (puedo(?! (?:contest|habl|atend|ver|leer|escrib|platic|escuch|abrir|recib|salir|ir))|tengo(?! (?:senal|internet|datos|saldo|tiempo)))|situacion (dificil|complicada)|no he podido pagar)\b/],
 	['datos_pago', /\b(a que cuenta|numero de cuenta|clabe|donde (le |te )?(deposito|pago)|datos (para (pagar|depositar)|de pago|bancarios|de la cuenta)|como (le |te )?(pago|deposito)|referencia de pago|en que banco|me (pasa|pasas|da|das) (la cuenta|los datos))\b/],
-	['negociar', /\b(descuento|no (puedo|alcanzo a) pagar (todo|eso|tanto)|en partes|pagos? (chiquitos|pequenos|parciales)|abonos|convenio|plazos|mensualidades|quita|cuanto es lo menos)\b/],
-	['saldo', /\b(cuanto (debo|le debo|les debo|es|seria|tengo que pagar)|de (que|donde) es (la|esa|esta) deuda|cual es mi (saldo|adeudo|deuda)|mi saldo|saldo pendiente|por que (les|le) debo|de que es)\b/]
+	['saldo', /\b(cuant[oa]s (pagos|abonos|mensualidades|semanas|quincenas|meses) (me |le |nos )?(falta|queda|debo|llevo|son|he)\w*)\b/],
+	['negociar', /\b(descuento|no (puedo|alcanzo a) pagar (todo|eso|tanto)|en partes|pagos? (chiquitos|pequenos|parciales)|abonos|(?<!(?:firm\w*|lei|vi|llego|recibi|tengo|mand\w*|envi\w*) (?:el|mi|su) )convenio|plazos|mensualidades|quita(?! mi| ese| este| el numero)|(cuanto|cual) es (lo menos|lo minimo|el (pago )?minimo))\b/],
+	['saldo', /\b(cuanto (debo|le debo|les debo|es(?! lo (?:menos|minimo))|seria(?! lo (?:menos|minimo))|tengo que pagar)|de (que|donde) es (la|esa|esta) deuda|cual es mi (saldo|adeudo|deuda)|mi saldo|saldo pendiente|por que (les|le) debo|de que es)\b/]
 ]
 // Enojo sin llegar a queja formal: se marca además de la intención principal
 const ANGRY = /\b(ching\w*|pinche\w*|pendej\w*|cabron\w*|idiota\w*|estupid\w*|imbecil\w*|vergu?\w*|mierda|carajo|fastidi\w*|harto|harta|hartos|que (lata|molestia)|ya (basta|estuvo)|dejen de (chingar|joder|fregar)|no (sean|seas) (necios|necio|encajosos))\b/
 
+// Lo aprendido solo cuenta si está bastante seguro y el mensaje trae alguna palabra que lo respalde
+const SURE = { pagado: 0.7, promesa: 0.6, queja: 0.7, se_niega: 0.65, baja: 0.65, molesto: 0.65 }
+const NOT_YET = /\b(no|aun no|todavia no|tampoco|sin) (?:(?:le|les|lo|la|se|te|me) )*(?:(?:he|ha|hemos|han|pude|pudo|alcance a|fui a) )?(?:pag|deposit|transfer|abon|liquid)/
+const BACKED = {
+	pagado: t => /\b(pag|deposit|transfer|transfir|abon|liquid|sald|cubr|comprobante|recibo|ticket|ficha|captura|foto|dinero|envie|mande|quede|quedo|descont|rebaj|cay|caer|di |cumpl|al corriente|cubierto|cuenta|oxxo|banco|tienda|tenerlo|ahi (?:esta|van?|tiene)|van|\d{3})/.test(t) && !NOT_YET.test(t),
+	promesa: (t, raw) => Boolean(promisedDate(raw) || /\b(cuando|cobr|en cuanto|apenas|nomas que|nada mas que|luego que|saliendo|al salir|terminando|voy (a|al|para)|al rato|ahorita|deme|dame|esper|aguant|aguinaldo|tanda|utilidades|prest|vend|para|a mas tardar|pasando|despues|llegando|permit|al rat|mediodia|a las \d|este|esta semana|entre semana|otro mes|mes que|completo|prometo|comprometo|palabra|en (un|una|unos|unas|la|el|est[aeo]s?|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))/.test(t))
+}
+// Preguntar de qué se trata no es preguntar cuánto debe
+const NADA = /^(?:(?:hola|buen(?:o|a|os|as)? ?(?:dias?|tardes?|noches?)?|disculpe|oiga|ok|y|pero|si|bueno) )*(?:(?:de|sobre) que (?:se trata|trata|es|asunto es)(?: (?:esto|el asunto|su mensaje))?|para que (?:soy bueno|es|seria)|(?:y )?(?:usted )?de donde me (?:habla|escribe|marca)|quien (?:es|habla|me escribe|me habla)(?: usted)?)$/
 export function classify(text) {
-	const t = norm(text)
-	if (!t) return null
-	for (const [intent, re] of RULES) if (re.test(t) && (intent !== 'promesa' || promisePart(text))) return intent
+	const raw = arreglado(text)
+	const t = norm(raw)
+	if (!t || NADA.test(t)) return null
+	const best = t.length < 400 ? adivina(raw)[0] : { intent: '-', p: 0 }
+	for (const [intent, re] of RULES) if (re.test(t) && (intent !== 'promesa' || partOf(raw))) {
+		// «ya les pagué y siguen cobrando, los voy a demandar»: manda lo delicado
+		return (intent === 'pagado' || intent === 'promesa') && best.p > 0.9 && ['queja', 'baja', 'se_niega', 'negociar'].includes(best.intent) ? best.intent : intent
+	}
 	// «$1,500 el lunes», «te mando quinientos mañana»: monto + fecha también es promesa
-	if (amountOf(text) && WHEN_RE.test(t) && promisePart(text)) return 'promesa'
-	return ANGRY.test(t) ? 'molesto' : null
+	if (amountOf(raw) && WHEN_RE.test(t) && partOf(raw)) return best.p > 0.9 && best.intent === 'negociar' ? 'negociar' : 'promesa'
+	if (ANGRY.test(t)) return 'molesto'
+	return best.intent !== '-' && best.p >= (SURE[best.intent] || 0.55) && (!BACKED[best.intent] || BACKED[best.intent](t, raw)) ? best.intent : null
 }
 const promiseLike = raw => { const t = norm(raw); return PROMISE.test(t) || Boolean(amountOf(raw) && WHEN_RE.test(t)) }
 /** La parte del mensaje que promete: «hoy no puedo pagar, pero el viernes le deposito» → «el viernes le deposito»; null si no promete */
-export function promisePart(text) {
-	const raw = String(text || '')
+export const promisePart = text => partOf(arreglado(text))
+function partOf(raw) {
 	if (!promiseLike(raw)) return null
 	const clauses = raw.split(/[.,;:!?¡¿\n]+|\b(?:pero|sino|mejor|entonces|as[ií] que)\b/i)
 	const kept = clauses.filter(c => !CANT_PAY.test(norm(c)))
@@ -60,7 +77,7 @@ export function promisePart(text) {
 	const rest = kept.join(' ').replace(/\s+/g, ' ').trim()
 	return rest && promiseLike(rest) ? rest : null
 }
-export const isAngry = text => ANGRY.test(norm(text))
+export const isAngry = text => ANGRY.test(norm(arreglado(text)))
 
 const WORDNUM = { cien: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900, mil: 1000 }
 /** Monto que menciona el cliente: «$1,500», «500 pesos», «2 mil», «quinientos» */
@@ -98,7 +115,7 @@ export const INTENTS = {
 
 // ---- Fecha prometida ----
 const WEEKDAYS = { domingo: 0, lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 }
-const NUM = { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 }
+const NUM = { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 7, diez: 10, quince: 15 }
 
 // "Hoy" en México: año, mes, día y día de la semana
 function mxToday(now = Date.now()) {
@@ -110,7 +127,7 @@ const mxTime = (y, m, d, h) => Date.UTC(y, m, d, h) - TZ_OFFSET_H * 3600e3
 const lastDayOf = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
 
 function paymentFollowup(text, messageAt, now) {
-	const match = norm(text).match(MONTH_FOLLOWUP)
+	const match = norm(arreglado(text)).match(MONTH_FOLLOWUP)
 	if (!match) return null
 	const today = mxToday(messageAt)
 	const month = MONTHS.indexOf(match[1])
@@ -122,22 +139,23 @@ function paymentFollowup(text, messageAt, now) {
 
 /** Devuelve { at, text } con el día que el cliente dijo que paga (a las 10 am; si es hoy, a las 6 pm) */
 export function promisedDate(text, now = Date.now()) {
-	const t = norm(text)
+	const t = norm(arreglado(text))
 	const today = mxToday(now)
 	let addDays = null
 	let day = null
 	if (/\bpasado manana\b/.test(t)) addDays = 2
 	else if (/\bmanana\b/.test(t)) addDays = 1
-	else if (/\b(hoy|al rato|mas tarde|en la tarde|en la noche)\b/.test(t)) addDays = 0
+	else if (/\b(hoy|al rato|mas tarde|en la tarde|en la noche|antes de las \d{1,2})\b/.test(t)) addDays = 0
 	else {
-		const n = t.match(/\ben (\d+|un|una|dos|tres|cuatro|cinco) dias?\b/)
+		const n = t.match(/\ben (\d+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|diez|quince) dias?\b/)
 		if (n) addDays = Number(n[1]) || NUM[n[1]] || null
 	}
 	if (addDays === null) {
 		const w = t.match(/\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/)
 		if (w) addDays = (WEEKDAYS[w[1]] - today.wd + 7) % 7
 	}
-	if (addDays === null && /\b(proxima|siguiente) semana\b/.test(t)) addDays = ((1 - today.wd + 7) % 7) || 7
+	if (addDays === null && /\bfin de semana\b/.test(t)) addDays = (6 - today.wd + 7) % 7
+	if (addDays === null && /\b((proxima|siguiente|otra) semana|semana que (entra|viene))\b/.test(t)) addDays = ((1 - today.wd + 7) % 7) || 7
 	if (addDays === null) {
 		const dm = t.match(/\b(?:el|dia) (\d{1,2})\b/)
 		if (dm && Number(dm[1]) >= 1 && Number(dm[1]) <= 31) day = Number(dm[1])
@@ -212,7 +230,7 @@ const setBotNote = (key, text) => {
 
 // ---- Respuesta sugerida (de usted, lista para editar) ----
 function suggestionFor(intent, text, { date, amount, hist } = {}) {
-	const t = norm(text)
+	const t = norm(arreglado(text))
 	switch (intent) {
 		case 'queja': return 'Lamento mucho la molestia. Tomamos nota de su comentario. Si desea revisar su cuenta, con gusto le atiendo por este medio.'
 		case 'baja': return 'Tomo nota de su mensaje. Si desea revisar su saldo u opciones de pago, con gusto le atiendo por este medio.'
@@ -224,7 +242,8 @@ function suggestionFor(intent, text, { date, amount, hist } = {}) {
 		case 'promesa': {
 			const what = `${amount ? `de ${money(amount)} ` : ''}${date ? (date === 'hoy' ? 'para hoy' : `para el ${date}`) : ''}`.trim()
 			const again = hist?.broken ? ' Le pido de favor que esta vez se pueda cumplir para mantener su cuenta en orden.' : ''
-			return `Perfecto, queda registrado su compromiso de pago${what ? ' ' + what : ''}.${again} Al realizarlo, por favor compártame su comprobante. ¡Gracias!`
+			const data = RULES.find(([i]) => i === 'datos_pago')[1].test(norm(arreglado(text))) ? ' En un momento le comparto los datos para su pago.' : ''
+			return `Perfecto, queda registrado su compromiso de pago${what ? ' ' + what : ''}.${data}${again} Al realizarlo, por favor compártame su comprobante. ¡Gracias!`
 		}
 		case 'seguimiento_pago': return 'Gracias por avisarme. ¿Qué día le vendría bien que retomemos el tema del pago?'
 		case 'sin_dinero': return 'Entiendo su situación. Podemos buscar una opción que se ajuste a sus posibilidades, como pagos en partes. ¿Cuánto podría abonar y en qué fecha?'

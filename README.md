@@ -47,7 +47,7 @@ Repite el proceso con cada número.
 - **＋** adjunta fotos, videos o documentos; **🎤** graba una nota de voz.
 - **✏️** abre un chat nuevo con cualquier número.
 - **🏷️** etiqueta un chat; las etiquetas se crean en Ajustes.
-- **✨ Asistente del chat** ofrece corrección ortográfica, análisis de los mensajes recientes y opciones de respuesta con tono profesional, cercano o breve. Elige una opción y edítala antes de colocarla en el cuadro de mensaje.
+- **✨ IA propia**: escribe como te salga y te enseña el mensaje pulido, solo corregido o como lo escribiste; tú eliges cuál mandar. Si no has escrito nada, el mismo botón te dice qué contestar según lo último que dijo el cliente. No cambia montos, fechas ni el sentido, y todo pasa en tu servidor: no hay que conectar nada.
 
 ## Si algo falla
 
@@ -64,6 +64,6 @@ Repite el proceso con cada número.
 - `server/public/`: la web app (PWA) sin paso de compilación.
 - `Dockerfile` + `railway.json`: despliegue. Los datos se guardan en `DATA_DIR` (`/data` en Docker).
 - Para correrlo en local: `cd server && npm install && npm start` (requiere Node 20+ y ffmpeg).
-- El asistente usa reglas locales por defecto. Para habilitar respuestas con OpenAI, agrega `OPENAI_API_KEY` a las variables del servidor y, opcionalmente, `OPENAI_ASSISTANT_MODEL` para elegir el modelo. Al pedir una sugerencia o una mejora en ese modo, MultiWA envía al proveedor hasta 12 mensajes de texto recientes del chat y el borrador que elegiste mejorar. La corrección ortográfica sigue siendo local.
+- La IA es de la app (`server/src/ia.js`): corrección (`corrector.js`), frases ya pulidas (`banco.js`), y para lo demás un modelo abierto chico (Gemma 3 1B recortado al español, con un ajuste propio en `server/ia/pulir.gguf`) que corre en su propio proceso, se abre al usarlo y se cierra a los minutos. `revisa.js` descarta lo que cambie cifras, fechas, quién hace qué o agregue algo que no escribiste; si nada pasa, queda la mejora con reglas (`suaviza.js`). El modelo se descarga al armar la imagen (`server/ia/prepara.mjs`); si no está, la app sigue con lo demás. Con `IA=0` se apaga el modelo. Cómo se entrenó: `server/scripts/ia/`.
 
 </details>

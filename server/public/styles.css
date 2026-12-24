@@ -518,22 +518,39 @@ details summary { cursor: pointer; }
 .suggest small { color: var(--muted); }
 .suggest .chip { padding: 5px 11px; font-size: 13.5px; background: var(--chip-on-bg); color: var(--chip-on); }
 
-/* Corrección con IA */
-.round.ghost.ai-btn { color: var(--accent); }
-.round.ghost.ai-btn .ic { width: 22px; height: 22px; }
-.ai-box { padding: 4px 0; }
-.ai-loading { display: flex; align-items: center; gap: 10px; justify-content: center; padding: 28px 16px; color: var(--muted); }
-.ai-loading .ic { width: 22px; height: 22px; color: var(--accent); animation: ai-pulse 1s ease-in-out infinite alternate; }
-@keyframes ai-pulse { from { opacity: .35; transform: scale(.9); } to { opacity: 1; transform: scale(1.1); } }
-.ai-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-bottom: var(--hair); cursor: pointer; }
-.ai-opt:last-child { border-bottom: 0; }
-.ai-opt input { margin-top: 3px; accent-color: var(--accent); flex-shrink: 0; }
-.ai-opt > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.ai-opt b { font-size: 13px; color: var(--muted); font-weight: 600; }
-.ai-text { white-space: pre-wrap; word-break: break-word; }
-.item.assistant-editor { align-items: stretch; flex-direction: column; font-size: 15px; gap: 6px; }
-.item.assistant-editor textarea { padding: 8px; border: var(--hair); border-radius: 8px; resize: vertical; }
-.item.assistant-editor textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* IA propia: pulir mensaje y qué contestar */
+.ia-cartas { display: grid; gap: 10px; margin: 6px 16px 0; }
+.ia-carta { display: block; width: 100%; padding: 11px 14px 13px; border: 0; border-radius: var(--r-card); background: var(--card); color: var(--text); font: inherit; text-align: left; position: relative; -webkit-tap-highlight-color: transparent; }
+button.ia-carta { cursor: pointer; transition: transform 0.2s cubic-bezier(0.3, 1.2, 0.5, 1); }
+button.ia-carta:active { transform: scale(0.985); }
+.ia-carta::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--accent); opacity: 0; transition: opacity 0.18s; pointer-events: none; }
+.ia-carta.on::after { opacity: 1; }
+.ia-cap { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; font-size: 13px; font-weight: 600; letter-spacing: -0.1px; color: var(--muted); }
+.ia-cap .ic { width: 16px; height: 16px; }
+.ia-carta.on .ia-cap, .ia-cap:has(.ic) { color: var(--accent-strong); }
+.ia-txt { display: block; font-size: 16.5px; line-height: 1.36; letter-spacing: -0.2px; white-space: pre-wrap; overflow-wrap: anywhere; animation: ia-entra 0.38s cubic-bezier(0.2, 0.7, 0.3, 1); }
+@keyframes ia-entra { from { opacity: 0; transform: translate3d(0, 5px, 0); } }
+/* Mientras escribe: tu texto en gris con un brillo que lo recorre */
+.ia-carta.cargando { overflow: hidden; }
+.ia-carta.cargando .ia-txt { color: var(--muted); opacity: 0.55; animation: none; }
+.ia-carta.cargando::before { content: ''; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 55%; background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--card) 88%, var(--accent)) 50%, transparent); opacity: 0.85; animation: ia-brillo 1.25s ease-in-out infinite; pointer-events: none; }
+@keyframes ia-brillo { from { transform: translate3d(-110%, 0, 0); } to { transform: translate3d(290%, 0, 0); } }
+.ia-cita { margin: 4px 16px 12px; }
+.ia-cita > div { width: fit-content; max-width: 88%; padding: 8px 12px; border-radius: 16px 16px 16px 5px; background: var(--in-bubble); font-size: 15.5px; line-height: 1.32; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--bubble-shadow); max-height: 108px; overflow: auto; }
+.ia-cita > small { display: block; margin: 6px 4px 0; font-size: 13px; color: var(--muted); }
+.ia-ajuste { display: flex; align-items: center; gap: 10px; margin: 14px 16px 0; }
+.ia-ajuste .seg { flex: 1; max-width: 240px; }
+.ia-ajuste .btn-soft { margin-left: auto; }
+.ia-ajuste .btn-soft .ic, .ia-prueba .btn-soft .ic { width: 17px; height: 17px; }
+.ia-go { display: flex; gap: 10px; }
+.ia-go .btn-soft { flex: 1; min-height: 50px; font-size: 17px; border-radius: 14px; }
+.ia-go .btn.primary { flex: 1.7; width: auto; margin: 0; }
+.sheet:focus { outline: none; }
+.ia-prueba > div { display: flex; align-items: flex-end; gap: 8px; padding: 10px 10px 10px 14px; }
+.ia-prueba textarea { flex: 1; min-width: 0; border: 0; padding: 4px 0; background: none; color: var(--text); font: inherit; font-size: 17px; line-height: 1.3; resize: none; }
+.ia-prueba textarea:focus { outline: none; }
+.ia-prueba .btn-soft { color: var(--accent-strong); }
+@media (prefers-reduced-motion: reduce) { .ia-txt, .ia-carta.cargando::before { animation: none; } }
 
 /* Info. del contacto */
 .sheet.full { max-height: 100dvh; height: 100dvh; border-radius: 0; }

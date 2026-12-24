@@ -1,0 +1,10 @@
+{
+	"name": "multiwa-ia",
+	"private": true,
+	"type": "module",
+	"description": "El motor de la IA propia: corre en su propio proceso y solo en el servidor (Linux x64)",
+	"dependencies": {
+		"@node-llama-cpp/linux-x64": "3.22.5",
+		"node-llama-cpp": "3.22.5"
+	}
+}

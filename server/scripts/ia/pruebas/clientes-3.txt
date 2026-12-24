@@ -1,0 +1,108 @@
+# Tercera prueba (escrita después de afinar, sin ver los resultados)
+pagado | disculpe ya le habia depositado desde antier
+pagado | ya mande el dinero a la cuenta que me paso
+pagado | oiga ya le pague los 650 de esta semana
+pagado | ya cumpli con lo que quedamos
+pagado | ahi le va el ticket señorita
+pagado | si joven ya le transferi hace como una hora
+pagado | mi cuñado hizo el deposito a mi nombre
+pagado | ya esta listo su pago
+pagado | ya se deposito
+promesa | me depositan mi sueldo el viernes y le mando lo suyo
+promesa | orale el sabado le caigo con 500
+promesa | el lunes ya sin pretexto le deposito
+promesa | permitame hasta el dia 5 por favor
+promesa | estoy juntando el sabado le completo
+promesa | en la tarde que salga de trabajar le mando
+promesa | le prometo pagarle el proximo lunes
+promesa | si le pago pero me da chance de aqui al jueves
+promesa | mañana temprano voy al banco y le deposito los 1200
+promesa | en cuanto venda unas cosas le abono
+promesa | pasando la navidad le pago
+promesa | el dia de mañana le realizo el pago
+sin_dinero | la verdad se me complico este mes
+sin_dinero | ahora si que no tengo de donde agarrar
+sin_dinero | no e trabajado por las lluvias
+sin_dinero | tengo a mi mama internada y no me queda para nada
+sin_dinero | acabo de perder mi empleo
+sin_dinero | nos quedamos sin nada con lo de la inundacion
+sin_dinero | por ahorita me es imposible
+sin_dinero | sigo sin trabajo señor
+sin_dinero | no me rinde el dinero
+datos_pago | y el numero de cuenta?
+datos_pago | mandeme porfavor donde deposito
+datos_pago | tiene numero de tarjeta para depositar en oxxo
+datos_pago | se me borraron los msj me pasa la cuenta otra vez
+datos_pago | con que nombre sale la cuenta
+datos_pago | le puedo hacer transferencia
+datos_pago | paseme la clabe para hacerle la transferencia
+negociar | y no se podra hacer menos
+negociar | mire yo le ofrezco 1000 y ya cerramos eso
+negociar | quiero pagar pero con facilidades
+negociar | no me puede congelar los intereses
+negociar | me puede partir la deuda en quincenas
+negociar | puedo empezar con 300
+negociar | la otra señorita me ofrecio un descuento del 50
+negociar | con cuanto se arregla esto
+negociar | dejemelo mas barato
+saldo | quisiera saber cuanto es lo que falta
+saldo | a cuanto asiende mi deuda
+saldo | oiga y eso de que tarjeta es o que
+saldo | yo tenia entendido que debia 2000 no 4000
+saldo | cuanto fue lo que quedo pendiente
+saldo | cuantas mensualidades me faltan
+equivocado | no jefe esta mal su numero
+equivocado | el ya no vive en esta casa se fue pal norte
+equivocado | soy su hijo mi papa ya no usa este numero
+equivocado | me llamo roberto no arturo
+equivocado | no hay nadie aqui con ese apellido
+equivocado | esa señora era la dueña anterior del numero
+se_niega | no les voy a dar un solo peso
+se_niega | yo a ustedes no les debo ni los conozco
+se_niega | ya deje de pagar y no voy a volver a pagar
+se_niega | no me pueden obligar a pagar
+se_niega | pues no pienso pagar hasta que me quiten eso
+queja | es la tercera vez que me hablan groseramente voy a levantar un reporte
+queja | ya basta de amenazas los voy a denunciar
+queja | me estan hablando a mi trabajo eso es acoso
+queja | ustedes son unos defraudadores
+baja | por favor eliminen mi contacto
+baja | ya no quiero saber nada de ustedes no me escriban
+baja | deja de escribirme
+baja | favor de no enviar mas mensajes
+molesto | bola de encajosos
+molesto | que ganas de molestar
+molesto | ya deme un respiro caray
+molesto | todo el dia chingando con lo mismo
+- | ok señorita gracias por avisarme
+- | ahorita en un rato le contesto estoy ocupada
+- | aqui andamos trabajando
+- | como esta usted buenas tardes
+- | a si ya me acorde
+- | no pues esta bien
+- | y usted de donde me habla
+- | mi numero es el mismo
+- | le mando un audio
+- | no me llego el mensaje mandelo otra vez
+- | ya hable con el licenciado y quedamos en algo
+- | no tengo whatsapp en ese numero
+- | hoy tampoco fui a trabajar
+- | le hablo mas tarde
+- | si claro digame
+- | ya estoy en la oficina
+- | ya casi llego
+- | ya me voy a dormir
+- | buen fin de semana
+- | esta lloviendo mucho aqui
+- | jajaja no se crea
+- | me regala su nombre
+- | mañana le confirmo
+- | ok espero su llamada
+- | gracias por su paciencia joven
+- | ya me operaron gracias a dios todo bien
+- | mi pago ya no me aparece en la app
+- | cuanto tarda la carta
+- | me puede mandar el convenio por favor
+- | el viernes es mi cumpleaños
+- | a que hora abren
+- | se me acabo el saldo

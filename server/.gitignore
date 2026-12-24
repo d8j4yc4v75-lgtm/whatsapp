@@ -2,3 +2,5 @@ node_modules/
 data/
 .env
 *.p8
+# El modelo de la IA se descarga y se recorta al armar la imagen (ia/prepara.mjs)
+ia/modelo.gguf*

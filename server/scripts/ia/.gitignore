@@ -1,0 +1,6 @@
+tatoeba*
+general-*.txt
+clientes.jsonl
+palabras.txt
+__pycache__
+*-[0-9]/

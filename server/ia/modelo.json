@@ -1,0 +1,7 @@
+{
+	"modelo": {
+		"url": "https://huggingface.co/ggml-org/gemma-3-1b-it-qat-GGUF/resolve/c2531de7eec944fecd05bb2c23804c50d5a915c4/gemma-3-1b-it-qat-Q4_0.gguf",
+		"bytes": 720425600,
+		"sha256": "cca25cbda070ee39f240c3f0c183da0e1a5b90e1d93adfb93f61c09919f60020"
+	}
+}

@@ -1,0 +1,230 @@
+# Respuestas de clientes escritas a mano, como llegan: intención | mensaje
+pagado | ya depocite ase rato
+pagado | ya page señorita
+pagado | ya le ise el deposito
+pagado | ya transferi
+pagado | listo ya quedo el pago
+pagado | ahi le mande el conprobante
+pagado | ya esta depositado
+pagado | aqui tiene mi ticket del oxxo
+pagado | ya pague ayer en la tarde
+pagado | ya le abone 500
+pagado | acabo de depositar
+pagado | ayer hice la transferensia
+pagado | le deposite el viernes no le cayo?
+pagado | ya lo pague desde el lunes
+pagado | pago echo
+pagado | ya se lo mande por transferencia
+pagado | ya liquide esa cuenta
+pagado | desde el mes pasado ya no debo nada ya pague todo
+pagado | ya fui a pagar a la tienda
+pagado | si ya hice mi pago
+pagado | listo, transferido
+pagado | ya lla deposite
+pagado | mi esposo ya deposito
+pagado | ya quedo joven ya pague
+pagado | ya realise el pago
+pagado | ya le mande la foto del tiket
+promesa | le deposito mañana sin falta
+promesa | el biernes le pago
+promesa | mñna le ago el deposito
+promesa | asta el lunes le puedo depositar
+promesa | el sabado cobro y le deposito
+promesa | en la quinsena le pago
+promesa | orita en la tarde le transfiero
+promesa | el dia 15 le doy 500
+promesa | si mañana le abono 300
+promesa | cuando me paguen le deposito
+promesa | en cuanto cobre le mando su dinero
+promesa | mas al rato le deposito
+promesa | en 3 dias le pago
+promesa | la proxima semana le abono algo
+promesa | el lunes sin falta le mando 1000
+promesa | mañana paso al oxxo a depositarle
+promesa | yo creo que para el jueves ya le tengo su dinero
+promesa | el viernes que raye le pago
+promesa | hoy en la noche se lo mando
+promesa | deme chance hasta el miercoles y le pago
+promesa | le pago el 30
+promesa | esperame al sabado y te deposito
+promesa | me espera al viernes
+promesa | el martes ya le tengo los 800
+promesa | si le voy a pagar el lunes
+promesa | a fin de mes liquido
+sin_dinero | aorita no tngo
+sin_dinero | no tengo dinero orita
+sin_dinero | me quede sin chamba
+sin_dinero | me corrieron del travajo
+sin_dinero | ando sin dinero
+sin_dinero | esta bien dificil la situacion
+sin_dinero | no me alcansa
+sin_dinero | no tengo para pagarle
+sin_dinero | no e podido juntar
+sin_dinero | estoy enfermo y no puedo trabajar
+sin_dinero | mi mama esta en el hospital y no tengo
+sin_dinero | por el momento no puedo pagar
+sin_dinero | ando vien gastado
+sin_dinero | no tengo ni para comer
+sin_dinero | no hay trabajo aorita
+sin_dinero | no tengo como pagar ahorita
+sin_dinero | la verdad no puedo ahora
+sin_dinero | me operaron y no estoy trabajando
+sin_dinero | no me an pagado
+sin_dinero | ahorita esta duro no tengo de donde
+sin_dinero | no me es posible pagar en este momento
+sin_dinero | estoy desempleada
+datos_pago | me pasa la cuenta
+datos_pago | a donde le deposito
+datos_pago | mandeme los datos pa depositar
+datos_pago | paseme el numero de quenta
+datos_pago | a q cuenta le deposito
+datos_pago | cual es la clave interbancaria
+datos_pago | me da la referencia
+datos_pago | en que banco deposito
+datos_pago | se puede pagar en oxxo
+datos_pago | como le ago para pagar
+datos_pago | me manda la ficha de pago
+datos_pago | donde pago
+datos_pago | paseme su clabe
+datos_pago | a nombre de quien deposito
+datos_pago | necesito los datos para hacer el pago
+datos_pago | mandeme la tarjeta para depositarle
+datos_pago | puedo pagar en la tienda?
+negociar | no me puede hacer un descuento
+negociar | puedo pagar en partes
+negociar | puedo dar de a poquito
+negociar | me puede bajar los intereses
+negociar | cuanto es lo menos que puedo dar
+negociar | solo puedo dar 200 por semana
+negociar | y si le doy 500 al mes
+negociar | acepta pagos chiquitos
+negociar | que facilidades me da
+negociar | es mucho no lo puedo pagar todo
+negociar | puedo ir abonando
+negociar | quiero llegar a un arreglo
+negociar | hay alguna promocion para liquidar
+negociar | en cuanto me lo deja si pago de contado
+negociar | no me quita los intereces
+negociar | me lo puede dejar en 3 pagos
+negociar | y si le doy la mitad
+negociar | me puede dar mas tiempo
+negociar | deme un plaso
+saldo | cuanto devo
+saldo | cuanto es lo que debo
+saldo | de que es la deuda
+saldo | de donde es
+saldo | cuanto me falta
+saldo | por que tanto si yo saque menos
+saldo | de cuanto es mi deuda
+saldo | me dice cuanto es
+saldo | me manda mi estado de cuenta
+saldo | de que tienda es
+saldo | cuanto me falta para terminar
+saldo | y eso de que es
+saldo | porque me cobran tanto
+saldo | cual es mi adeudo
+equivocado | no soy yo
+equivocado | numero ekivocado
+equivocado | esta ekivocado
+equivocado | aqui no vive esa persona
+equivocado | no la conosco
+equivocado | se equivoco de numero
+equivocado | yo no soy maria
+equivocado | este numero ya no es de el
+equivocado | ese ya no es su numero
+equivocado | no conozco a esa persona
+equivocado | creo que se confundio
+equivocado | ya no trabaja aqui
+equivocado | yo no tengo ninguna cuenta con ustedes
+equivocado | ella no vive aqui es mi hermana
+equivocado | a quien busca?
+equivocado | esta persona ya fallecio
+se_niega | no les voy a pagar nada
+se_niega | no le devo nada
+se_niega | no boy a pagar
+se_niega | agan lo que quieran no pienso pagar
+se_niega | yo no debo eso
+se_niega | esa deuda ya prescribio
+se_niega | no pienso pagar tanto interes
+se_niega | no reconozco ese cargo
+se_niega | haganle como quieran
+se_niega | esa deuda no es mia
+se_niega | no pago
+queja | los boy a denunsiar
+queja | esto es acoso
+queja | los voy a reportar a la condusef
+queja | voy a poner una demanda
+queja | es una estafa
+queja | dejen de amenasarme
+queja | los voy a demandar por acoso
+queja | ya hable con mi abogado
+queja | esto es estorsion
+queja | me estan ostigando
+baja | ya no me escriban
+baja | ya no me molesten
+baja | dejen de marcarme
+baja | borren mi numero
+baja | ya no manden mensajes
+baja | no me esten molestando
+baja | quiteme de su lista
+baja | ya no me buelvan a escribir
+baja | dejeme en paz
+molesto | como chingan
+molesto | ya me tienen arto
+molesto | que lata dan
+molesto | ya basta
+molesto | que necios son
+molesto | dejen de estar chingando
+- | ok
+- | si
+- | buenas tardes
+- | quien es
+- | gracias
+- | esta bien
+- | si gracias
+- | bueno
+- | hola
+- | con quien hablo
+- | le marco al rato
+- | estoy trabajando
+- | ahorita le contesto
+- | ya le entendi
+- | si soy yo
+- | mande
+- | que se le ofrece
+- | ando manejando
+- | no escucho
+- | dios lo bendiga
+- | ya vi su mensaje
+- | deje le pregunto a mi esposa
+- | no se
+- | ya lo lei
+- | estoy en una junta
+- | jaja si
+- | no puedo hablar ahorita
+- | en un momento le marco
+- | mañana le marco
+- | le aviso
+- | ya voy saliendo
+- | hoy no trabaje
+- | mi hijo esta enfermo
+- | feliz navidad
+- | igualmente
+- | que tenga buen dia
+- | si digame
+- | no me llego nada
+- | mañana voy al centro
+- | el lunes platicamos
+- | ya le dije
+- | si lo tengo presente
+- | llevo prisa
+- | mi hermano le contesta
+- | ya no tengo ese telefono
+- | me mandaron un mensaje raro
+- | esta en su trabajo
+- | que horas son
+- | ok quedo pendiente
+- | yo le aviso cuando
+- | ya desperte
+- | ayer llovio mucho
+- | no gracias
