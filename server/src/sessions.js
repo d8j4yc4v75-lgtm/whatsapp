@@ -32,7 +32,7 @@ import { chatTitle, sendPush } from './push.js'
 import { CloudSession, normalizePhone } from './cloud.js'
 import { archivedAuth, clearAuth, hasAuth, restoreAuth, useSqliteAuthState } from './auth-store.js'
 import { onLidMerged, repairLids, saveLidMapping } from './lidfix.js'
-import { accountHealth, markLinked, markUnlinked, maybeRest, setRest } from './health.js'
+import { accountHealth, markLinked, markUnlinked, maybeRest, sentToday, setRest } from './health.js'
 import { ensureAssigned, onProxyFailure, onProxyOk, quarantineProxyOf, rebalance } from './proxies.js'
 import { banSummary, nextBlockedCheck, priorBlock, recordBan } from './bans.js'
 import { adoptPhotos, clearPhoto, photoDue, refreshPhoto, savePhoto, savePhotoUrl } from './photos.js'
@@ -1633,8 +1633,8 @@ export class SessionManager extends EventEmitter {
 			info.reserve = Boolean(a.reserve)
 			info.restAllow = a.rest_allow || 0
 			info.dailyManual = a.daily_manual || 0
-			// Envíos masivos que ya mandó en las últimas 24 h (lo que cuenta para su tope del día)
-			try { info.sentToday = (this.sent24 ||= db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE sent_by = ? AND status IN ('sent', 'failed') AND sent_at > ?")).get(id, Date.now() - 864e5).n } catch {}
+			// Envíos masivos que ya mandó hoy (lo que cuenta para su tope del día)
+			try { info.sentToday = sentToday(id) } catch {}
 			if (a.blocked_at) info.blocked = { since: a.blocked_at, next: a.blocked_next || null, checks: a.blocked_checks || 0, checking: Boolean(s?.probing) }
 			if (info.status === 'logged_out') { try { const ar = archivedAuth(id); if (ar) info.canRestore = ar.archived_at } catch {} }
 		}

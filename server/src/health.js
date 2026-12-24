@@ -23,6 +23,28 @@ for (const sql of [
 
 const DAY = 864e5
 
+// El día de los envíos va de medianoche a medianoche (hora de México): lo de ayer en la tarde ya no cuenta para hoy
+const CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: process.env.TZ_CAMPAIGNS || 'America/Mexico_City', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+/** La medianoche con la que empezó el día de «t» */
+export function dayStart(t = Date.now()) {
+	const p = Object.fromEntries(CLOCK.formatToParts(t).map(x => [x.type, Number(x.value)]))
+	return t - t % 1000 - ((p.hour * 60 + p.minute) * 60 + p.second) * 1000
+}
+/** La siguiente medianoche */
+export const nextDay = (t = Date.now()) => dayStart(dayStart(t) + 1.5 * DAY)
+
+let todayStmt = null
+/** Envíos masivos de un número que hoy sí salieron (los que fallaron antes de salir no cuentan) */
+export function sentToday(accountId) {
+	todayStmt ||= db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE sent_by = ? AND sent_at >= ? AND (status = 'sent' OR (status = 'failed' AND message_id IS NOT NULL))")
+	return todayStmt.get(accountId, dayStart()).n
+}
+
+/** De 0 a 1, distinto para cada número y cada día: así no todos mandan siempre la misma cantidad */
+function dayLuck(accountId) {
+	return (Math.imul(accountId * 8191 + Math.floor(dayStart() / DAY), 2654435761) >>> 0) / 2 ** 32
+}
+
 const q = {
 	account: db.prepare('SELECT * FROM accounts WHERE id = ?'),
 	rejections: db.prepare('SELECT COUNT(*) AS n FROM messages WHERE account_id = ? AND from_me = 1 AND status = 0 AND ts > ?')
@@ -143,7 +165,8 @@ export function accountHealth(accountId, status) {
 		a.rest_ended_at = restart
 	}
 	const since = Math.max(a.linked_at || 0, a.rest_ended_at || 0)
-	const ageDays = since ? Math.floor((now - since) / DAY) : 0
+	// Días de calendario: así el tope sube a medianoche y no a media tarde, a la hora en que se vinculó
+	const ageDays = since ? Math.max(0, Math.round((dayStart(now) - dayStart(since)) / DAY)) : 0
 	const st = status || a.status
 	const resting = a.rest_until && a.rest_until > now
 	const restricted = a.restricted_until && a.restricted_until > now
@@ -152,7 +175,8 @@ export function accountHealth(accountId, status) {
 	// (si sus días cuentan desde un descanso, sube con la escalera de siempre)
 	const ready = a.warmup_phase === 4 && ageDays < READY_RAMP.length && !(a.rest_ended_at > (a.linked_at || 0)) && warmupLinked()
 	const ramp = ready ? READY_RAMP[ageDays] : rampLimit(ageDays)
-	let suggestedDaily = ramp
+	const luck = dayLuck(accountId)
+	let suggestedDaily = Math.round(ramp * (0.85 + luck * 0.3))
 	if (st !== 'connected') {
 		level = 'red'
 		reason = 'Desconectado'
@@ -232,5 +256,5 @@ export function accountHealth(accountId, status) {
 	// desconectado, restringido, descansando o con rechazos: ahí manda la salud.
 	const manual = a.daily_manual > 0 && level !== 'red' ? a.daily_manual : 0
 	if (manual) suggestedDaily = manual
-	return { level, reason, readyNew: ready && level === 'green', rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, manual, warmup, risk, brakes, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
+	return { level, reason, readyNew: ready && level === 'green', rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, dayFactor: 0.85 + luck * 0.15, manual, warmup, risk, brakes, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
 }

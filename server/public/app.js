@@ -4052,7 +4052,7 @@ function campState(c) {
 	const more = later ? `empieza ${whenText(c.startAt).replace(/^las/, 'a las')}` : !end ? '' : waiting ? `termina ${end.replace(/^las/, 'a las')}` : `hasta ${end}`
 	const why = later || !campLive(c) ? ''
 		: c.note === 'limit' ? 'Se alcanzó el límite diario de Meta. Sigue solo.'
-		: c.note === 'limit-safe' ? (c.forced ? 'Espera a que algún número pueda enviar.' : 'Tus números ya mandaron lo de hoy. Sigue solo mañana.')
+		: c.note === 'limit-safe' ? 'Esperando a que alguno de sus números pueda mandar.'
 		: c.next?.night ? 'Ya es tarde para cobrar: por ley solo se escribe de 7:00 a 22:00 en la hora de cada cliente.' : c.note || ''
 	return { word: c.forced && campLive(c) && !later ? IC.bolt + word : word, tone, more, why, later, waiting, bad: !waiting && /rechaz|error|pausó|bloque|restring|no se pudo|ningún/i.test(why) }
 }
@@ -4143,8 +4143,11 @@ function renderCampaignPage(id, fresh, enter) {
 	const baja = n.optout ?? Math.max(0, n.skipped - (n.withChat || 0))
 	const row = (text, v, sub = '', act = '') => `<${act ? 'button' : 'div'} class="item kv"${act ? ` data-act="${act}" data-val="${c.id}"` : ''}><span class="grow">${text}</span>${sub ? `<span class="muted">${sub}</span>` : ''}<b>${num(v)}</b>${act ? IC.chevron : ''}</${act ? 'button' : 'div'}>`
 	const mine = ({ a, out }) => {
-		const b = c.byAccount?.[a.id] || { sent: 0, replied: 0 }, q = accQuota(a)
-		const sub = live && out ? `<small class="acc-h${out.soft ? '' : ' red'}">${esc(out.text)}</small>` : `<small>${[live && q?.cap ? `${q.sent} de ${Math.max(q.cap, q.sent)} hoy` : '', b.replied ? `contestan ${share(b.replied, b.sent)}` : b.sent ? 'sin respuestas' : ''].filter(Boolean).join(' · ') || 'No mandó'}</small>`
+		const b = c.byAccount?.[a.id] || { sent: 0, replied: 0 }, t = live && c.turns?.[a.id]
+		// Lo que lleva hoy (entre todos los envíos) contra su tope y, si ya lo completó, cuándo sigue
+		const today = !t ? '' : t.limit ? `${t.today} de ${Math.max(t.limit, t.today)} hoy` : t.today ? `${t.today} hoy` : ''
+		const wait = !t?.why ? '' : t.why === 'stuck' ? '<span class="bad">no ha podido mandar</span>' : t.at ? `sigue ${whenText(t.at, false).replace(/^las /, '').replace(/^mañana .*/, 'mañana')}` : ''
+		const sub = live && out ? `<small class="acc-h${out.soft ? '' : ' red'}">${esc(out.text)}</small>` : `<small>${[today, wait || (b.replied ? `contestan ${share(b.replied, b.sent)}` : b.sent ? 'sin respuestas' : '')].filter(Boolean).join(' · ') || (live ? 'Todavía no manda' : 'No mandó')}</small>`
 		return `<a class="item acc-row" data-key="n${a.id}" href="#/account/${a.id}">${accAvatar(a, '', live ? out : accOut(a))}<span class="grow"><b>${esc(a.name)}</b>${sub}</span><span class="cmp-mine"><b>${num(b.sent)}</b><small>envió</small></span>${IC.chevron}</a>`
 	}
 	const faces = campFaces(c), free = safe && live && S.accounts.some(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id))
@@ -4319,12 +4322,13 @@ function openNewSafeCampaign(pre) {
 			const perline = perlineOn(), rows = rowsNow(), accs = chosen(), forced = q('sf-forced').checked, ramp = q('sf-ramp').checked
 			const daily = val('sf-daily') || 30, hours = Math.max(1, val('sf-end') - val('sf-start'))
 			// Lo que de verdad puede mandar hoy cada número marcado: su salud, sus topes y lo que ya mandó
-			let today = 0, perDay = 0
+			let today = 0, perDay = 0, able = 0
 			for (const a of normal.filter(usable)) {
-				const h = a.health, cap = h?.restUntil ? (a.restAllow || 0) : h?.restrictedUntil || h?.level === 'red' ? 0 : ramp && h ? Math.min(daily, h.suggestedDaily) : daily
+				const h = a.health, max = Math.max(1, Math.round(daily * (h?.dayFactor ?? 1)))
+				const cap = h?.restUntil ? (a.restAllow || 0) : h?.restrictedUntil || h?.level === 'red' ? 0 : h?.manual || (ramp && h ? Math.min(max, h.suggestedDaily) : max)
 				const free = Math.max(0, cap - (a.sentToday || 0))
-				$(`[data-cap="${a.id}"]`, el).textContent = forced ? '' : `${free} hoy`
-				if (accs.includes(a)) { today += free; perDay += Math.min(cap, (val('sf-hourly') || 8) * hours) }
+				$(`[data-cap="${a.id}"]`, el).textContent = forced ? '' : cap ? `${free} hoy` : 'En pausa'
+				if (accs.includes(a)) { today += free; able += cap; perDay += Math.min(cap, (val('sf-hourly') || 8) * hours) }
 			}
 			const n = rows.length, people = new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size
 			const total = perline ? n : people, bad = linesNow().length - n
@@ -4334,7 +4338,7 @@ function openNewSafeCampaign(pre) {
 			q('sf-accs-t').textContent = accs.length === normal.length && accs.length > 1 ? `Todos tus números (${accs.length})` : accs.length === 1 ? accs[0].name : `${accs.length} de ${normal.length} números`
 			q('sf-accs-s').innerHTML = !accs.length ? '<span class="bad">Marca al menos uno</span>'
 				: forced ? 'Sin topes: sale en cuanto se pueda, con pausas'
-				: !today ? '<span class="bad">Ya no pueden mandar más hoy</span>'
+				: !today ? `<span class="bad">${able ? 'Ya mandaron su máximo de hoy' : 'Ahorita ninguno puede mandar'}</span>`
 				: total ? (total <= today ? 'Alcanza para mandar todo hoy' : `Hoy salen ${num(today)} · termina en unos ${days} días`) : `Hoy pueden mandar ${num(today)}`
 			q('sf-pace-t').textContent = `${daily} al día por número · ${val('sf-hourly') || 8} por hora · pausas de ${val('sf-min') || 2} a ${val('sf-max') || 5} min · de ${q('sf-start').selectedOptions[0].textContent} a ${q('sf-end').selectedOptions[0].textContent}`
 			q('sf-at-t').textContent = q('sf-at').value ? 'Programado' : 'En cuanto lo inicies'
@@ -4641,7 +4645,7 @@ function renderAccounts(fresh, enter) {
 		let h = shortHealth(a)
 		if (!on) h = [soft ? 'yellow' : 'red', statusText(a) + (h ? ` · ${h[1][0].toLowerCase()}${h[1].slice(1)}` : '')]
 		const right = !on || !q ? ''
-			: q.cap ? `<span class="acc-cap" title="Envíos masivos en las últimas 24 h"><span><b>${q.sent}</b> de ${Math.max(q.cap, q.sent)}</span><i><u style="width:${Math.min(100, Math.round(q.sent / Math.max(1, q.cap, q.sent) * 100))}%"></u></i></span>`
+			: q.cap ? `<span class="acc-cap" title="Envíos masivos de hoy"><span><b>${q.sent}</b> de ${Math.max(q.cap, q.sent)}</span><i><u style="width:${Math.min(100, Math.round(q.sent / Math.max(1, q.cap, q.sent) * 100))}%"></u></i></span>`
 				: '<span class="acc-st muted">En pausa</span>'
 		return `<a class="item acc-row" data-key="a${a.id}" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}</b>${a.phone || a.reserve ? `<small>${[a.phone ? esc(fmtPhone(a.phone)) : '', a.reserve ? '<em>Reserva</em>' : ''].filter(Boolean).join(' · ')}</small>` : ''}${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span>${right}${IC.chevron}</a>`
 	}
