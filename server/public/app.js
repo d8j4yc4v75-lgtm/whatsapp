@@ -50,7 +50,7 @@ function patchNode(a, b) {
 	if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return }
 	if (a.isEqualNode(b)) return
 	for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value)
-	for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name)
+	for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === 'open' && a.nodeName === 'DETAILS')) a.removeAttribute(name)
 	if (a.nodeName === 'INPUT' && (a.type === 'checkbox' || a.type === 'radio')) a.checked = b.checked
 	patchKids(a, b)
 }
@@ -79,6 +79,103 @@ if (AND) document.addEventListener('click', e => {
 	AND.download(new URL(a.getAttribute('href'), location.href).href, a.getAttribute('download') || '')
 }, true)
 
+// ---------- Lo último que se supo ----------
+// Cada pantalla se abre con lo último que llegó (también después de cerrar la app) y se pone al día en su lugar:
+// así no hay «cargando» ni cosas que aparecen tarde y empujan lo demás
+const LAST = store.get('last', {})
+LAST.set ||= {}
+LAST.profiles ||= {}
+let lastT = 0
+const saveLast = () => { clearTimeout(lastT); lastT = setTimeout(() => idle(() => { if (S.token) store.set('last', LAST) }), 1500) }
+// «today»: solo sirve si es de hoy (los conteos del día empiezan de cero)
+const known = (path, today) => { const x = LAST[path]; return x && (!today || dayStart(x.at) === dayStart(Date.now())) ? x.v : undefined }
+function learn(path, v) { LAST[path] = { at: Date.now(), v }; saveLast(); return v }
+const fetchLast = async path => learn(path, await api('GET', path))
+// Lo que falte por saber se pide con calma al abrir la app, para que hasta la primera vez cada pantalla abra completa
+const FIRST = ['/campaigns', '/stats?days=7', '/promises', '/settings/storage', '/devices', '/client-data', '/settings/alerts', '/settings/smart', '/sheet', '/warmup', '/proxies', '/today']
+async function learnRest() {
+	for (const path of FIRST) {
+		if (LAST[path]?.at > Date.now() - 6 * 3600e3) continue
+		if (document.visibilityState !== 'visible' || navigator.connection?.saveData || !S.token) return
+		await afterNav(() => {})
+		await fetchLast(path).catch(() => {})
+	}
+	S.campOk ||= Boolean(known('/campaigns'))
+	if (!S.campaigns.length) S.campaigns = known('/campaigns') || []
+	if (!S.filter.archived && !S.lists?.arch) await api('GET', `/conversations?limit=${CONV_PAGE}&archived=1`).then(list => { if (!S.filter.archived) (S.lists ||= {}).arch ||= list }).catch(() => {})
+	saveLists()
+}
+const WAIT = '<div class="wait" role="status" aria-label="Cargando"><i class="spin"></i></div>'
+
+// ---------- Conversaciones guardadas en este dispositivo ----------
+// Lo último de tus chats recientes se queda aquí: abren al instante aunque acabes de abrir la app o no haya señal.
+// Se borra al cerrar la sesión.
+const BOX = { max: 150, db: null, dirty: new Set(), timer: 0 }
+function boxDb() {
+	return BOX.db ||= new Promise(done => {
+		try {
+			const r = indexedDB.open('chats', 1)
+			r.onupgradeneeded = () => r.result.createObjectStore('msgs').createIndex('at', 'at')
+			r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); r.result.onclose = () => { BOX.db = null }; done(r.result) }
+			r.onerror = r.onblocked = () => done(null)
+		} catch { done(null) }
+	})
+}
+async function boxDo(mode, fn) {
+	const db = await boxDb()
+	return db && new Promise(done => {
+		try {
+			const tx = db.transaction('msgs', mode)
+			tx.oncomplete = () => done(true)
+			tx.onerror = tx.onabort = () => done(false)
+			fn(tx.objectStore('msgs'))
+		} catch { BOX.db = null; done(false) }
+	})
+}
+function boxSave(key) {
+	if (!S.msgsAt[key]) return
+	BOX.dirty.add(key)
+	BOX.timer ||= setTimeout(() => idle(boxFlush), 2000)
+}
+function boxFlush() {
+	clearTimeout(BOX.timer)
+	BOX.timer = 0
+	const keys = [...BOX.dirty]
+	BOX.dirty.clear()
+	if (!keys.length || !S.token) return
+	return boxDo('readwrite', st => {
+		for (const k of keys) {
+			const all = (S.msgs[k] || []).filter(m => !m.pending), list = all.slice(-50)
+			if (list.length) st.put({ at: Date.now(), list, more: Boolean(S.more[k]) || all.length > list.length }, k)
+		}
+		// Se quedan solo los más recientes
+		const n = st.count()
+		n.onsuccess = () => {
+			let extra = n.result - BOX.max
+			if (extra > 0) st.index('at').openKeyCursor().onsuccess = e => { const c = e.target.result; if (c && extra-- > 0) { st.delete(c.primaryKey); c.continue() } }
+		}
+	})
+}
+// Trae del dispositivo los que falten en la memoria; dice si de ese chat ya hay algo que enseñar
+async function boxLoad(...keys) {
+	const need = keys.filter(k => !S.msgs[k])
+	if (need.length) await boxDo('readonly', st => {
+		for (const k of need) st.get(k).onsuccess = e => {
+			const it = e.target.result
+			if (it?.list?.length && !S.msgs[k]) { S.msgs[k] = it.list; S.more[k] = it.more; S.msgsAt[k] = 0 }
+		}
+	})
+	return Boolean(S.msgs[keys[0]])
+}
+const boxDrop = keys => boxDo('readwrite', st => st.delete(keys))
+const boxDropAccount = id => { for (const k of Object.keys(S.msgs)) if (accOf(k) === id && k !== S.active) { delete S.msgs[k]; delete S.msgsAt[k] } return boxDrop(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`)) }
+function boxClear() {
+	BOX.dirty.clear()
+	const was = BOX.db
+	BOX.db = null
+	Promise.resolve(was).then(db => { db?.close(); try { indexedDB.deleteDatabase('chats') } catch {} })
+}
+
 const S = {
 	token: store.get('token', null),
 	accounts: [],
@@ -88,7 +185,10 @@ const S = {
 	msgsAt: {},
 	more: {},
 	scrolls: {},
-	campaigns: [],
+	campaigns: known('/campaigns') || [],
+	campOk: Boolean(known('/campaigns')),
+	setVals: LAST.set,
+	profiles: LAST.profiles,
 	templates: {},
 	filter: { account: null, label: null, unread: false, waiting: false, reminders: false, archived: false, q: '' },
 	replies: [],
@@ -349,7 +449,7 @@ const TICK2 = '<svg class="tick" viewBox="0 0 16 11" aria-hidden="true"><path d=
 // Título grande como en iPhone: al bajar se esconde y aparece chico y centrado en la barra
 const largeBar = (title, right = '', left = '') => `<header class="bar large"><div class="bar-row">${left}<span class="grow"></span><span class="bar-title" aria-hidden="true">${title}</span>${right}</div></header><h1 class="large-title">${title}</h1>`
 // Barra de navegación con regreso (‹ Cuentas) y título centrado
-const navBar = (title, backHash, backText, right = '') => `<header class="bar nav"><button class="icon-btn back" data-act="go" data-val="${backHash}" aria-label="Atrás">${IC.back}<span>${backText}</span></button><h1 id="nav-title">${title}</h1><span class="nav-right">${right}</span></header>`
+const navBar = (title, backHash, backText, right = '') => `<header class="bar nav"><button class="icon-btn back" data-act="nav-back" data-val="${backHash}" aria-label="Atrás">${IC.back}<span>${backText}</span></button><h1 id="nav-title">${title}</h1><span class="nav-right">${right}</span></header>`
 
 function accountTag(id) {
 	const a = account(id)
@@ -399,7 +499,14 @@ function logout(tell) {
 	if (tell && S.token) fetch('/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + S.token }, keepalive: true }).catch(() => {})
 	S.token = null
 	store.set('token', null)
-	try { localStorage.removeItem('snap') } catch {}
+	try { localStorage.removeItem('snap'); localStorage.removeItem('last') } catch {}
+	clearTimeout(lastT)
+	for (const k in LAST) if (LAST[k]?.at) delete LAST[k]
+	for (const k in LAST.set) delete LAST.set[k]
+	for (const k in LAST.profiles) delete LAST.profiles[k]
+	S.campaigns = []; S.campOk = false; S.lists = {}; S.listsAt = 0
+	INFO.clear()
+	boxClear()
 	S.ws?.close()
 	showLogin()
 }
@@ -412,6 +519,7 @@ async function loadAll() {
 	const [accounts, convs, labels, replies] = await Promise.all([api('GET', '/accounts'), api('GET', convsPath()), api('GET', '/labels'), api('GET', '/quick-replies')])
 	S.accounts = accounts
 	if (arch === Boolean(S.filter.archived)) setConvs(convs, arch)
+	S.listsAt = Date.now()
 	S.labels = labels
 	S.replies = replies
 	api('GET', '/settings/rest-days').then(d => { S.restDays = d }).catch(() => {})
@@ -469,7 +577,30 @@ function loadSnap() {
 	if (d.restDays) S.restDays = d.restDays
 	return true
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && Date.now() - snapAt > 2000) saveSnap() })
+// Las listas completas (chats y archivados): el arranque solo trae los primeros 60 y el resto se agrega en seguida,
+// para que los filtros, los recordatorios y la búsqueda estén completos desde que abres
+function saveLists() {
+	if (!S.token || !S.listsAt) return
+	const main = S.convsArch ? S.lists?.main : S.convs, arch = S.convsArch ? S.convs : S.lists?.arch
+	if (main) boxDo('readwrite', st => st.put({ at: 9e15, main: main.slice(0, 4000), arch: arch?.slice(0, 1000) }, '#listas'))
+}
+async function loadLists() {
+	let it
+	await boxDo('readonly', st => { st.get('#listas').onsuccess = e => { it = e.target.result } })
+	if (!it || !S.token || S.listsAt) return
+	if (it.arch) (S.lists ||= {}).arch ||= it.arch
+	if (S.convsArch || S.filter.archived) return
+	const have = new Set(S.convs.map(c => c.key))
+	S.convs = [...S.convs, ...it.main.filter(c => !have.has(c.key))].sort(convOrder)
+	renderSoon()
+}
+document.addEventListener('visibilitychange', () => {
+	if (document.visibilityState !== 'hidden') { S.wokeAt = Date.now(); return }
+	if (Date.now() - snapAt > 2000) saveSnap()
+	boxFlush()
+	saveLists()
+	if (S.token) store.set('last', LAST)
+})
 
 function connectWS() {
 	if (S.ws && S.ws.readyState <= 1) return
@@ -526,21 +657,32 @@ function refreshStatusDot() {
 const convOrder = (a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.lastTs - a.lastTs
 function upsertConv(c) {
 	if (!c) return
+	const here = Boolean(c.archived) === Boolean(S.filter.archived), other = S.lists?.[S.filter.archived ? 'main' : 'arch']
 	S.convs = S.convs.filter(x => x.key !== c.key)
+	const put = list => { const i = list.findIndex(x => convOrder(x, c) > 0); list.splice(i < 0 ? list.length : i, 0, c) }
+	if (other) { const i = other.findIndex(x => x.key === c.key); if (i >= 0) other.splice(i, 1); if (!here) put(other) }
 	// En la vista actual solo caben las que corresponden (archivadas vs normales)
-	if (Boolean(c.archived) !== Boolean(S.filter.archived)) return
-	const i = S.convs.findIndex(x => convOrder(x, c) > 0)
-	S.convs.splice(i < 0 ? S.convs.length : i, 0, c)
+	if (here) put(S.convs)
 }
 
 // Carga la lista según si estamos viendo archivadas o normales
 async function loadConvList() {
 	const arch = Boolean(S.filter.archived)
+	if (Boolean(S.convsArch) !== arch) {
+		// Se enseña de inmediato lo último que se supo de esa lista y se pone al día en cuanto llega
+		const lists = S.lists ||= {}
+		lists[S.convsArch ? 'arch' : 'main'] = S.convs
+		S.convs = lists[arch ? 'arch' : 'main'] || []
+		S.convsWait = !lists[arch ? 'arch' : 'main']
+		S.convsArch = arch
+		renderInbox(false)
+	}
 	try {
 		const list = await api('GET', convsPath())
 		if (Boolean(S.filter.archived) !== arch) return
 		setConvs(list, arch)
 	} catch (e) { toast(e.message) }
+	S.convsWait = false
 	updateBadge()
 	renderInbox(false)
 }
@@ -570,10 +712,11 @@ function insertMsg(m) {
 	let i = list.findIndex(x => x.id === m.id && x.accountId === m.accountId)
 	// API oficial: el identificador lo pone Meta, así que toma el lugar del que estaba saliendo
 	if (i < 0 && m.fromMe && !m.pending) i = list.findIndex(x => x.pending && x.cloud && x.type === m.type && (x.text || '') === (m.text || ''))
-	if (i >= 0) { if (list[i].w && !m.w) Object.assign(m, { w: list[i].w, h: list[i].h }); list[i] = m; return false }
+	if (i >= 0) { if (list[i].w && !m.w) Object.assign(m, { w: list[i].w, h: list[i].h }); list[i] = m; if (!m.pending) boxSave(keyOf(m)); return false }
 	if (m.reaction || (S.more[keyOf(m)] && list.length && m.ts < list[0].ts)) return true
 	list.push(m)
 	list.sort((a, b) => a.ts - b.ts)
+	if (!m.pending) boxSave(keyOf(m))
 	return true
 }
 
@@ -608,6 +751,7 @@ function handleEvent({ type, data }) {
 		}
 		case 'account.removed':
 			S.accounts = S.accounts.filter(a => a.id !== data.id)
+			boxDropAccount(data.id)
 			break
 		case 'qr': {
 			const a = account(data.accountId)
@@ -664,6 +808,8 @@ function handleEvent({ type, data }) {
 			return
 		case 'conversation.removed':
 			S.convs = S.convs.filter(x => x.key !== data.key)
+			if (S.active !== data.key) { delete S.msgs[data.key]; delete S.msgsAt[data.key] }
+			boxDrop(data.key)
 			if (S.active === data.key && route().name === 'chat') go('#/')
 			else { updateBadge(); if (route().name === 'inbox') renderInboxList() }
 			return
@@ -708,6 +854,7 @@ async function loadMessagePage(jid, older) {
 	S.msgs[jid] = [...up, ...page, ...down]
 	if (!up.length) S.more[jid] = page.length === 50
 	S.msgsAt[jid] = Date.now()
+	boxSave(jid)
 	// En memoria se quedan solo los últimos chats abiertos
 	const keys = Object.keys(S.msgs)
 	if (keys.length > 70) for (const k of keys.sort((x, y) => (S.msgsAt[x] || 0) - (S.msgsAt[y] || 0)).slice(0, 20)) if (k !== S.active && k !== jid) { delete S.msgs[k]; delete S.msgsAt[k]; delete S.more[k] }
@@ -725,11 +872,13 @@ function warmChats() {
 	clearTimeout(warmTimer)
 	warmTimer = setTimeout(async () => {
 		const v = $('#view'), el = $('#convs')
-		if (!el?._rows || S.nav || S.sel || S.filter.archived || document.visibilityState !== 'visible' || navigator.connection?.saveData) return
+		if (!el?._rows || !v.contains(el) || S.nav || S.sel || S.filter.archived || document.visibilityState !== 'visible' || navigator.connection?.saveData) return
 		const h = el._rowH || 96, from = Math.max(0, Math.floor((v.scrollTop - el.offsetTop) / h)), run = S.warmRun = {}
-		for (const c of filteredConvs().slice(from, from + Math.ceil(v.clientHeight / h) + 1)) {
+		const n = Math.ceil(v.clientHeight / h) + 1, list = filteredConvs().slice(from, from + n * 2)
+		if (list.length) await boxLoad(...list.map(c => c.key))
+		for (const c of list.slice(0, n)) {
 			if (S.warmRun !== run || document.visibilityState !== 'visible') return
-			if (!S.msgs[c.key]) await loadMessages(c.key).catch(() => {})
+			if (!S.msgs[c.key] || (c.lastId && Date.now() - (S.msgsAt[c.key] || 0) > 60000 && !S.msgs[c.key].some(m => m.id === c.lastId))) await loadMessages(c.key).catch(() => {})
 		}
 	}, 700)
 }
@@ -737,11 +886,12 @@ function warmChats() {
 const defaultFrom = key => accOf(key)
 
 // ---------- Navegación ----------
-function route() {
-	const h = location.hash.replace(/^#\/?/, '')
+function route(hash = location.hash) {
+	const h = hash.replace(/^#\/?/, '')
 	const [name, ...rest] = h.split('/')
 	return { name: name || 'inbox', arg: rest.length ? decodeURIComponent(rest.join('/')) : null }
 }
+const routeKey = hash => { const r = route(hash); return r.name + ':' + r.arg }
 const go = hash => { location.hash = hash }
 
 let lastRoute = ''
@@ -790,9 +940,12 @@ function render() {
 	const key = r.name + ':' + r.arg
 	const prevKey = lastRoute
 	const changed = key !== lastRoute
+	if (S.leaving) { if (!changed) return; S.leaving = false }
 	// A un número se llega desde Cuentas o desde Envíos: «Atrás» regresa a donde estabas
 	if (changed && r.name === 'account' && !prevKey.startsWith('chat:')) S.accFrom = prevKey.startsWith('envio:') ? { hash: '#/envio/' + prevKey.slice(6), text: 'Envío', page: 'envio' } : prevKey.startsWith('campaigns:') ? { hash: '#/campaigns', text: 'Envíos', page: 'campaigns' } : null
 	lastRoute = key
+	// De dónde vienes queda en el historial, para que «‹» regrese ahí en vez de abrirla otra vez
+	if (changed && !history.state) history.replaceState({ from: prevKey }, '')
 	// Al cambiar de pantalla la lista aparece ya acomodada (solo se desliza cuando la estás viendo)
 	S.still = changed
 	if (r.name !== 'chat' && S.active) S.active = null
@@ -803,10 +956,11 @@ function render() {
 		if (fresh) {
 			stopNav()
 			const app = $('#app'), html = tabs('inbox'), bar = reuseTabs(html)
-			for (const el of [...app.children]) if (el !== bar) el.remove()
-			app.insertAdjacentHTML('afterbegin', '<div class="split"><div class="side"><main class="view" id="view"></main></div><section class="pane" id="pane"></section></div>')
+			clearBase(null, bar, 'inbox')
+			$('#app > .page')?.remove()
+			$('#app > .page-dim')?.remove()
+			app.insertAdjacentHTML('afterbegin', '<div class="split"><div class="side screen"><main class="view" id="view"></main></div><section class="pane" id="pane"></section></div>')
 			if (!bar) app.insertAdjacentHTML('beforeend', html)
-			dropUnder()
 			coverBase(false)
 			S.baseKey = ''
 		}
@@ -841,20 +995,23 @@ function render() {
 	const page = $('#chat-page')
 	const view = $('#view')
 	// Regresas del chat a la pantalla que quedó debajo: solo se pone al día
-	const back = Boolean(view) && !$('#pane') && S.baseKey === key && prevKey.startsWith('chat:')
-	const fresh = !back && (changed || !view || Boolean($('#pane')))
-	let slideIn = null
-	if (fresh) {
+	// (o la que dejaste a la vista al deslizar desde la orilla)
+	const back = Boolean(view) && !$('#pane') && S.baseKey === key
+	const swap = !back && (changed || !view || Boolean($('#pane')))
+	let slideIn = null, fresh = false
+	if (swap) {
 		const dir = !page && view && !$('#pane') ? navDir(prevKey, key) : ''
-		if (dir) slideIn = swapView(dir, tabs(r.name), key)
-		else setBase(tabs(r.name), key, location.hash || '#/')
+		if (dir) ({ fresh, slideIn } = swapView(dir, tabs(r.name), key))
+		else fresh = setBase(tabs(r.name), key, location.hash || '#/')
 	}
+	// Volviste a una pantalla que seguía viva: no se dibuja otra vez, solo se pone al día
+	const enter = changed && !fresh && !prevKey.startsWith('chat:')
 	updateBadge()
-	if (r.name === 'campaigns') renderCampaigns(fresh)
-	else if (r.name === 'accounts') renderAccounts(fresh)
-	else if (r.name === 'envio') renderCampaignPage(Number(r.arg), fresh)
+	if (r.name === 'campaigns') renderCampaigns(fresh, enter)
+	else if (r.name === 'accounts') renderAccounts(fresh, enter)
+	else if (r.name === 'envio') renderCampaignPage(Number(r.arg), fresh, enter)
 	else if (r.name === 'account') renderAccount(Number(r.arg), fresh)
-	else if (r.name === 'settings') { if (fresh) renderSettings() }
+	else if (r.name === 'settings') { if (fresh || enter) renderSettings() }
 	else if (r.name === 'warmup') { if (fresh) renderWarmupPage() }
 	else if (r.name === 'proxies') { if (fresh) renderProxiesPage() }
 	else if (r.name === 'sheet') { if (fresh) renderSheetPage() }
@@ -864,7 +1021,7 @@ function render() {
 	}
 	// En la compu las pantallas no se deslizan: al regresar a la lista se queda donde ibas
 	if (fresh && isWide() && navUp(navId(prevKey)) === navId(key) && S.scrolls[key]) $('#view').scrollTop = S.scrolls[key]
-	slideIn?.()
+	slideIn?.(sysSwipe())
 	if (page) popChat(page, sysSwipe())
 }
 
@@ -873,10 +1030,29 @@ function render() {
 // se corre un poco a la izquierda y se oscurece. Solo se anima «transform», que va por la GPU.
 const NAV = { ease: 'cubic-bezier(0.32, 0.72, 0, 1)', ms: 460, shift: 0.3 }
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-// En Safari (sin instalar) iOS ya trae su propio gesto de «atrás»: ahí no se encima otro
-const nativeBackSwipe = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !isStandalone()
-let edgeTouchAt = 0
-const sysSwipe = () => nativeBackSwipe() && Date.now() - edgeTouchAt < 1500
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+// En Safari (sin instalar) iOS ya trae su propio gesto de «atrás», y en algunas versiones también en la app instalada:
+// ahí no se encima otro ni se repite la animación que el iPhone ya hizo
+let edgeTouchAt = 0, uaMoveAt = 0, uaSwipe = store.get('uaSwipe', 0) > Date.now() - 14 * 864e5
+const nativeBackSwipe = () => IOS && (!isStandalone() || uaSwipe)
+const sysSwipe = () => Date.now() - uaMoveAt < 700 || (nativeBackSwipe() && Date.now() - edgeTouchAt < 1500)
+addEventListener('popstate', e => {
+	if (!e.hasUAVisualTransition) return
+	uaMoveAt = Date.now()
+	if (IOS && isStandalone()) { uaSwipe = true; store.set('uaSwipe', uaMoveAt) }
+	onRoute()
+})
+// Ya se deslizó de regreso: solo falta que la dirección cambie (si algo lo impide, se cambia a la fuerza)
+function leave(back, hash) {
+	S.leaving = true
+	back()
+	setTimeout(() => { if (S.leaving) location.replace(hash) }, 500)
+}
+// «‹»: si vienes de esa pantalla se regresa en el historial; si no, se cambia por ella
+function navBack(hash) {
+	if (history.state?.from === routeKey(hash)) history.back()
+	else location.replace(hash)
+}
 // Pantallas de detalle y la pestaña a la que pertenecen
 const NAV_PARENT = { envio: 'campaigns', account: 'accounts', proxies: 'accounts', warmup: 'settings', sheet: 'settings', 'settings/': 'settings' }
 // «settings:etiquetas» es una pantalla dentro de Ajustes; «settings:null» es el índice
@@ -889,7 +1065,7 @@ function navDir(prev, next) {
 	if (navUp(p) === n) return 'pop'
 	return ''
 }
-const baseEls = () => [...$('#app').children].filter(el => !el.matches('.page, .page-dim'))
+const baseEls = () => [...$('#app').children].filter(el => !el.matches('.page, .page-dim, .kept'))
 const coverBase = on => $('#app')?.classList.toggle('covered', on)
 function stopNav() { const n = S.nav; S.nav = null; n?.finish() }
 // Corre algo cuando termina la animación de pantallas (o luego luego si no hay ninguna)
@@ -899,23 +1075,75 @@ async function afterNav(fn) {
 	fn()
 }
 
-// Pone una pantalla nueva (vacía, para que la dibuje su función) sin tocar el chat que esté encima
+// Cada pantalla es una caja con su barra de arriba y, aparte, la parte que se desliza (.view): al rebotar la lista
+// la barra no se mueve, como en iPhone. Las pestañas se quedan vivas, tal cual las dejaste: al volver aparecen al instante
+const isTab = key => key !== 'chat' && ['inbox', 'campaigns', 'accounts', 'settings'].includes(navId(key))
+const curScreen = () => $('#view')?.parentElement || null
+const liveScreen = key => [...$('#app').children].find(el => el._key === key) || null
+function newScreen(key) {
+	const el = document.createElement('section')
+	el.className = 'screen'
+	el._key = key
+	el.innerHTML = '<main class="view"></main>'
+	if (!isTab(key)) bindViewSwipe(el)
+	return el
+}
+// La pantalla que se ve es la que lleva id="view" en su parte deslizable
+function showScreen(el) {
+	$('#view')?.removeAttribute('id')
+	$('.view', el).id = 'view'
+	el.classList.remove('kept')
+	el.inert = false
+}
+function keepScreen(el) {
+	el.classList.add('kept')
+	el.inert = true
+}
+// Quita las pantallas que ya no se usan; las pestañas solo se esconden
+function clearBase(keep, bar, drop) {
+	for (const el of [...$('#app').children]) {
+		if (el === keep || el === bar || el.matches('.page, .page-dim')) continue
+		if (el._key && isTab(el._key) && navId(el._key) !== drop) { $('#view', el)?.removeAttribute('id'); keepScreen(el) }
+		else el.remove()
+	}
+}
+// La pantalla a la que lleva el «‹» de esta (si sigue viva)
+const screenUnder = el => { const back = el && $(':scope > .bar.nav .back', el); return back ? liveScreen(routeKey(back.dataset.val)) : null }
+// De las pantallas de detalle se conservan solo la que se ve y las que tiene debajo
+function pruneScreens() {
+	const keep = new Set()
+	for (let el = curScreen(); el && !keep.has(el); el = screenUnder(el)) keep.add(el)
+	for (const el of [...$('#app').children]) if (el._key && !isTab(el._key) && !keep.has(el)) el.remove()
+}
+// Dibuja una pantalla completa: la barra de arriba y la de selección van fijas, fuera de lo que se desliza
+function drawPage(view, html) {
+	const t = document.createElement('template'), scr = view.parentElement
+	t.innerHTML = html
+	for (const el of [...scr.children]) if (el !== view) el.remove()
+	view.replaceChildren(t.content)
+	const bar = view.firstElementChild, sel = $('#selbar', view)
+	if (bar?.matches('.bar')) scr.prepend(bar)
+	if (sel) scr.append(sel)
+	scr.classList.toggle('grouped', Boolean($('.settings, .wu-page', view)))
+}
+
+// Pone una pantalla sin animación (cambio de pestaña) y sin tocar el chat que esté encima. Dice si hay que dibujarla
 function setBase(tabsHtml, key, hash) {
 	stopNav()
-	dropUnder()
-	const app = $('#app'), was = $('#app > #view')
-	if (was) S.scrolls[S.baseKey] = was.scrollTop
-	const keep = [...app.children].filter(el => el.matches('.page, .page-dim'))
-	const bar = reuseTabs(tabsHtml)
-	for (const el of [...app.children]) if (!keep.includes(el) && el !== bar) el.remove()
-	const view = document.createElement('main')
+	const app = $('#app'), was = curScreen(), bar = reuseTabs(tabsHtml)
+	if (was) S.scrolls[S.baseKey] = $('#view').scrollTop
+	let scr = isTab(key) ? liveScreen(key) : null
+	const fresh = !scr
+	scr ||= newScreen(key)
+	clearBase(scr, bar)
+	if (fresh) app.insertBefore(scr, bar || $('#app > .page') || null)
+	if (!bar) scr.insertAdjacentHTML('afterend', tabsHtml)
+	showScreen(scr)
 	// En la compu la pantalla nueva aparece con un desvanecido corto
-	view.className = bar && isWide() ? 'view page-in' : 'view'
-	view.id = 'view'
-	app.insertBefore(view, bar || keep[0] || null)
-	if (!bar) view.insertAdjacentHTML('afterend', tabsHtml)
+	if (bar && isWide()) { scr.classList.remove('page-in'); void scr.offsetWidth; scr.classList.add('page-in') }
 	S.baseKey = key
 	S.baseHash = hash
+	return fresh
 }
 
 // Anima la pantalla de arriba (top) de la posición «from» a «to»: 0 = fuera, a la derecha; 1 = en su lugar
@@ -987,160 +1215,148 @@ function chatBack() {
 	else location.replace(S.baseHash || '#/')
 }
 
-// Deslizar desde la orilla izquierda para regresar, siguiendo el dedo (como en iPhone)
-function bindEdgeSwipe(page) {
-	if (nativeBackSwipe()) return
+// Deslizar desde la orilla izquierda para regresar, siguiendo el dedo (como en iPhone). Lo usan el chat y las
+// pantallas de detalle: «can» dice si se puede, «under» lo que se ve debajo y «done» termina el regreso
+function bindBackSwipe(top, { can, under, dim, begin, done, stay }) {
 	let g = null
-	page.addEventListener('touchstart', e => {
+	const clear = s => {
+		top.style.transform = ''
+		for (const el of s.under) el.style.transform = ''
+		s.dim.style.opacity = ''
+	}
+	top.addEventListener('touchstart', e => {
+		if (g?.on) return
 		g = null
-		if (e.touches.length !== 1 || isWide() || S.nav || $('#sheet') || page.classList.contains('leaving')) return
 		const t = e.touches[0]
-		if (t.clientX > 30) return
-		g = { x0: t.clientX, y0: t.clientY, on: false, x: t.clientX, t: e.timeStamp, v: 0 }
+		if (e.touches.length !== 1 || t.clientX > 30 || nativeBackSwipe() || isWide() || S.nav || $('#sheet') || !can()) return
+		g = { x0: t.clientX, y0: t.clientY, on: false, p: 1, pts: [[t.clientX, e.timeStamp]] }
 	}, { passive: true })
-	page.addEventListener('touchmove', e => {
+	top.addEventListener('touchmove', e => {
 		if (!g) return
 		const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0
 		if (!g.on) {
 			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return }
 			if (Math.abs(dx) > Math.abs(dy) && e.cancelable) e.preventDefault()
-			if (dx < 10) return
+			if (dx < 8) return
+			if (!can()) { g = null; return }
 			g.on = true
 			g.x0 = t.clientX
-			coverBase(false)
+			g.W = top.offsetWidth
 			document.activeElement?.blur?.()
+			begin()
+			g.under = under()
+			g.dim = dim()
 		}
 		if (e.cancelable) e.preventDefault()
-		const W = page.offsetWidth
-		const p = 1 - Math.max(0, t.clientX - g.x0) / W
-		page.style.transform = `translate3d(${(1 - p) * W}px,0,0)`
-		for (const el of baseEls()) el.style.transform = `translate3d(${-NAV.shift * W * p}px,0,0)`
-		pageDim().style.opacity = p
-		const dt = e.timeStamp - g.t
-		if (dt > 0) { g.v = 0.7 * ((t.clientX - g.x) / dt) + 0.3 * g.v; g.x = t.clientX; g.t = e.timeStamp }
+		g.p = 1 - Math.min(1, Math.max(0, t.clientX - g.x0) / g.W)
+		top.style.transform = `translate3d(${(1 - g.p) * g.W}px,0,0)`
+		for (const el of g.under) el.style.transform = `translate3d(${-NAV.shift * g.W * g.p}px,0,0)`
+		g.dim.style.opacity = g.p
+		g.pts.push([t.clientX, e.timeStamp])
+		if (g.pts.length > 6) g.pts.shift()
 	}, { passive: false })
-	const end = () => {
+	const end = e => {
 		const s = g; g = null
 		if (!s?.on) return
-		const p = navProgress(page)
-		const W = page.offsetWidth
-		const done = s.v > 0.35 || (p < 0.55 && s.v > -0.25)
-		page.style.transform = ''
-		for (const el of baseEls()) el.style.transform = ''
-		pageDim().style.opacity = ''
-		const left = (done ? p : 1 - p) * W
-		const ms = Math.round(Math.max(150, Math.min(380, left / Math.max(Math.abs(s.v), 0.9) * 1.6)))
-		const ease = 'cubic-bezier(0.2, 0.75, 0.3, 1)'
-		if (done) {
+		clear(s)
+		// Velocidad de las últimas décimas (si el dedo se detuvo antes de soltar, cuenta como quieto)
+		const last = s.pts[s.pts.length - 1], first = s.pts.find(p => last[1] - p[1] < 90) || s.pts[0]
+		const v = e.timeStamp - last[1] > 80 || last[1] === first[1] ? 0 : (last[0] - first[0]) / (last[1] - first[1])
+		const out = v > 0.3 || (s.p < 0.5 && v > -0.2)
+		const ms = Math.round(Math.max(180, Math.min(400, (out ? s.p : 1 - s.p) * s.W / Math.max(Math.abs(v), 0.9) * 1.7)))
+		const go = { p: s.p, ms, ease: 'cubic-bezier(0.2, 0.75, 0.3, 1)' }
+		if (out) done(go); else stay(go)
+	}
+	top.addEventListener('touchend', end)
+	// El iPhone se quedó con el toque (su propio gesto, una llamada…): todo vuelve a su lugar sin regresar
+	top.addEventListener('touchcancel', () => {
+		const s = g; g = null
+		if (!s?.on) return
+		clear(s)
+		stay(null)
+	})
+}
+function bindEdgeSwipe(page) {
+	const settle = () => { $('#app > .page-dim')?.remove(); coverBase(true) }
+	bindBackSwipe(page, {
+		can: () => !page.classList.contains('leaving'),
+		under: baseEls, dim: pageDim, begin: () => coverBase(false),
+		done(go) {
 			page.removeAttribute('id')
 			page.classList.add('leaving')
 			clearTapped()
-			S.nav = animateNav(page, baseEls(), pageDim(), p, 0, ms, ease, () => dropPage(page))
-			chatBack()
-		} else {
-			S.nav = animateNav(page, baseEls(), pageDim(), p, 1, ms, ease, () => { $('#app > .page-dim')?.remove(); coverBase(true) })
-		}
-	}
-	page.addEventListener('touchend', end)
-	page.addEventListener('touchcancel', end)
+			S.nav = animateNav(page, baseEls(), pageDim(), go.p, 0, go.ms, go.ease, () => dropPage(page))
+			leave(chatBack, S.baseHash || '#/')
+		},
+		stay(go) { if (go) S.nav = animateNav(page, baseEls(), pageDim(), go.p, 1, go.ms, go.ease, settle); else settle() }
+	})
+}
+// Regresar de una pantalla de detalle: debajo se ve la de antes, viva
+function bindViewSwipe(scr) {
+	let below = null
+	const settle = () => { viewDim().remove(); scr.classList.remove('nav-top'); if (below) { below.classList.remove('nav-under'); keepScreen(below) } }
+	bindBackSwipe(scr, {
+		can: () => scr === curScreen() && !$('#chat-page') && (below = screenUnder(scr)),
+		under: () => [below], dim: viewDim,
+		begin() { below.classList.remove('kept'); below.classList.add('nav-under'); scr.classList.add('nav-top') },
+		done(go) {
+			const hash = $(':scope > .bar.nav .back', scr).dataset.val
+			S.swiped = go
+			swapView('pop', tabs(route(hash).name), routeKey(hash), hash).slideIn()
+			leave(() => navBack(hash), hash)
+		},
+		stay(go) { if (go) S.nav = animateNav(scr, [below], viewDim(), go.p, 1, go.ms, go.ease, settle); else settle() }
+	})
 }
 
-// Entrar o salir de una pantalla de detalle (Cuenta, Proxies, Calentamiento): la nueva se dibuja en su
-// propio contenedor y las dos se deslizan; la de antes se quita al terminar
-function swapView(dir, tabsHtml, key) {
+// Entrar o salir de una pantalla de detalle (Cuenta, Proxies, Calentamiento): la nueva entra encima y la de antes se
+// queda viva debajo; al regresar ya está ahí, como la dejaste
+function swapView(dir, tabsHtml, key, hash = location.hash || '#/') {
 	stopNav()
-	const app = $('#app'), old = $('#view'), swipe = S.swiped
+	const app = $('#app'), old = curScreen(), swipe = S.swiped
 	S.swiped = null
-	dropUnder()
-	S.scrolls[S.baseKey] = old.scrollTop
-	// La vista que sale es solo imagen: sin ids, para que la nueva no lea ni escriba en ella
-	old.removeAttribute('id')
-	for (const el of old.querySelectorAll('[id]')) el.removeAttribute('id')
+	S.scrolls[S.baseKey] = $('#view').scrollTop
+	let nv = liveScreen(key)
+	const fresh = !nv
+	nv ||= newScreen(key)
+	if (dir === 'pop') {
+		// La que sale ya es solo imagen: sin ids, para que nadie lea ni escriba en ella
+		for (const el of old.querySelectorAll('[id]')) el.removeAttribute('id')
+		old._key = ''
+		if (fresh || nv.compareDocumentPosition(old) & 2) old.before(nv)
+	} else if (fresh || nv.compareDocumentPosition(old) & 4) old.after(nv)
 	old.inert = true
-	old.classList.add('view-old', dir === 'pop' ? 'nav-top' : 'nav-under')
-	const nv = document.createElement('main')
-	nv.className = `view view-new ${dir === 'pop' ? 'nav-under' : 'nav-top'}`
-	nv.id = 'view'
-	old.before(nv)
+	showScreen(nv)
+	old.classList.add(dir === 'pop' ? 'nav-top' : 'nav-under')
+	nv.classList.add(dir === 'pop' ? 'nav-under' : 'nav-top')
 	if (!reuseTabs(tabsHtml)) {
 		app.querySelector(':scope > .tabs')?.remove()
 		app.insertAdjacentHTML('beforeend', tabsHtml)
 	}
 	S.baseKey = key
-	S.baseHash = location.hash || '#/'
-	return () => {
-		if (dir === 'pop' && S.scrolls[key]) nv.scrollTop = S.scrolls[key]
+	S.baseHash = hash
+	const slideIn = instant => {
+		if (dir === 'pop' && fresh && S.scrolls[key]) $('.view', nv).scrollTop = S.scrolls[key]
 		const dim = viewDim()
-		old.style.transform = ''
-		dim.style.opacity = ''
-		const done = () => { dim.remove(); nv.classList.remove('view-new', 'nav-under', 'nav-top') }
-		if (dir === 'pop') {
-			S.nav = animateNav(old, [nv], dim, swipe?.p ?? 1, 0, swipe?.ms ?? NAV.ms, swipe?.ease ?? NAV.ease, () => { old.remove(); done() })
-			return
+		old.style.transform = nv.style.transform = dim.style.opacity = ''
+		const end = () => {
+			dim.remove()
+			for (const el of [old, nv]) el.classList.remove('nav-under', 'nav-top')
+			if (dir === 'pop') old.remove(); else keepScreen(old)
+			pruneScreens()
 		}
-		S.nav = animateNav(nv, [old], dim, 0, 1, NAV.ms, NAV.ease, () => {
-			done()
-			if (nativeBackSwipe()) return old.remove()
-			old.classList.add('kept')
-			S.under = old
-			bindViewSwipe(nv)
-		})
+		if (instant) return end()
+		S.nav = dir === 'pop'
+			? animateNav(old, [nv], dim, swipe?.p ?? 1, 0, swipe?.ms ?? NAV.ms, swipe?.ease ?? NAV.ease, end)
+			: animateNav(nv, [old], dim, 0, 1, NAV.ms, NAV.ease, end)
 	}
+	return { fresh, slideIn }
 }
-function dropUnder() { S.under?.remove(); S.under = null }
 function viewDim() {
 	let d = $('#app > .view-dim')
 	if (!d) { d = document.createElement('div'); d.className = 'view-dim'; $('#app').appendChild(d) }
 	return d
 }
-// Regresar de una pantalla de detalle deslizando desde la orilla izquierda: abajo se ve la pantalla de antes
-function bindViewSwipe(view) {
-	let g = null
-	const free = () => S.under && view.id === 'view' && !isWide() && !S.nav && !$('#sheet') && !$('#chat-page')
-	view.addEventListener('touchstart', e => {
-		g = null
-		const t = e.touches[0]
-		if (e.touches.length === 1 && t.clientX <= 30 && free()) g = { x0: t.clientX, y0: t.clientY, on: false, x: t.clientX, t: e.timeStamp, v: 0, p: 1 }
-	}, { passive: true })
-	view.addEventListener('touchmove', e => {
-		if (!g) return
-		const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0
-		if (!g.on) {
-			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return }
-			if (Math.abs(dx) > Math.abs(dy) && e.cancelable) e.preventDefault()
-			if (dx < 10) return
-			if (!free()) { g = null; return }
-			g.on = true
-			g.x0 = t.clientX
-			document.activeElement?.blur?.()
-			S.under.classList.remove('kept')
-			view.classList.add('nav-top')
-		}
-		if (e.cancelable) e.preventDefault()
-		const W = view.offsetWidth
-		g.p = 1 - Math.min(1, Math.max(0, t.clientX - g.x0) / W)
-		view.style.transform = `translate3d(${(1 - g.p) * W}px,0,0)`
-		S.under.style.transform = `translate3d(${-NAV.shift * W * g.p}px,0,0)`
-		viewDim().style.opacity = g.p
-		const dt = e.timeStamp - g.t
-		if (dt > 0) { g.v = 0.7 * ((t.clientX - g.x) / dt) + 0.3 * g.v; g.x = t.clientX; g.t = e.timeStamp }
-	}, { passive: false })
-	const end = () => {
-		const s = g; g = null
-		if (!s?.on) return
-		const W = view.offsetWidth, back = $('.bar.nav .back', view)
-		const done = back && (s.v > 0.35 || (s.p < 0.55 && s.v > -0.25))
-		const ms = Math.round(Math.max(150, Math.min(380, (done ? s.p : 1 - s.p) * W / Math.max(Math.abs(s.v), 0.9) * 1.6)))
-		const ease = 'cubic-bezier(0.2, 0.75, 0.3, 1)'
-		if (done) { S.swiped = { p: s.p, ms, ease }; return go(back.dataset.val) }
-		const under = S.under, dim = viewDim()
-		view.style.transform = under.style.transform = dim.style.opacity = ''
-		S.nav = animateNav(view, [under], dim, s.p, 1, ms, ease, () => { dim.remove(); view.classList.remove('nav-top'); under.classList.add('kept') })
-	}
-	view.addEventListener('touchend', end)
-	view.addEventListener('touchcancel', end)
-}
-
 // El renglón que abriste se queda marcado mientras entra el chat y se desvanece al regresar (como en iPhone)
 function clearTapped() { for (const li of document.querySelectorAll('li.tapped')) li.classList.remove('tapped') }
 
@@ -1222,10 +1438,10 @@ const TD = { day: null, sel: 'pending', cache: {}, loading: false, again: false,
 const ymdAdd = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10)
 const todayShown = () => Boolean(S.filter.reminders && !S.filter.archived && !S.filter.q.trim())
 const tdKey = () => TD.day || 'hoy'
-const tdData = () => TD.cache[tdKey()]?.data || null
+const tdData = () => TD.cache[tdKey()]?.data || (!TD.day && known('/today')?.today === mxDay(Date.now()) ? known('/today') : null)
 function syncToday() {
 	const el = $('#today'); if (!el) return
-	if (!todayShown()) { if (!el.hidden) { el.hidden = true; el.textContent = '' } return }
+	if (!todayShown()) { if (!el.hidden) { el.hidden = true; patch(el, '') } return }
 	if (el.hidden || !el.firstChild) { el.hidden = false; renderToday() }
 	const c = TD.cache[tdKey()]
 	if (!c || Date.now() - c.at > 60000) loadToday()
@@ -1235,9 +1451,13 @@ async function loadToday() {
 	TD.loading = true
 	const key = tdKey()
 	try {
-		const d = await api('GET', '/today' + (TD.day ? `?day=${TD.day}` : ''))
+		const d = TD.day ? await api('GET', `/today?day=${TD.day}`) : await fetchLast('/today')
 		TD.cache[key] = { data: d, at: Date.now() }
 		TD.error = null
+		// Ayer y mañana se traen de una vez: al tocarlos ya están
+		if (!TD.day) idle(async () => {
+			for (const day of [ymdAdd(d.today, 1), ymdAdd(d.today, -1)]) if (!TD.cache[day]) await api('GET', `/today?day=${day}`).then(data => { TD.cache[day] ||= { data, at: Date.now() } }).catch(() => {})
+		})
 	} catch (e) { TD.error = e.message }
 	TD.loading = false
 	if (TD.again || key !== tdKey()) { TD.again = false; return loadToday() }
@@ -1245,7 +1465,7 @@ async function loadToday() {
 }
 let todaySoonT
 function loadTodaySoon() {
-	if (!todayShown() || !$('#today')) { TD.cache = {}; return }
+	if (!todayShown() || !$('#today')) { for (const k in TD.cache) TD.cache[k].at = 0; return }
 	clearTimeout(todaySoonT)
 	todaySoonT = setTimeout(loadToday, 700)
 }
@@ -1264,7 +1484,9 @@ function renderToday() {
 	const day = TD.day || today
 	const seg = `<div class="td-seg"><div class="seg" role="tablist" aria-label="Día">${[[ymdAdd(today, -1), 'Ayer'], [today, 'Hoy'], [ymdAdd(today, 1), 'Mañana']]
 		.map(([v, t]) => `<button class="seg-btn${v === day ? ' on' : ''}" role="tab" aria-selected="${v === day}" data-act="td-day" data-val="${v === today ? '' : v}">${t}</button>`).join('')}</div></div>`
-	if (!d) { el.innerHTML = seg + `<div class="td-card"><p class="td-wait">${TD.error ? esc(TD.error) : 'Cargando…'}</p></div>`; return }
+	// Si de ese día no se sabe nada todavía, se queda lo anterior tenue en lo que llega
+	el.classList.toggle('busy', !d && !TD.error && Boolean(el._rest))
+	if (!d) return patch(el, seg + (!TD.error && el._rest || `<div class="td-card">${TD.error ? `<p class="td-wait">${esc(TD.error)}</p>` : WAIT}</div>`))
 	// Con un número elegido arriba, solo lo de ese número
 	const acc = S.filter.account
 	const pays = acc ? d.pays.filter(p => p.accountId === acc) : d.pays
@@ -1293,13 +1515,14 @@ function renderToday() {
 	const next = sends.filter(r => r.state === 'pending').sort((a, b) => a.at - b.at)[0]
 	const remParts = [nSent ? `✓ ${nSent} enviado${nSent === 1 ? '' : 's'}` : '', nWait ? `⏳ ${nWait} por salir${next ? ` (${mxTime(next.at)})` : ''}` : '', nFail ? `<span class="sh-bad">⚠️ ${nFail} no ${nFail === 1 ? 'salió' : 'salieron'}</span>` : '', mine ? `⏰ ${mine} para ti` : ''].filter(Boolean)
 	const remRow = `<button class="td-rem${TD.sel === 'rem' ? ' on' : ''}" data-act="td-sel" data-val="rem" aria-pressed="${TD.sel === 'rem'}"><span class="grow"><b>Mensajes del día</b><small>${remParts.length ? remParts.join(' · ') : 'Ninguno programado'}</small></span>${IC.chevron}</button>`
-	el.innerHTML = seg + `<div class="td-card">
+	el._rest = `<div class="td-card">
 			<div class="td-date">${esc(dateLabel)}${acc ? ` · ${esc(account(acc)?.name || '')}` : ''}${d.connected ? '' : ' · promesas de los chats'}</div>
 			<div class="td-head">${head}</div>
 			${pays.length ? `<div class="td-bar" role="img" aria-label="${pct}% cobrado"><i style="width:${greenW}%;background:#25D366"></i><i style="width:${redW}%;background:#FF3B30"></i></div>` : ''}
 			<div class="td-tiles">${tile('paid', paid, got)}${tile('pending', pending, sum(pending, p => p.amount))}${tile('broken', broken, sum(broken, p => p.amount))}</div>
 			${remRow}
 		</div>` + tdList(TD.sel, { paid, pending, broken }, rems, past) + `<div class="section td-next">Próximos recordatorios</div>`
+	patch(el, seg + el._rest)
 }
 function tdList(sel, groups, rems, past) {
 	if (sel === 'rem') {
@@ -1357,7 +1580,7 @@ function tdPayMenu(key) {
 function renderInbox(full) {
 	const view = $('#view')
 	if (full) {
-		view.innerHTML = `
+		drawPage(view, `
 			${largeBar('Chats', `<button class="icon-btn fab" data-act="new-chat" aria-label="Nuevo chat">${IC.plus}</button>`, `<button class="icon-btn" data-act="inbox-menu" aria-label="Más opciones">${IC.dotsL}<i class="dot ${S.wsOk ? 'on' : ''}" id="ws-dot" title="Conexión con el servidor"></i></button>`)}
 			${!isStandalone() && /iPhone|iPad/.test(navigator.userAgent) ? `<div class="install"><b>Instala la app</b>Toca <b style="display:inline">Compartir ⬆︎</b> y luego <b style="display:inline">«Añadir a pantalla de inicio»</b>. Así se abre como app y recibe notificaciones.</div>` : ''}
 			<div class="search"><input id="q" type="search" placeholder="Buscar" value="${esc(S.filter.q)}"></div>
@@ -1366,7 +1589,7 @@ function renderInbox(full) {
 			<button class="arch-row" id="arch-row" data-act="f-archived">${IC.archive}<span>Archivados</span></button>
 			<ul class="list" id="convs"></ul>
 			<div id="msg-results"></div>
-			<div id="selbar" class="selbar" hidden></div>`
+			<div id="selbar" class="selbar" hidden></div>`)
 		$('#q').oninput = e => { S.filter.q = e.target.value; renderInboxList(); searchMessages() }
 		bindRows($('#convs'))
 		searchMessages()
@@ -1430,10 +1653,10 @@ function renderInboxList(grow) {
 	if (!el) return
 	const all = filteredConvs()
 	const f = S.filter, ar = $('#arch-row')
-	if (ar) ar.hidden = Boolean(f.archived || f.q.trim() || f.unread || f.waiting || f.reminders || f.account || f.label)
+	if (ar) ar.hidden = Boolean(f.archived || f.q.trim() || f.reminders)
 	syncToday()
 	if (!all.length) {
-		patch(el, todayShown() ? '<li class="empty td-empty">No hay recordatorios por salir.</li>' : `<li class="empty"><div class="big">${S.accounts.length ? '📭' : '📱'}</div>
+		patch(el, S.convsWait ? `<li>${WAIT}</li>` : todayShown() ? '<li class="empty td-empty">No hay recordatorios por salir.</li>' : `<li class="empty"><div class="big">${S.accounts.length ? '📭' : '📱'}</div>
 			${S.accounts.length ? 'Sin conversaciones.' : 'Aún no hay cuentas. Ve a <a href="#/accounts">Cuentas</a> y vincula tu primer WhatsApp.'}</li>`)
 		el._rows = null
 		el._total = 0
@@ -1466,11 +1689,12 @@ function renderInboxList(grow) {
 	el.style.paddingBottom = rest > 0 ? rest * (el._rowH ||= el.firstElementChild.offsetHeight || 96) + 'px' : ''
 	if (from) slideRows(next, from)
 	renderSelBar()
+	if (!grow) warmChats()
 }
 // Al ir bajando se dibujan más renglones antes de llegar a ellos
 function growRows() {
 	const el = $('#convs'), v = $('#view')
-	if (!el?._rows || !v || el._max >= el._total) return
+	if (!el?._rows || !v?.contains(el) || el._max >= el._total) return
 	const need = Math.ceil((v.scrollTop + v.clientHeight * 3) / (el._rowH || 96))
 	if (need <= el._max) return
 	el._max = need + ROWS
@@ -1494,6 +1718,8 @@ function rowTops(el, list) {
 	if (!el._rows || S.sel || S.nav || S.still || reduceMotion() || document.visibilityState !== 'visible') return null
 	const order = [...el._rows.keys()]
 	if (list.every((c, i) => c.key === order[i])) return null
+	// Al volver a la app (o si cambió casi todo) la lista solo aparece ya en orden: nada de renglones volando
+	if (Date.now() - (S.wokeAt || 0) < 3000 || list.filter(c => !el._rows.has(c.key)).length > 3) return null
 	const v = $('#view'), top = v.scrollTop, bottom = top + v.clientHeight, tops = new Map()
 	if (!v.clientHeight || $('#app').classList.contains('covered')) return null
 	for (const [k, it] of el._rows) {
@@ -1764,16 +1990,20 @@ async function renderChat(jid, full) {
 		watchChatInsets()
 		watchEnd(box)
 		// Si ya se tienen sus mensajes se muestran de inmediato (mientras entra el chat) y luego se ponen al día
-		const cached = Boolean(S.msgs[jid])
+		let cached = Boolean(S.msgs[jid])
+		const net = cached && Date.now() - (S.msgsAt[jid] || 0) < 4000 ? null : loadMessages(jid)
+		net?.catch(() => {})
+		if (!cached) { cached = await boxLoad(jid); if (S.active !== jid || !box.isConnected) return }
 		if (cached) { unreadLine(jid, unread); renderMessages(true); markRead(jid) }
-		else box.innerHTML = '<div class="empty loading">Cargando…</div>'
+		else box.innerHTML = WAIT
 		try {
-			if (!cached || Date.now() - (S.msgsAt[jid] || 0) > 4000) await loadMessages(jid)
+			await net
 			if (S.active !== jid) return
 			unreadLine(jid, unread)
 			renderMessages(!cached)
 			if (!cached) showUnreadLine(box)
 			markRead(jid)
+			warmInfo(jid)
 			if (S.jump?.key === jid) { const j = S.jump; S.jump = null; jumpTo(j.id, j.q) }
 		} catch (e) { if (!cached) toast(e.message) }
 		return
@@ -1860,6 +2090,7 @@ async function autoOlder(box) {
 	const key = S.active
 	if (box._older || !S.more[key] || !S.msgs[key]?.length) return
 	box._older = true
+	box.classList.add('older')
 	try {
 		const page = await olderPage(key)
 		while (box.isConnected && S.active === key && box.scrollTop > 60 && Date.now() - box._scrollAt < 140) await sleep(50)
@@ -1867,7 +2098,7 @@ async function autoOlder(box) {
 		addOlder(key, page)
 		renderMessages.keepOffset = true
 		renderMessages(false)
-	} catch {} finally { box._older = false }
+	} catch {} finally { box._older = false; box.classList.remove('older') }
 }
 
 function renderChatHeader() {
@@ -1903,13 +2134,14 @@ function renderChatHeader() {
 // ---------- Proxies automáticos ----------
 const FLAG = cc => cc && /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map(c => 0x1F1E6 + c.charCodeAt(0) - 65)) : ''
 function renderProxiesPage() {
-	$('#view').innerHTML = `${navBar('Proxies', '#/accounts', 'Cuentas')}<div class="settings" id="px-page"><div class="empty">Cargando…</div></div>`
+	drawPage($('#view'), `${navBar('Proxies', '#/accounts', 'Cuentas')}<div class="settings" id="px-page">${known('/proxies') ? '' : WAIT}</div>`)
+	if (known('/proxies')) renderProxies(known('/proxies'))
 	loadProxies()
 }
 async function loadProxies() {
 	const el = $('#px-page'); if (!el) return
 	let st
-	try { st = await api('GET', '/proxies') } catch (e) { el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
+	try { st = await fetchLast('/proxies') } catch (e) { if (!S.proxies) el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
 	renderProxies(st)
 }
 function renderProxies(st) {
@@ -1919,7 +2151,7 @@ function renderProxies(st) {
 	const chip = (k, t) => `<button class="chip ${mode === k ? 'on' : ''}" style="--c:#25D366" data-act="px-mode" data-val="${k}">${t}</button>`
 	const state = c => !c ? '<span class="muted">sin probar</span>' : c.ok ? `✅ ${c.ms != null ? `${c.ms} ms` : ''}` : `❌ ${esc(c.error || 'falla')}`
 	const where = c => c?.ip ? `${FLAG(c.country)} ${esc(c.ip)}${c.city ? ` · ${esc(c.city)}` : ''}` : ''
-	el.innerHTML = `
+	patch(el, `
 		<div class="group" style="margin-top:12px"><div class="item" style="display:block"><span class="grow">Modo</span>
 			<div class="chips" style="padding:8px 0 0;flex-wrap:wrap;overflow:visible">${chip('off', 'Apagado')}${chip('list', 'Lista de proxies')}${chip('gateway', 'Dirección con sesiones')}</div></div></div>
 		<p class="hint">${mode === 'off' ? 'Todos tus números salen a internet por la misma IP (la del servidor). Para WhatsApp eso parece una granja de números.'
@@ -1937,7 +2169,7 @@ function renderProxies(st) {
 		${st.mode !== 'off' ? `<div class="section">Tus números</div>
 			<div class="group">${st.accounts.map(a => `<a class="item" href="#/account/${a.id}"><span class="grow">${esc(a.name)}<small>${a.mode === 'manual' ? `A mano · ${esc(a.proxy || '')}` : a.mode === 'none' ? 'Sin proxy (lo sacaste del automático)' : a.proxy ? `Automático · ${esc(a.proxy)}${where(a.check) ? ` · ${where(a.check)}` : ''}` : 'Automático · esperando proxy'}</small></span>${a.check ? (a.check.ok ? '✅' : '❌') : ''}${IC.chevron}</a>`).join('')}</div>
 			<p class="hint">Un número con proxy puesto a mano no se toca. Al activar el modo automático los números se reconectan uno por uno (20–40 s entre cada uno) para no moverlos todos al mismo tiempo. Una conexión que ya funciona por su proxy no se corta.</p>` : ''}
-		<p class="hint">Lo ideal: un proxy <b>residencial o móvil de México</b> por número. No uses proxies gratuitos: sus IPs ya están quemadas y dañan a tus números.</p>`
+		<p class="hint">Lo ideal: un proxy <b>residencial o móvil de México</b> por número. No uses proxies gratuitos: sus IPs ya están quemadas y dañan a tus números.</p>`)
 	const ta = $('#px-list'); if (ta) ta.value = S.pxDraftList ?? st.listText
 	const gw = $('#px-gw'); if (gw) gw.value = S.pxDraftGw ?? st.gateway
 	if (ta) ta.oninput = () => { S.pxDraftList = ta.value }
@@ -1971,11 +2203,17 @@ function openProxy(id) {
 
 // ---------- Ficha de un número en el calentamiento ----------
 async function openWarmupDetail(id) {
-	sheet('Ficha', '<div class="ci-loading">Cargando…</div>')
-	$('#sheet .sheet')?.classList.add('full')
-	let d
-	try { d = await api('GET', `/warmup/number/${id}`) } catch (e) { const b = $('#sheet .sheet-body'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
-	const body = $('#sheet .sheet-body'); if (!body) return
+	const have = known(`/warmup/number/${id}`)
+	sheet(have?.name || account(id)?.name || 'Ficha', have ? '' : WAIT)
+	$('#sheet .sheet').classList.add('full')
+	if (have) drawWarmupDetail(id, have, $('#sheet .sheet-body'))
+	await loadWarmupDetail(id, !have)
+}
+async function loadWarmupDetail(id, first) {
+	const body = $('#sheet .sheet-body')
+	try { const d = await fetchLast(`/warmup/number/${id}`); if (body?.isConnected) drawWarmupDetail(id, d, body) } catch (e) { if (first && body) body.innerHTML = `<p class="hint">${esc(e.message)}</p>` }
+}
+function drawWarmupDetail(id, d, body) {
 	const title = $('#sheet .sheet-bar h1'); if (title) title.textContent = d.name
 	const rels = S.warmup?.rels || {}
 	const m = d.maturity || { score: 0, label: '—' }
@@ -1991,7 +2229,7 @@ async function openWarmupDetail(id) {
 	const sea = d.seasoned || {}
 	const seaVal = sea.value === 1 ? '1' : sea.value === 0 ? '0' : ''
 	const sagas = (d.sagas || []).map(x => `<div class="item"><span class="grow" style="font-size:15px">${esc(x.label)}<small>Desde ${new Date(x.since).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' })}${x.knownBy ? ` · ya lo sabe${x.knownBy > 1 ? 'n' : ''} ${x.knownBy} de tus números` : ' · aún no se lo cuenta a nadie'}</small></span></div>`).join('')
-	body.innerHTML = `
+	patch(body, `
 		<div class="ci-head" style="padding-bottom:8px">
 			<span class="wu-ph" style="width:56px;height:56px;font-size:24px;background:${PHASE_COLOR[d.phase]}">${d.phase + 1}</span>
 			<h2 style="margin-top:10px">${esc(d.name)}</h2>
@@ -2030,13 +2268,13 @@ async function openWarmupDetail(id) {
 		${d.groups.length ? `<div class="section">Grupos</div><div class="group">${d.groups.map(g => `<div class="item"><span class="grow">${({ familia: '🏡', trabajo: '💼', amigos: '🍻' })[g.kind] || '👥'} ${esc(g.subject)}</span><span class="muted">${g.members}</span></div>`).join('')}</div>` : ''}
 		<div class="section">Pruebas de entrega recientes</div>
 		<div class="group"><div class="item"><span class="grow" style="letter-spacing:2px">${q || '<span class="muted" style="letter-spacing:0">Aún no hay</span>'}</span></div></div>
-		${d.events.length ? `<div class="group">${fold('wd-log', 'Bitácora del número', `${d.events[0].icon} ${esc(d.events[0].text)}`, d.events.map(e => logRow(e.icon, esc(e.text), esc(timeLabel(e.at)))).join(''), { n: d.events.length, cls: 'one' })}</div>` : ''}`
+		${d.events.length ? `<div class="group">${fold('wd-log', 'Bitácora del número', `${d.events[0].icon} ${esc(d.events[0].text)}`, d.events.map(e => logRow(e.icon, esc(e.text), esc(timeLabel(e.at)))).join(''), { n: d.events.length, cls: 'one' })}</div>` : ''}`)
 	const se = $('#wd-seasoned', body)
 	if (se) se.onchange = async () => {
 		try {
 			await api('POST', `/warmup/number/${id}/seasoned`, { value: se.value === '' ? null : se.value === '1' })
 			toast(se.value === '1' ? 'Se trata como número con historia 📱' : se.value === '0' ? 'Se trata como número nuevo' : 'En automático')
-			openWarmupDetail(id)
+			loadWarmupDetail(id)
 		} catch (e) { toast(e.message) }
 	}
 }
@@ -2161,36 +2399,48 @@ async function refreshCiPromises() {
 		const box = $('#ci-prom')
 		if (!box || S.active !== key) return
 		S.ciSheet = sh
-		box.innerHTML = ciPromisesHTML(sh.chat || [], sh)
+		if (INFO.has(key)) INFO.get(key).sh = sh
+		patch(box, ciPromisesHTML(sh.chat || [], sh))
 	} catch {}
 }
 
+// Lo de cada cliente se trae al abrir su chat (solo lo ya guardado en el servidor, sin preguntarle a WhatsApp): al tocar
+// su nombre la ficha abre completa
+const INFO = new Map()
+async function loadInfo(key, quick) {
+	const [info, sh] = await Promise.all([api('GET', `/conversations/${enc(key)}/info${quick ? '?quick=1' : ''}`), api('GET', `/sheet/for/${enc(key)}`).catch(() => null)])
+	INFO.delete(key)
+	INFO.set(key, { info, sh })
+	if (INFO.size > 60) INFO.delete(INFO.keys().next().value)
+	return INFO.get(key)
+}
+function warmInfo(key) {
+	setTimeout(() => { if (S.active === key && !INFO.has(key) && document.visibilityState === 'visible' && !S.nav) loadInfo(key, true).catch(() => {}) }, 1200)
+}
 async function openContactInfo() {
 	const key = S.active
-	const c = conv(key)
 	if (!key) return
-	sheet('Info. del contacto', '<div class="ci-loading">Cargando…</div>')
-	$('#sheet .sheet')?.classList.add('full')
-	let info, sh
-	try { [info, sh] = await Promise.all([api('GET', `/conversations/${enc(key)}/info`), api('GET', `/sheet/for/${enc(key)}`).catch(() => null)]) } catch (e) { const b = $('#sheet .sheet-body'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
-	S.ciSheet = sh
+	const have = INFO.get(key)
+	sheet('Info. del contacto', '')
 	const body = $('#sheet .sheet-body')
-	if (!body || S.active !== key) return
-	const cc = conv(key) || c || {}
-	const date = ts => ts ? new Date(ts).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
-	const ago = ts => { if (!ts) return '—'; const d = Math.floor((Date.now() - ts) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días` }
+	$('#sheet .sheet').classList.add('full')
+	drawContactInfo(key, have, body)
+	try {
+		const got = await loadInfo(key)
+		if (body.isConnected && S.active === key) drawContactInfo(key, got, body)
+	} catch (e) { if (!have && body.isConnected) $('#ci-rest', body).innerHTML = `<p class="hint">${esc(e.message)}</p>` }
+}
+function drawContactInfo(key, have, body) {
+	const cc = conv(key) || {}, { sh } = have || {}
+	const info = have?.info || { accountId: accOf(key), phone: jidOf(key).split('@')[0] }
+	if (have) S.ciSheet = sh
 	const title = cc.name || info.name || fmtPhone(info.phone)
-	const labels = (cc.labelIds || []).map(label).filter(Boolean)
-	const media = info.media || []
-	const thumbs = media.filter(m => m.type === 'image' || m.type === 'video').slice(0, 8)
-	const docs = media.filter(m => m.type === 'document')
-	const others = (info.otherAccounts || []).map(id => accountTag(id)).join(' ')
 	const btn = (act, icon, text, val = '', href = '') => href
 		? `<a class="ci-btn" href="${href}">${icon}<span>${text}</span></a>`
 		: `<button class="ci-btn" data-act="${act}"${val ? ` data-val="${esc(val)}"` : ''}>${icon}<span>${text}</span></button>`
-	body.innerHTML = `
+	patch(body, `
 		<div class="ci-head">
-			<div class="avatar ci-avatar ${tint(key)}">${PH_PERSON}${info.picture ? `<img src="${esc(info.picture)}" alt="" data-act="view-img" onerror="this.remove()">` : ''}</div>
+			<div class="avatar ci-avatar ${tint(key)}">${cc.isGroup ? PH_GROUP : PH_PERSON}${cc.hasAvatar || info.picture ? `<img src="${avatarURL({ key })}" alt="" data-act="view-img" onerror="this.remove()">` : ''}</div>
 			<h2>${esc(title)}</h2>
 			${title !== fmtPhone(info.phone) ? `<div class="ci-phone">${esc(fmtPhone(info.phone))}</div>` : ''}
 			${info.pushName && info.pushName !== title ? `<div class="ci-push">~${esc(info.pushName)}</div>` : ''}
@@ -2202,6 +2452,17 @@ async function openContactInfo() {
 				${btn('reminder', IC.clock, 'Recordar')}
 			</div>
 		</div>
+		<div id="ci-rest">${have ? ciRest(key, cc, info, sh) : WAIT}</div>`)
+}
+function ciRest(key, cc, info, sh) {
+	const date = ts => ts ? new Date(ts).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+	const ago = ts => { if (!ts) return '—'; const d = Math.floor((Date.now() - ts) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días` }
+	const labels = (cc.labelIds || []).map(label).filter(Boolean)
+	const media = info.media || []
+	const thumbs = media.filter(m => m.type === 'image' || m.type === 'video').slice(0, 8)
+	const docs = media.filter(m => m.type === 'document')
+	const others = (info.otherAccounts || []).map(id => accountTag(id)).join(' ')
+	return `
 		${info.about || info.business ? `<div class="group">
 			${info.about ? `<div class="item"><span class="grow"><small>Info.</small>${esc(info.about)}</span></div>` : ''}
 			${info.business?.category ? `<div class="item"><span class="grow"><small>Empresa</small>${esc(info.business.category)}${info.business.description ? ' · ' + esc(info.business.description) : ''}</span></div>` : ''}
@@ -2529,7 +2790,7 @@ function messageItems() {
 	const list = S.msgs[S.active]
 	const isGroup = conv(S.active)?.isGroup
 	const items = []
-	if (S.more[S.active]) items.push({ key: 'older', html: '<button class="chip more" data-act="older">Cargar mensajes anteriores</button>' })
+	if (S.more[S.active]) items.push({ key: 'older', html: '<button class="more" data-act="older" aria-label="Cargar mensajes anteriores"><i class="spin"></i></button>' })
 	if (!list.length) items.push({ key: 'empty', html: '<div class="empty">Escribe el primer mensaje 👋</div>' })
 	let lastDay = 0
 	const days = list.map(m => dayStart(m.ts))
@@ -3238,7 +3499,7 @@ function openNewChat(prefill) {
 			if (a?.kind !== 'cloud' && kind === 'normal') return
 			kind = a?.kind === 'cloud' ? 'cloud' : 'normal'
 			if (kind === 'cloud') {
-				$('#nc-body', el).innerHTML = '<p class="hint">Cargando plantillas…</p>'
+				$('#nc-body', el).innerHTML = WAIT
 				const html = await templateForm(a.id)
 				if (accId() !== a.id) return
 				$('#nc-body', el).innerHTML = html
@@ -3326,7 +3587,7 @@ function readTemplateForm(el) {
 async function openTemplateChat() {
 	const key = S.active
 	const accountId = accOf(key)
-	sheet('Enviar plantilla', '<div id="tc-body"><p class="hint">Cargando plantillas…</p></div><div class="pad"><button class="btn primary" id="tc-go">Enviar</button></div>', async el => {
+	sheet('Enviar plantilla', '<div id="tc-body">${WAIT}</div><div class="pad"><button class="btn primary" id="tc-go">Enviar</button></div>', async el => {
 		$('#tc-body', el).innerHTML = await templateForm(accountId)
 		bindTemplateForm(el)
 		$('#tc-go', el).onclick = async () => {
@@ -3344,9 +3605,9 @@ async function openTemplateChat() {
 
 // ---------- Envíos masivos ----------
 
-async function renderCampaigns(full) {
-	if (!full) return renderCampaignList()
-	$('#view').innerHTML = `
+async function renderCampaigns(full, enter) {
+	if (!full && !enter) return renderCampaignList()
+	if (full) drawPage($('#view'), `
 		${largeBar('Envíos', `<button class="icon-btn" data-act="new-campaign" aria-label="Nuevo envío">${IC.plus}</button>`)}
 		<div class="settings">
 			<div id="camp-list"></div>
@@ -3358,18 +3619,19 @@ async function renderCampaigns(full) {
 			<div class="seg seg3">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días']].map(([d, t]) => `<button class="seg-btn ${S.statsDays === d ? 'on' : ''}" data-act="stats-days" data-val="${d}">${t}</button>`).join('')}</div>
 			<div id="stats"></div>
 			<p class="hint">Los envíos terminados o cancelados se borran solos, con su lista, un día después. Si quieres conservar el resultado, descarga antes su Excel.</p>
-		</div>`
+		</div>`)
 	drawStats()
 	renderCampaignList()
 	loadStats()
-	api('GET', '/promises').then(rows => {
+	fetchLast('/promises').then(rows => {
 		const d0 = dayStart(Date.now()), d1 = d0 + 864e5, pend = rows.filter(p => p.status === 'pending')
 		const today = pend.filter(p => p.at >= d0 && p.at < d1).length, late = pend.filter(p => p.at < d0).length, next = pend.length - today - late
 		const text = [today && `${num(today)} para hoy`, late && plural(late, 'vencida', 'vencidas'), next && plural(next, 'próxima', 'próximas')].filter(Boolean).join(' · ') || 'Sin promesas pendientes'
-		;(S.setVals ||= {}).prom = text
+		S.setVals.prom = text
+		saveLast()
 		const el = $('#prom-sum'); if (el) el.textContent = text
 	}).catch(() => {})
-	try { S.campaigns = await api('GET', '/campaigns'); S.campOk = true } catch (e) { toast(e.message) }
+	try { S.campaigns = await fetchLast('/campaigns'); S.campOk = true } catch (e) { toast(e.message) }
 	renderCampaignList()
 }
 
@@ -3451,17 +3713,17 @@ function renderPaymentExcel(el, data) {
 		}).join('')}</div>` : ''}`
 }
 
+const statsOf = days => known('/stats?days=' + days, days === 1)
 async function loadStats() {
-	const days = S.statsDays
-	$('#stats')?.classList.add('busy')
-	let st
-	try { st = await api('GET', `/stats?days=${days}`) } catch (e) { const el = $('#stats'); if (el) { el.classList.remove('busy'); if (!S.stats?.[days]) el.innerHTML = `<p class="hint">${esc(e.message)}</p>` } return }
-	;(S.stats ||= {})[days] = st
+	const days = S.statsDays, el = $('#stats')
+	// Si de ese periodo no se sabe nada, lo de antes se queda tenue mientras llega
+	if (!statsOf(days)) el?.classList.add('busy')
+	try { await fetchLast('/stats?days=' + days) } catch (e) { if (el) { el.classList.remove('busy'); if (!statsOf(days)) el.innerHTML = `<p class="hint">${esc(e.message)}</p>` } return }
 	if (days === S.statsDays) drawStats()
 }
 // Lo último que llegó se queda a la vista mientras se pide lo nuevo
 function drawStats() {
-	const el = $('#stats'), st = S.stats?.[S.statsDays]
+	const el = $('#stats'), st = statsOf(S.statsDays)
 	if (!el) return
 	if (!st) { if (!el.firstChild) el.innerHTML = `<div class="res-tiles">${'<div class="res-tile ghost"></div>'.repeat(6)}</div>`; return }
 	el.classList.remove('busy')
@@ -3663,11 +3925,11 @@ function renderCampaignList() {
 }
 
 // ---------- Página de un envío ----------
-function renderCampaignPage(id, fresh) {
+function renderCampaignPage(id, fresh, enter) {
 	const view = $('#view')
-	if (fresh || !$('#cmp-page')) {
-		view.innerHTML = `${navBar('', '#/campaigns', 'Envíos', `<button class="icon-btn" data-act="camp-menu" data-val="${id}" aria-label="Más opciones">${IC.dots}</button>`)}<div class="settings cmp-page" id="cmp-page"></div>`
-		if (fresh) api('GET', '/campaigns').then(list => { S.campaigns = list; S.campOk = true; if (route().name === 'envio') renderCampaignPage(Number(route().arg)) }).catch(e => toast(e.message))
+	if (fresh || enter || !$('#cmp-page')) {
+		if (!enter) drawPage(view, `${navBar('', '#/campaigns', 'Envíos', `<button class="icon-btn" data-act="camp-menu" data-val="${id}" aria-label="Más opciones">${IC.dots}</button>`)}<div class="settings cmp-page" id="cmp-page"></div>`)
+		if (fresh || enter) fetchLast('/campaigns').then(list => { S.campaigns = list; S.campOk = true; if (route().name === 'envio') renderCampaignPage(Number(route().arg)) }).catch(e => toast(e.message))
 	}
 	const c = campOf(id), el = $('#cmp-page')
 	if (!c) return patch(el, S.campOk ? '<div class="cmp-empty"><b>Este envío ya no existe</b><p>Los terminados se borran solos un día después.</p></div>' : '<div class="group cmp ghost"></div>')
@@ -4018,7 +4280,7 @@ function openNewCloudCampaign() {
 		</div>
 		<div class="pad"><button class="btn primary" id="cp-go">Iniciar envío</button></div>`, el => {
 		const loadTpl = async () => {
-			$('#cp-tpl', el).innerHTML = '<p class="hint">Cargando plantillas…</p>'
+			$('#cp-tpl', el).innerHTML = WAIT
 			$('#cp-tpl', el).innerHTML = await templateForm(Number($('#cp-from', el).value))
 			const sel = $('#tpl-name', el)
 			if (sel) {
@@ -4103,7 +4365,7 @@ function accountsBanner() {
 }
 
 function loadProxySummary() {
-	api('GET', '/proxies').then(st => {
+	fetchLast('/proxies').then(st => {
 		const ok = st.list.filter(p => p.check?.ok).length
 		S.proxySum = st.mode === 'off' ? 'Apagado: todos tus números salen por la IP del servidor'
 			: st.mode === 'gateway' ? `Con sesiones: ${st.accounts.filter(a => a.mode === 'auto' && a.proxy).length} número(s) con su propia IP`
@@ -4154,13 +4416,13 @@ function accQuota(a) {
 	return { cap, sent: a.sentToday || 0, free: Math.max(0, cap - (a.sentToday || 0)) }
 }
 
-function renderAccounts(fresh) {
+function renderAccounts(fresh, enter) {
 	const view = $('#view')
-	if (fresh || !$('#acc-page')) {
+	if (fresh || enter || !$('#acc-page')) {
 		loadProxySummary()
-		view.innerHTML = `
+		if (!enter) drawPage(view, `
 			${largeBar('Cuentas', `<button class="icon-btn" data-act="add-account" aria-label="Agregar">${IC.plus}</button>`)}
-			<div class="settings" id="acc-page"></div>`
+			<div class="settings" id="acc-page"></div>`)
 		// Al entrar se piden los números al día (cuántos lleva cada uno hoy)
 		api('GET', '/accounts').then(list => { S.accounts = list; if (route().name === 'accounts') renderAccounts() }).catch(() => {})
 	}
@@ -4281,7 +4543,7 @@ async function renderCloudAccount(a) {
 		<p class="hint">En developers.facebook.com › tu app › WhatsApp › <b>Configuración</b> › Webhook › <b>Editar</b>, pega estos dos datos y toca «Verificar y guardar». Luego, en «Campos del webhook», activa <b>messages</b>. Para recibir mensajes reales, la app de Meta debe estar <b>Publicada</b>: usa como política de privacidad <code style="user-select:all;word-break:break-all">${esc(setup.privacyUrl)}</code></p>
 
 		<div class="section">Plantillas <a href="#" data-act="tpl-refresh" style="float:right;text-transform:none">Actualizar</a></div>
-		<div class="group" id="tpl-list"><p class="hint">Cargando…</p></div>
+		<div class="group" id="tpl-list">${WAIT}</div>
 		<div class="section">Nueva plantilla</div>
 		<div class="group">
 			<div class="item"><input type="text" id="nt-name" placeholder="Nombre (ej. recordatorio_pago)"></div>
@@ -4327,33 +4589,36 @@ const HIST = {
 	rest: () => '😴 Entró en descanso'
 }
 async function loadHistory(id) {
-	const el = $('#ac-history'); if (!el) return
-	let rows = []
-	try { rows = await api('GET', `/accounts/${id}/history`) } catch { return }
-	if (!el.isConnected || !rows.length) return
+	const path = `/accounts/${id}/history`
+	drawHistory(known(path))
+	try { drawHistory(await fetchLast(path)) } catch {}
+}
+function drawHistory(rows) {
+	const el = $('#ac-history'); if (!el || !rows?.length) return
 	const list = rows.slice(0, 40).map(r => {
 		const text = String((HIST[r.event] || (() => r.event))(r.detail)), m = text.match(/^(\p{Extended_Pictographic}\uFE0F?)\s+(.*)$/su)
 		return { icon: m ? m[1] : '•', text: m ? m[2] : text, at: r.at }
 	})
 	el.hidden = false
-	el.innerHTML = fold('hist', 'Historial', `${esc(list[0].text)} · hace ${agoShort(list[0].at)}`.replace('hace ahora', 'ahora'), list.map(r => logRow(r.icon, esc(r.text), esc(timeLabel(r.at)))).join(''), { n: rows.length })
+	patch(el, fold('hist', 'Historial', `${esc(list[0].text)} · hace ${agoShort(list[0].at)}`.replace('hace ahora', 'ahora'), list.map(r => logRow(r.icon, esc(r.text), esc(timeLabel(r.at)))).join(''), { n: rows.length }))
 }
 
 // ---------- Perfil de WhatsApp (foto, nombre, info) ----------
 async function loadProfile(id) {
 	const el = $('#ac-profile'); if (!el) return
-	const have = S.profiles?.[id]
-	if (have) renderProfile(id, have)
+	const have = S.profiles[id]
+	// Sin saber aún su perfil, el lugar ya queda apartado: al llegar solo se llena
+	renderProfile(id, have, true)
 	try { renderProfile(id, await api('GET', `/accounts/${id}/profile`)) }
 	catch (e) { if (!have && el.isConnected) el.innerHTML = `<div class="section">Perfil de WhatsApp</div><p class="hint">No se pudo leer el perfil: ${esc(e.message)}</p>` }
 }
-function renderProfile(id, p) {
-	;(S.profiles ||= {})[id] = p
+function renderProfile(id, p, old) {
+	if (p && !old) { S.profiles[id] = p; saveLast() }
 	const el = $('#ac-profile'); if (!el || Number(route().arg) !== id) return
 	renderAccHead(account(id))
 	// Si estás escribiendo, no se pisa lo que llevas
 	if (el.contains(document.activeElement) && !$('#pf-save')?.hidden) return
-	el.innerHTML = `
+	patch(el, `
 		<div class="section">Perfil de WhatsApp</div>
 		<div class="group">
 			<label class="item"><span>Nombre</span><input type="text" id="pf-name" class="right" maxlength="25" placeholder="Tu nombre"></label>
@@ -4361,8 +4626,12 @@ function renderProfile(id, p) {
 			<button class="btn center" id="pf-save" data-act="pf-save" data-val="${id}" hidden>Guardar</button>
 		</div>
 		<input type="file" id="pf-file" accept="image/*" hidden>
-		<p class="hint">Así te ven tus clientes. Con foto, nombre e info se ve más confiable y lo reportan menos.</p>`
+		<p class="hint">Así te ven tus clientes. Con foto, nombre e info se ve más confiable y lo reportan menos.</p>`)
 	const name = $('#pf-name'), status = $('#pf-status')
+	name.disabled = status.disabled = !p
+	if (!p) { name.placeholder = status.placeholder = '…'; return }
+	name.placeholder = 'Tu nombre'
+	status.placeholder = 'Disponible'
 	name.value = p.name || ''
 	status.value = p.status || ''
 	name.oninput = status.oninput = () => { $('#pf-save').hidden = name.value === (p.name || '') && status.value === (p.status || '') }
@@ -4403,7 +4672,7 @@ async function uploadProfilePhoto(id, file) {
 
 // Foto (o iniciales), nombre, número y estado, como la info de un contacto
 function renderAccHead(a) {
-	const pic = S.profiles?.[a.id]?.picture, live = a.kind !== 'cloud' && a.status === 'connected', st = accState(a)
+	const pic = S.profiles[a.id]?.picture, live = a.kind !== 'cloud' && a.status === 'connected', st = accState(a)
 	patch($('#ac-head'), `<div class="acc-head">
 		<button class="acc-photo${accOut(a) && !accOut(a).soft ? ' off' : ''}" ${live ? `data-act="pf-menu" data-val="${a.id}" aria-label="Cambiar foto"` : 'disabled'} style="--c:${esc(a.color)}">${esc(accInitials(a.name))}${accPhoto(a)}${pic && live ? `<img src="${esc(pic)}" alt="" onerror="this.remove()">` : ''}${live ? `<span class="cam">${IC.camera}</span>` : ''}</button>
 		<h2>${esc(a.name)}</h2>
@@ -4458,12 +4727,12 @@ function renderAccount(id, full) {
 	const a = account(id)
 	const view = $('#view')
 	if (!a) {
-		view.innerHTML = `${navBar('Cuenta', '#/accounts', 'Cuentas')}<div class="empty">Cuenta no encontrada</div>`
+		drawPage(view, `${navBar('Cuenta', '#/accounts', 'Cuentas')}<div class="empty">Cuenta no encontrada</div>`)
 		return
 	}
 	const cloud = a.kind === 'cloud'
 	if (full || !$('#ac-head')) {
-		view.innerHTML = `
+		drawPage(view, `
 			${navBar('', S.accFrom?.hash || '#/accounts', S.accFrom?.text || 'Cuentas').replace('id="nav-title"', 'id="ac-title"')}
 			<div class="settings acc-page">
 				<div id="ac-head"></div>
@@ -4478,7 +4747,7 @@ function renderAccount(id, full) {
 				<div id="ac-ident"></div>
 				<div class="group" id="ac-history" hidden></div>
 				<div class="group" id="ac-actions"></div>
-			</div>`
+			</div>`)
 		$('#ac-name').value = a.name
 		loadHistory(a.id)
 		view.dataset.color = a.color
@@ -4604,22 +4873,24 @@ function seenAgo(ts) {
 	return d === 1 ? 'ayer' : `hace ${d} días`
 }
 async function loadDevices(all) {
-	const el = $('#devices-box'); if (!el) return
-	let r
-	try { r = await api('GET', '/devices') } catch { return }
 	if (!$('#devices-box')) return
+	if (known('/devices')) drawDevices(known('/devices'), all)
+	try { drawDevices(await fetchLast('/devices'), all) } catch {}
+}
+function drawDevices(r, all) {
+	const el = $('#devices-box'); if (!el) return
 	// Primero este, luego los que están en línea y después los que se vieron más recientemente
 	const list = [...r.devices].sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.online ? 1 : 0) - (a.online ? 1 : 0) || (b.lastSeen || 0) - (a.lastSeen || 0))
 	const others = list.filter(d => !d.current), shown = all || list.length <= 7 ? list : list.slice(0, 6)
 	const phone = d => /iphone|android|celular|m[oó]vil/i.test(d.name || '')
-	el.innerHTML = shown.map(d => `
-		<div class="item">
+	patch(el, shown.map(d => `
+		<div class="item" data-key="d${d.id}">
 			<span class="dev-ic ${d.online ? 'on' : ''}">${phone(d) ? IC.phone : IC.monitor}</span>
 			<span class="grow">${esc(d.name || 'Dispositivo')}<small>${d.current ? 'Este dispositivo' : d.online ? 'En línea ahora' : 'Visto ' + seenAgo(d.lastSeen)}${d.ip ? ' · ' + esc(d.ip) : ''}</small></span>
 			${d.current ? '' : `<button class="chip" style="--c:var(--danger)" data-act="dev-close" data-val="${d.id}">Cerrar</button>`}
 		</div>`).join('')
 		+ (shown.length < list.length ? `<button class="btn" data-act="dev-all">Ver los otros ${list.length - shown.length}</button>` : '')
-		+ (others.length || r.legacy ? '<button class="btn danger" data-act="dev-close-others">Cerrar sesión en los demás dispositivos</button>' : '')
+		+ (others.length || r.legacy ? '<button class="btn danger" data-act="dev-close-others">Cerrar sesión en los demás dispositivos</button>' : ''))
 	$('#devices-hint').textContent = r.legacy
 		? 'Los dispositivos que entraron antes y no han vuelto a abrir la app aún no salen en la lista; «Cerrar sesión en los demás» también los saca. Para volver a entrar se necesita la contraseña.'
 		: 'Al cerrar una sesión, ese dispositivo vuelve a pedir la contraseña.'
@@ -4650,12 +4921,11 @@ function renderSettings() {
 	const view = $('#view')
 	if (SET_PAGES[r.arg]) return SET_DRAW[r.arg](view, `${navBar(SET_PAGES[r.arg], '#/settings', 'Ajustes')}<div class="settings set-page">`)
 	// Lo último que se supo se enseña de una vez y se pone al día cuando llega lo nuevo
-	const v = S.setVals ||= {}
+	const v = S.setVals
 	const row = (page, color, icon, text, val = '', id = '') => `<a class="item set-row" href="#/${page}"><span class="set-ic" style="--c:${color}">${icon}</span><span class="grow">${text}</span><span class="set-val"${id ? ` id="${id}"` : ''}>${esc(val)}</span>${IC.chevron}</a>`
 	const rowSub = (page, color, icon, text, id, val) => `<a class="item set-row" href="#/${page}"><span class="set-ic" style="--c:${color}">${icon}</span><span class="grow">${text}<small id="${id}">${esc(val || '…')}</small></span>${IC.chevron}</a>`
-	view.innerHTML = `
-		${largeBar('Ajustes')}
-		<div class="settings set-index">
+	if (!$('#set-index')) drawPage(view, `${largeBar('Ajustes')}<div class="settings set-index" id="set-index"></div>`)
+	patch($('#set-index'), `
 			<div class="group">
 				${row('settings/avisos', '#FF3B30', IC.bell, 'Notificaciones', pushPerm() === 'granted' ? 'Activadas' : 'Desactivadas')}
 				${row('settings/etiquetas', '#0A84FF', IC.tag, 'Etiquetas', S.labels.length || '')}
@@ -4673,20 +4943,19 @@ function renderSettings() {
 				${row('settings/seguridad', '#34C759', IC.lock, 'Seguridad', v.devices ?? '', 'set-devices')}
 				${AND?.lanEnabled ? row('settings/pc', '#48484A', IC.monitor, 'Conectar a una PC', AND.lanEnabled() ? 'Activado' : '') : ''}
 			</div>
-			<div class="group"><button class="btn danger center" data-act="logout">Salir en este dispositivo</button></div>
-		</div>`
-	const put = (k, id, text) => { v[k] = text; const el = $('#' + id); if (el) el.textContent = text }
+			<div class="group"><button class="btn danger center" data-act="logout">Salir en este dispositivo</button></div>`)
+	const put = (k, id, text) => { v[k] = text; saveLast(); const el = $('#' + id); if (el) el.textContent = text }
 	loadSheetSum()
-	loadWarmup()
-	api('GET', '/client-data').then(st => put('clients', 'set-clients', st.count ? num(st.count) : 'Sin datos')).catch(() => {})
-	api('GET', '/settings/storage').then(st => put('space', 'set-space', sizeText((st.mediaMb || 0) + (st.dbMb || 0)))).catch(() => {})
-	api('GET', '/devices').then(r => put('devices', 'set-devices', plural(r.devices.length, 'dispositivo', 'dispositivos'))).catch(() => {})
+	loadWarmupSum()
+	fetchLast('/client-data').then(st => put('clients', 'set-clients', st.count ? num(st.count) : 'Sin datos')).catch(() => {})
+	fetchLast('/settings/storage').then(st => put('space', 'set-space', sizeText((st.mediaMb || 0) + (st.dbMb || 0)))).catch(() => {})
+	fetchLast('/devices').then(r => put('devices', 'set-devices', plural(r.devices.length, 'dispositivo', 'dispositivos'))).catch(() => {})
 }
 
 const SET_DRAW = {
 	avisos(view, top) {
 		const ok = pushPerm() === 'granted'
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group">
 				${ok ? '<div class="item"><span class="grow">Notificaciones en este dispositivo</span><span class="set-val ok">Activadas</span></div>' : '<button class="btn" data-act="push">Activar notificaciones</button>'}
 				${AND ? (AND.batteryUnrestricted() ? '<div class="item"><span class="grow">Batería</span><span class="set-val ok">Sin restricciones</span></div>' : '<button class="btn" data-act="android-battery">Permitir que funcione con la pantalla apagada</button>')
@@ -4700,90 +4969,94 @@ const SET_DRAW = {
 				${swRow('Resumen de números a las 9 am', 'Cuántos están listos, descansando, bloqueados o por vincular', 'id="al-daily"', true)}
 			</div>
 			<p class="hint">Te avisa si un cliente lleva ese tiempo sin que le contesten, de 8:00 a 22:00.</p>
-		</div>`
+		</div>`)
 		const wait = $('#al-wait'), daily = $('#al-daily')
 		const text = () => { $('#al-wait-t').textContent = Number(wait.value) ? `Avisar después de ${wait.selectedOptions[0].textContent}` : 'Apagado' }
 		const save = async () => {
 			text()
-			try { await api('PUT', '/settings/alerts', { waitingMinutes: Number(wait.value) || 0, dailySummary: daily.checked }); toast('Guardado') } catch (err) { toast(err.message) }
+			const v = { waitingMinutes: Number(wait.value) || 0, dailySummary: daily.checked }
+			try { await api('PUT', '/settings/alerts', v); learn('/settings/alerts', v); toast('Guardado') } catch (err) { toast(err.message) }
 		}
-		api('GET', '/settings/alerts').then(r => {
-			if (!wait.isConnected) return
+		const put = r => {
+			if (!r || !wait.isConnected) return
 			const m = String(r.waitingMinutes || 0)
 			if (![...wait.options].some(o => o.value === m)) wait.add(new Option(`${m} min`, m))
 			wait.value = m
 			daily.checked = r.dailySummary
 			text()
-		}).catch(() => {})
+		}
+		put(known('/settings/alerts'))
+		fetchLast('/settings/alerts').then(put).catch(() => {})
 		wait.onchange = daily.onchange = save
 	},
 
 	etiquetas(view, top) {
 		const used = new Map()
 		for (const c of S.convs) for (const id of c.labelIds || []) used.set(id, (used.get(id) || 0) + 1)
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group lab-cloud">${S.labels.map(l => `<button class="lab-chip" style="--c:${esc(l.color)}" data-act="label-edit" data-val="${l.id}">${esc(l.name)}${used.get(l.id) ? `<b>${num(used.get(l.id))}</b>` : ''}</button>`).join('')}<button class="lab-chip add" data-act="label-edit" data-val="">${IC.plus}Nueva</button></div>
 			<p class="hint">Toca una para cambiarle el nombre o el color, o para borrarla. Solo las pones tú: mantén presionado un chat › Etiqueta, o desde su info.</p>
-		</div>`
+		</div>`)
 	},
 
 	respuestas(view, top) {
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			${S.replies.length ? `<div class="group tight">${S.replies.map(r => `<button class="item" data-act="reply-edit" data-val="${r.id}"><span class="grow"><b>${esc(r.title)}</b><small class="clamp1">${esc(r.text)}</small></span>${IC.chevron}</button>`).join('')}</div>` : ''}
 			<div class="group"><button class="btn" data-act="reply-edit" data-val="">Nueva respuesta rápida</button></div>
 			<p class="hint">En cualquier chat escribe <b>/</b> y elige una. <b>{nombre}</b> se cambia por el nombre del cliente.</p>
-		</div>`
+		</div>`)
 	},
 
 	asistente(view, top) {
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group">${swRow('Entender respuestas de clientes', 'Detecta pagos y promesas y sugiere qué contestar', 'data-act="smart-toggle" id="smart-cb"', S.setVals?.smart ?? true)}</div>
 			<p class="hint">«Ya pagué» o «mañana le deposito» quedan en la nota del chat y en sus promesas. Si pregunta a qué cuenta deposita, su saldo, dice que no tiene dinero, se niega o está molesto, te deja lista una respuesta. Si pasa un día de la fecha sin que diga que pagó, te avisa. Las etiquetas no se ponen solas.</p>
 			<div class="group">${swRow('Revisar antes de enviar', 'Corrige ortografía y propone una versión mejor', 'data-act="ai-review-toggle" id="ai-review-cb"', S.ai.review)}</div>
 			<p class="hint">Al tocar enviar se abre tu mensaje corregido y una versión más cordial; eliges cuál mandar o la editas. También está en el botón ✨ junto al mensaje. Todo se hace en tu servidor, sin servicios externos.</p>
-		</div>`
-		api('GET', '/settings/smart').then(r => { (S.setVals ||= {}).smart = r.enabled; const cb = $('#smart-cb'); if (cb) cb.checked = r.enabled }).catch(() => {})
+		</div>`)
+		fetchLast('/settings/smart').then(r => { S.setVals.smart = r.enabled; const cb = $('#smart-cb'); if (cb) cb.checked = r.enabled }).catch(() => {})
 		api('GET', '/settings/ai').then(r => { S.ai = r; const cb = $('#ai-review-cb'); if (cb) cb.checked = r.review }).catch(() => {})
 	},
 
 	descanso(view, top) {
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button class="item check-row ${S.restDays.includes(d) ? 'on' : ''}" data-act="rest-day" data-val="${d}"><span class="grow">${DAY_NAMES[d]}</span><i class="tick-on"></i></button>`).join('')}</div>
 			<p class="hint">Los días marcados no sale ningún envío masivo (los chats normales sí funcionan). Descansar los domingos ayuda a que los números se vean como de una persona real.</p>
-		</div>`
+		</div>`)
 	},
 
 	datos(view, top) {
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group">
-				<div class="item"><span class="grow">Clientes cargados<small id="client-data-status">…</small></span></div>
+				<div class="item"><span class="grow">Clientes cargados<small id="client-data-status">${esc(clientDataText(known('/client-data')))}</small></span></div>
 				<button class="btn" data-act="client-excel" data-val="merge">Cargar Excel (agrega y actualiza)</button>
 				<button class="btn" data-act="client-excel" data-val="replace">Reemplazar todo con un Excel nuevo</button>
 				<button class="btn danger" data-act="client-excel-clear">Borrar datos de clientes</button>
 			</div>
 			<p class="hint">El Excel necesita una columna de teléfono. Las demás (nombre completo, saldo, folio, fecha…) se guardan tal cual y se ven en la info de cada cliente.</p>
-		</div>`
+		</div>`)
 		loadClientDataStatus()
 	},
 
 	espacio(view, top) {
-		view.innerHTML = `${top}<div id="storage-box"><div class="group"><div class="item"><span class="grow muted">Cargando…</span></div></div></div></div>`
-		api('GET', '/settings/storage').then(renderStorage).catch(e => { const b = $('#storage-box'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>` })
+		drawPage(view, `${top}<div id="storage-box">${known('/settings/storage') ? '' : WAIT}</div></div>`)
+		if (known('/settings/storage')) renderStorage(known('/settings/storage'))
+		fetchLast('/settings/storage').then(renderStorage).catch(e => { const b = $('#storage-box'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>` })
 	},
 
 	seguridad(view, top) {
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group"><button class="btn" data-act="change-pw">Cambiar contraseña</button></div>
 			<div class="section">Dispositivos con la sesión abierta</div>
-			<div class="group" id="devices-box"><div class="item"><span class="grow muted">Cargando…</span></div></div>
+			<div class="group" id="devices-box">${known('/devices') ? '' : WAIT}</div>
 			<p class="hint" id="devices-hint"></p>
 			<div class="group"><button class="btn danger" data-act="logout">Salir en este dispositivo</button></div>
-		</div>`
+		</div>`)
 		loadDevices()
 	},
 
 	pc(view, top) {
-		if (!AND?.lanEnabled) { view.innerHTML = `${top}<p class="hint">Solo en la app de Android.</p></div>`; return }
+		if (!AND?.lanEnabled) { drawPage(view, `${top}<p class="hint">Solo en la app de Android.</p></div>`); return }
 		const lanOn = AND.lanEnabled()
 		const url = lanOn ? (AND.lanUrl() || '') : ''
 		const netSupported = AND.netSupported ? AND.netSupported() : false
@@ -4798,14 +5071,14 @@ const SET_DRAW = {
 				: netErr
 					? '<div class="item"><span class="grow" style="color:var(--danger)">No se pudo crear el enlace</span><button class="chip" data-act="android-net-refresh">Reintentar</button></div>'
 					: '<div class="item"><span class="grow muted">Generando enlace… (puede tardar hasta 1 min con datos)</span><button class="chip" data-act="android-net-refresh">Actualizar</button></div>') : ''}`
-		view.innerHTML = `${top}
+		drawPage(view, `${top}
 			<div class="group">
 				${swRow('Abrir también en la computadora', 'Entra desde el navegador de una PC en el mismo WiFi', 'data-act="android-lan"', lanOn)}
 				${lanOn ? `<div class="item"><span class="grow">Dirección para la PC</span><span class="muted" style="user-select:all;-webkit-user-select:all">${url ? esc(url.replace('http://', '')) : 'Conéctate al WiFi'}</span></div>` : ''}
 				${netRow}
 			</div>
 			<p class="hint">${lanOn ? 'En tu computadora (en el mismo WiFi) abre esa dirección en el navegador e inicia sesión con tu contraseña. Se verá en modo computadora, como WhatsApp Web. Déjalo apagado cuando no lo uses: mientras esté activo, quien esté en tu WiFi y tenga la contraseña puede entrar.' : 'Actívalo para abrir MultiWA en una computadora como WhatsApp Web, por WiFi y sin nube. El servidor se reinicia unos segundos al activarlo.'}${netSupported ? ' «Desde internet» crea un enlace https que funciona aunque el celular y la PC estén en redes distintas (datos y WiFi). El enlace cambia cada vez que lo activas; el tráfico pasa por Cloudflare. Protégelo siempre con tu contraseña y apágalo cuando no lo uses.' : ''}</p>
-		</div>`
+		</div>`)
 	}
 }
 
@@ -4898,7 +5171,7 @@ function renderStorage(st) {
 	const other = total ? Math.max(0, total - (st.freeMb || 0) - media - chats) : 0
 	const used = total ? Math.round((1 - (st.freeMb || 0) / total) * 100) : null
 	const pct = mb => total ? Math.max(mb > 0 ? 0.8 : 0, mb / total * 100) : 0
-	el.innerHTML = `
+	patch(el, `
 		${used != null ? `<div class="group space">
 			<div class="space-top"><b>${used}% usado</b><span class="${used >= 80 ? 'bad' : ''}">${sizeText(st.freeMb)} libres de ${sizeText(total)}</span></div>
 			<div class="space-bar"><i style="width:${pct(media)}%;background:#0A84FF"></i><i style="width:${pct(chats)}%;background:var(--accent)"></i><i style="width:${pct(other)}%;background:#8E8E93"></i></div>
@@ -4911,7 +5184,7 @@ function renderStorage(st) {
 			<button class="btn" data-act="storage-save">Guardar</button>
 		</div>
 		<p class="hint">Los mensajes de texto no se borran con los archivos. Un archivo borrado a veces se puede volver a descargar al abrirlo, si WhatsApp todavía lo tiene. No se borran chats con recordatorio pendiente.</p>
-		<p class="hint" id="storage"></p>`
+		<p class="hint" id="storage"></p>`)
 	api('GET', '/info').then(info => { const p = $('#storage'); if (p && !info.persistent) p.innerHTML = '<b style="color:var(--danger)">Los datos son temporales: falta el disco /data.</b>' }).catch(() => {})
 }
 
@@ -4921,19 +5194,21 @@ const WU_TABS = [['resumen', 'Resumen'], ['numeros', 'Números'], ['proteccion',
 // Tu hoja de control manda sus filas a la app: cada promesa sin pagar programa el mensaje al cliente
 // desde el número donde quedaron, y al poner PAGADO se quita lo que no haya salido.
 function renderSheetPage() {
-	$('#view').innerHTML = `${navBar('Hoja de pagos', '#/settings', 'Ajustes')}<div class="settings" id="sh-page"><div class="empty">Cargando…</div></div>`
+	drawPage($('#view'), `${navBar('Hoja de pagos', '#/settings', 'Ajustes')}<div class="settings" id="sh-page">${S.sheet || known('/sheet') ? '' : WAIT}</div>`)
+	S.sheet ||= known('/sheet')
+	renderSheet()
 	loadSheet()
 }
 async function loadSheetSum() {
 	const el = $('#sh-sum'); if (!el) return
 	try {
 		const s = await api('GET', '/sheet?summary=1')
-		el.textContent = (S.setVals ||= {}).sheet = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}`
+		el.textContent = S.setVals.sheet = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}`
 	} catch { el.textContent = 'No se pudo cargar' }
 }
 async function loadSheet() {
 	const el = $('#sh-page'); if (!el) return
-	try { S.sheet = await api('GET', '/sheet') } catch (e) { el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
+	try { S.sheet = await fetchLast('/sheet') } catch (e) { if (!S.sheet) el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
 	renderSheet()
 }
 let sheetTimer = 0
@@ -5156,11 +5431,12 @@ function renderWarmupPage() {
 	if (!tab) { try { tab = localStorage.getItem('wuTab') } catch {} }
 	if (!WU_TABS.some(([k]) => k === tab)) tab = 'resumen'
 	S.wuTab = tab
-	view.innerHTML = `${navBar('Calentamiento', '#/settings', 'Ajustes')}
+	drawPage(view, `${navBar('Calentamiento', '#/settings', 'Ajustes')}
 		<div class="seg wu-tabs" role="tablist">${WU_TABS.map(([k, t]) => `<button class="seg-btn ${k === tab ? 'on' : ''}" role="tab" data-act="wu-tab" data-val="${k}">${t}</button>`).join('')}</div>
 		<div id="wu-page" class="wu-page" data-tab="${tab}">
-			<div id="warmup-box"><div class="group"><div class="item"><span class="grow">Cargando…</span></div></div></div>
-		</div>`
+			<div id="warmup-box">${S.warmup || known('/warmup') ? '' : WAIT}</div>
+		</div>`)
+	if (S.warmup || known('/warmup')) renderWarmupBox(S.warmup || known('/warmup'))
 	loadWarmup()
 }
 function setWarmupTab(tab) {
@@ -5285,18 +5561,19 @@ function protectionPane(pr, nums) {
 		<p class="hint">Los frenos solo cambian los masivos con «subir poco a poco». Si fijaste a mano los envíos al día de un número, se respeta lo que pusiste.</p>`
 }
 
-async function loadWarmup() {
+async function loadWarmupSum() {
 	const sum = $('#wu-sum')
 	if (sum) {
 		try {
-			const st = await api('GET', '/warmup'); S.warmup = st
+			const st = await fetchLast('/warmup'); S.warmup = st
 			const p = st.plan || {}
-			sum.textContent = (S.setVals ||= {}).warmup = !st.enabled ? 'En pausa' : st.eligible < 2 ? 'Faltan números conectados' : `Funcionando · ${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes hoy · ${p.activeConvos || 0} charla(s) en curso`
-		} catch { sum.textContent = 'No se pudo cargar' }
-		return
+			sum.textContent = S.setVals.warmup = !st.enabled ? 'En pausa' : st.eligible < 2 ? 'Faltan números conectados' : `Funcionando · ${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes hoy · ${p.activeConvos || 0} charla(s) en curso`
+		} catch { if (!S.setVals.warmup) sum.textContent = 'No se pudo cargar' }
 	}
+}
+async function loadWarmup() {
 	const box = $('#warmup-box'); if (!box) return
-	try { renderWarmupBox(await api('GET', '/warmup')) } catch { box.innerHTML = '<div class="item"><span class="grow">No se pudo cargar</span></div>' }
+	try { renderWarmupBox(await fetchLast('/warmup')) } catch { if (!S.warmup) box.innerHTML = '<div class="item"><span class="grow">No se pudo cargar</span></div>' }
 }
 function renderWarmupBox(st) {
 	const box = $('#warmup-box'); if (!box) return
@@ -5377,7 +5654,7 @@ function renderWarmupBox(st) {
 		: `<div style="position:relative;height:64px;padding:0 12px;display:flex;align-items:center;border-radius:8px;background:var(--fill)">🎤 ${Math.max(1, Math.round(f.size * 8 / 32000))} s<button class="icon-btn" style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;min-width:0;padding:0;font-size:11px;line-height:20px;background:var(--fill);border-radius:50%" data-act="warmup-media-del" data-val="${esc(f.name)}" aria-label="Borrar">✕</button></div>`).join('')}</div>` : '<div class="item"><span class="grow muted" style="font-size:13px">Aún no hay. Sube fotos casuales (comida, paisajes, mascotas) y audios cortos tipo «ya voy» o «ahorita te marco».</span></div>'}
 		<label class="btn">➕ Subir foto, GIF o audio<input type="file" id="wu-media" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,audio/*" multiple hidden></label>
 		<label class="btn">➕ Subir sticker<input type="file" id="wu-sticker" accept="image/webp,image/png,image/jpeg,image/gif" multiple hidden></label>`
-	box.innerHTML = `
+	patch(box, `
 		<div data-pane="resumen">
 			${parts.banners}
 			${parts.tiles}
@@ -5426,7 +5703,7 @@ function renderWarmupBox(st) {
 				<button class="btn" data-act="warmup-scripts-save">Guardar guiones</button>
 			</div>
 			<p class="hint">Tus números platican entre sí como personas: cada uno tiene nombre, cumpleaños y relaciones (familia, amigos, trabajo, conocidos) que deciden cuándo y de qué hablan. Hay historias de varios días («¿comemos el jueves?» → el jueves «ya llegué»), encuestas en el grupo, estados que se contestan, reenvíos, mensajes destacados y chats fijados. Cada número avanza por fases: recién vinculado → primeros pasos → socializando → activo → listo para masivos. Tus números se guardan como contactos entre sí y, si un número va bien varios días seguidos, habla un poco más cada día. Nunca escribe a contactos ni clientes: solo entre tus números vinculados.</p>
-		</div>`
+		</div>`)
 	const ta = $('#wu-scripts')
 	if (ta && S.warmupScripts != null) ta.value = S.warmupScripts
 	else api('GET', '/warmup/scripts').then(r => { S.warmupScripts = r.text || ''; const t = $('#wu-scripts'); if (t && !t.value) t.value = S.warmupScripts }).catch(() => {})
@@ -5481,10 +5758,11 @@ async function enablePush() {
 
 // ---------- Tablero de promesas de pago ----------
 async function openPromises() {
-	sheet('Promesas de pago', '<div id="pr-body"><p class="hint">Cargando…</p></div>')
-	let rows = []
-	try { rows = await api('GET', '/promises') } catch (e) { const b = $('#pr-body'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
-	S.prom = { rows, acc: null }
+	const have = known('/promises')
+	sheet('Promesas de pago', `<div id="pr-body">${have ? '' : WAIT}</div>`)
+	S.prom = { rows: have || [], acc: null }
+	if (have) renderPromises()
+	try { S.prom.rows = await fetchLast('/promises') } catch (e) { const b = $('#pr-body'); if (b && !have) b.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
 	renderPromises()
 }
 function renderPromises() {
@@ -5901,7 +6179,7 @@ document.addEventListener('click', async e => {
 			} catch (err) { el.checked = !el.checked; toast(err.message) }
 			return
 		}
-		case 'pf-menu': return S.profiles?.[Number(val)]?.picture ? actionSheet('Foto de perfil', [
+		case 'pf-menu': return S.profiles[Number(val)]?.picture ? actionSheet('Foto de perfil', [
 			{ act: 'pf-photo', text: 'Elegir otra foto', icon: IC.camera },
 			{ act: 'pf-photo-del', val, text: 'Quitar foto', icon: IC.trash, danger: true }
 		]) : $('#pf-file')?.click()
@@ -6044,7 +6322,7 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'ci-optout': {
-			try { await api('PUT', `/conversations/${enc(S.active)}/optout`, { optedOut: el.checked }); toast(el.checked ? 'Con BAJA: ya no recibirá envíos masivos' : 'Sin BAJA: volverá a recibir envíos masivos') } catch (err) { toast(err.message); el.checked = !el.checked }
+			try { await api('PUT', `/conversations/${enc(S.active)}/optout`, { optedOut: el.checked }); const it = INFO.get(S.active); if (it) it.info.optedOut = el.checked; toast(el.checked ? 'Con BAJA: ya no recibirá envíos masivos' : 'Sin BAJA: volverá a recibir envíos masivos') } catch (err) { toast(err.message); el.checked = !el.checked }
 			return
 		}
 		case 'ci-media': {
@@ -6078,18 +6356,19 @@ document.addEventListener('click', async e => {
 			])
 		}
 		case 'go': return go(val)
+		case 'nav-back': edgeTouchAt = 0; return navBack(val)
 		case 'inbox-menu': return actionSheet(S.wsOk ? 'Conectado al servidor' : 'Sin conexión con el servidor', [
 			{ act: 'new-chat', text: 'Nuevo chat', icon: IC.compose },
 			{ act: 'sel-toggle', text: S.sel ? 'Cancelar selección' : 'Seleccionar chats', icon: IC.check || '' },
 			{ act: 'f-archived', text: S.filter.archived ? 'Salir de Archivados' : 'Archivados', icon: IC.archive },
 			{ act: 'go', val: '#/settings', text: 'Ajustes', icon: IC.gear }
 		])
-		case 'back': return chatBack()
+		case 'back': edgeTouchAt = 0; return chatBack()
 		case 'f-all': { const wasArch = S.filter.archived; S.filter.account = null; S.filter.label = null; S.filter.unread = false; S.filter.waiting = false; S.filter.reminders = false; S.filter.archived = false; return wasArch ? loadConvList() : renderInbox(false) }
 		case 'ac-clear': {
 			const id = Number(route().arg)
 			if (!await ask('Se borrarán para siempre los chats, mensajes y archivos de este número. La cuenta se conserva para volver a vincularla. ¿Continuar?')) return
-			try { await api('DELETE', `/accounts/${id}/chats`); toast('Chats borrados') } catch (err) { toast(err.message) }
+			try { await api('DELETE', `/accounts/${id}/chats`); boxDropAccount(id); toast('Chats borrados') } catch (err) { toast(err.message) }
 			return
 		}
 		case 'sel-toggle': S.sel = S.sel ? null : new Set(); return renderInbox(false)
@@ -6570,6 +6849,7 @@ document.addEventListener('pointerdown', e => {
 	const row = e.target.closest?.('a.row[data-key]')
 	if (!row || S.sel || S.msgs[row.dataset.key]) return
 	const key = row.dataset.key
+	boxLoad(key)
 	prefetchAt = { x: e.clientX, y: e.clientY }
 	prefetchTimer = setTimeout(() => loadMessages(key).catch(() => {}), e.pointerType === 'mouse' ? 0 : 90)
 }, { capture: true, passive: true })
@@ -6582,20 +6862,24 @@ document.addEventListener('scroll', e => {
 	const v = e.target
 	if (!v?.classList?.contains('view')) return
 	if (v.id === 'view') { growRows(); warmChats() }
-	const bar = v.firstElementChild
-	if (!bar?.classList.contains('large')) return
-	const title = bar.nextElementSibling
-	const on = v.scrollTop > (title?.offsetHeight || 40) * 0.75
+	const bar = v.parentElement.firstElementChild
+	if (!bar.classList.contains('large')) return
+	const title = v.firstElementChild, y = v.scrollTop
+	const on = y > (title._h ||= title.offsetHeight || 40) * 0.75
 	if (bar.classList.contains('scrolled') !== on) bar.classList.toggle('scrolled', on)
+	// Al jalar la lista hacia abajo el título crece un poco, como en iPhone
+	if (y < 0 || title._big) { title._big = y < 0; title.style.transform = y < 0 ? `scale(${Math.min(1.12, 1 - y / 900)})` : '' }
 }, { capture: true, passive: true })
 
-window.addEventListener('hashchange', () => {
+function onRoute() {
+	if (!S.token || routeKey() === lastRoute) return
 	if ($('#sheet')) closeSheet()
 	// Recuerda en qué parte de la lista de chats estabas para volver ahí al regresar
 	if (lastRoute.startsWith('inbox:') && $('#view')) S.inboxScroll = $('#view').scrollTop
 	render()
 	if ((S.live || []).length) renderLiveUI()
-})
+}
+window.addEventListener('hashchange', onRoute)
 
 let hiddenAt = 0
 document.addEventListener('visibilitychange', () => {
@@ -7302,24 +7586,24 @@ function uploadClientExcel(mode = 'merge') {
 	inp.onchange = async () => {
 		const f = inp.files[0]; if (!f) return
 		const fd = new FormData(); fd.append('file', f); fd.append('mode', mode)
-		toast('Cargando…', 20000)
+		toast('Leyendo tu Excel…', 20000)
 		try {
 			const res = await fetch('/api/client-data', { method: 'POST', headers: { Authorization: 'Bearer ' + S.token }, body: fd })
 			const r = await res.json()
 			if (!res.ok) throw new Error(r.error || 'No se pudo cargar')
 			toast(`Listo: ${r.saved} clientes cargados${r.invalid ? ` · ${r.invalid} sin teléfono válido` : ''}. Teléfono: «${r.phoneColumn}»${r.nameColumn ? ` · Nombre: «${r.nameColumn}»` : ''}`, 8000)
 			loadClientDataStatus()
-			if ($('#sheet .ci-head')) openContactInfo()
+			INFO.clear()
+			const body = $('#sheet .ci-btns')?.closest('.sheet-body'), key = S.active
+			if (body) loadInfo(key).then(got => { if (body.isConnected && S.active === key) drawContactInfo(key, got, body) }).catch(() => {})
 		} catch (e) { toast(e.message, 7000) }
 	}
 	inp.click()
 }
+const clientDataText = st => !st ? '…' : st.count ? `${st.count} clientes · ${st.source ? '«' + st.source + '» · ' : ''}${new Date(st.updatedAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : 'Sin datos cargados'
 async function loadClientDataStatus() {
 	const el = $('#client-data-status'); if (!el) return
-	try {
-		const st = await api('GET', '/client-data')
-		el.textContent = st.count ? `${st.count} clientes · ${st.source ? '«' + st.source + '» · ' : ''}${new Date(st.updatedAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : 'Sin datos cargados'
-	} catch {}
+	try { el.textContent = clientDataText(await fetchLast('/client-data')) } catch {}
 }
 
 // Versión nueva: si acabas de abrir la app y no has tocado nada se cambia en ese momento; si no, al volver a ella
@@ -7339,7 +7623,13 @@ async function boot() {
 	if (!S.token) return showLogin()
 	// Abre de inmediato con lo último que viste y se pone al día en cuanto llega lo nuevo
 	const snap = loadSnap()
-	if (snap) { lastRoute = ''; render(); connectWS() }
+	if (snap) {
+		boxLoad(...S.convs.slice(0, 16).map(c => c.key))
+		loadLists()
+		lastRoute = ''
+		render()
+		connectWS()
+	}
 	try {
 		await loadAll()
 	} catch (e) {
@@ -7352,6 +7642,7 @@ async function boot() {
 	connectWS()
 	upgradeDevice().then(changed => { if (changed) reconnectWS() })
 	warmChats()
+	setTimeout(() => idle(learnRest), 2500)
 	if (!isWide()) idle(() => {
 		S.wall = new Image()
 		S.wall.src = matchMedia('(prefers-color-scheme: dark)').matches ? '/wall-phone-dark.svg' : '/wall-phone-light.svg'

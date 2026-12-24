@@ -1746,15 +1746,27 @@ export class SessionManager extends EventEmitter {
 		return { ok: true }
 	}
 
+	// La «Info.» y los datos de empresa de un contacto se le preguntan a WhatsApp una vez al día (y no cada vez que abres
+	// su ficha): sale al instante y son menos consultas
+	async aboutOf(accountId, jid, quick) {
+		const cache = this.abouts ||= new Map(), have = cache.get(jid)
+		if (quick || (have && Date.now() - have.at < 864e5)) return have || {}
+		const got = await this.sessions.get(accountId)?.contactAbout?.(jid).catch(() => null)
+		if (!got || !('about' in got)) return have || {}
+		cache.delete(jid)
+		cache.set(jid, { ...got, at: Date.now() })
+		if (cache.size > 2000) cache.delete(cache.keys().next().value)
+		return got
+	}
+
 	/** Todo lo que se sabe de un cliente, para la pantalla «Info. del contacto» */
-	async contactInfo(accountId, jid) {
+	async contactInfo(accountId, jid, quick) {
 		const key = `${accountId}:${jid}`
 		const phone = jid.split('@')[0]
 		const contact = db.prepare('SELECT name, notify FROM contacts WHERE jid = ?').get(jid) || {}
-		const s = this.sessions.get(accountId)
 		const [picture, extra] = await Promise.all([
 			this.avatarUrl(accountId, jid).catch(() => null),
-			s?.contactAbout ? s.contactAbout(jid).catch(() => ({})) : {}
+			this.aboutOf(accountId, jid, quick)
 		])
 		const counts = db.prepare(`SELECT SUM(from_me = 1) sent, SUM(from_me = 0) received, MIN(ts) first, MAX(CASE WHEN from_me = 0 THEN ts END) lastIn
 			FROM messages WHERE account_id = ? AND jid = ?`).get(accountId, jid)

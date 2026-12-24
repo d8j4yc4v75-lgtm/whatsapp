@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { hasFfmpeg, toM4a, toMp4, toOpus } from './ffmpeg.js'
 import { smallCopy } from './thumbs.js'
+import { compressJson, compressStatic } from './compress.js'
 import { clearPhoto, photoFile } from './photos.js'
 import { CloudSession, validSignature, webhookVerifyToken } from './cloud.js'
 import { CampaignRunner } from './campaigns.js'
@@ -47,6 +48,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 
 app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { req.rawBody = buf } }))
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public')
+app.use(compressStatic(PUBLIC_DIR))
 app.use(express.static(PUBLIC_DIR, { maxAge: 0, etag: true }))
 // Huella de los archivos de la app: con ella el teléfono sabe si hay versión nueva sin tener que bajarla
 const APP_VERSION = (() => {
@@ -136,6 +138,7 @@ app.use('/api', (req, res, next) => {
 	touch(who.id, req)
 	next()
 })
+app.use('/api', compressJson)
 
 // Express 5 propaga errores de funciones async; aquí se convierten en JSON
 const route = fn => async (req, res) => {
@@ -420,7 +423,8 @@ app.get('/api/conversations/:key', route(req => {
 
 app.get('/api/conversations/:key/info', route(async req => {
 	const { accountId, jid } = convKey(req.params.key)
-	const info = await manager.contactInfo(accountId, jid)
+	// «quick»: solo lo que ya está guardado aquí, sin preguntarle nada a WhatsApp
+	const info = await manager.contactInfo(accountId, jid, Boolean(req.query.quick))
 	// Datos del cliente cargados desde Excel (nombre completo, saldos…)
 	if (info) info.clientData = clientDataFor(info.phone || jid.split('@')[0])
 	return info
