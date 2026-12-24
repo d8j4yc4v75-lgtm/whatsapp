@@ -28,7 +28,7 @@ import { smartIncoming, INTENTS, localHour } from './smart.js'
 import { DATA_DIR } from './config.js'
 import { chatTitle, sendPush } from './push.js'
 import { CloudSession, normalizePhone } from './cloud.js'
-import { clearAuth, hasAuth, useSqliteAuthState } from './auth-store.js'
+import { archivedAuth, clearAuth, hasAuth, restoreAuth, useSqliteAuthState } from './auth-store.js'
 import { onLidMerged, repairLids, saveLidMapping } from './lidfix.js'
 import { accountHealth, markLinked, markUnlinked, maybeRest, setRest } from './health.js'
 import { ensureAssigned, onProxyFailure, onProxyOk, quarantineProxyOf, rebalance } from './proxies.js'
@@ -417,12 +417,16 @@ export class Session {
 			...(agent ? { agent, fetchAgent: agent } : {}),
 			syncFullHistory: false,
 			markOnlineOnConnect: false,
+			// Solo se devuelve el mensaje si coincide quién lo mandó (tú o el contacto): así lo pide la librería
 			getMessage: async key => {
-				const sent = this.sentContent?.get(key.id)
-				if (sent) return sent
+				if (key.fromMe !== false) {
+					const sent = this.sentContent?.get(key.id)
+					if (sent) return sent
+				}
 				const row = stmt.getMessage.get(this.accountId, key.id)
-				if (row?.raw) return JSON.parse(row.raw, BufferJSON.reviver).message
-				return row?.text ? { conversation: row.text } : undefined
+				if (!row || (typeof key.fromMe === 'boolean' && Boolean(row.from_me) !== key.fromMe)) return undefined
+				if (row.raw) return JSON.parse(row.raw, BufferJSON.reviver).message
+				return row.text ? { conversation: row.text } : undefined
 			}
 		})
 		this.sock = sock
@@ -505,6 +509,7 @@ export class Session {
 			this.proxyFails = 0
 			if (this.usingProxy) { try { onProxyOk(this.accountId) } catch {} }
 			this.loggedOutRetries = 0
+			this.restoredAuth = false
 			const phone = this.sock.user?.id ? jidNormalizedUser(this.sock.user.id).split('@')[0] : null
 			note(this.accountId, 'open')
 			this.connectedAt = Date.now()
@@ -556,7 +561,10 @@ export class Session {
 				}
 				if (this.removedInfo) this.onRemoved(this.removedInfo)
 				this.removedInfo = null
-				clearAuth(this.accountId, this.authDir)
+				// Las llaves se guardan unos días por si fue un error (salvo que WhatsApp dijera que quitó el dispositivo,
+				// o que ya se hubiera intentado recuperar esta misma sesión)
+				clearAuth(this.accountId, this.authDir, { keep: !removed && !this.restoredAuth })
+				this.restoredAuth = false
 				this.forgetKeys()
 				markUnlinked(this.accountId)
 				// La próxima vez que se vincule, recibe otro dispositivo
@@ -949,7 +957,15 @@ export class Session {
 		if (!digits) throw new Error('Número inválido')
 		if (!this.sock || this.status !== 'qr') throw new Error('La cuenta debe estar esperando vinculación')
 		if (this.sock.authState.creds.registered) throw new Error('La cuenta ya está vinculada')
-		return this.sock.requestPairingCode(digits)
+		try {
+			return await this.sock.requestPairingCode(digits)
+		} catch (e) {
+			const why = `${e?.message || ''} ${JSON.stringify(e?.data || '')}`
+			note(this.accountId, 'pairing-error', why.slice(0, 300))
+			if (/rate|overlimit|429/i.test(why)) throw new Error('WhatsApp pidió esperar antes de dar otro código. Intenta en unos minutos o vincula con el QR.')
+			if (e?.output?.statusCode === 408 || /timed? ?out/i.test(why)) throw new Error('WhatsApp no respondió a tiempo. Intenta otra vez.')
+			throw new Error('WhatsApp no aceptó la solicitud del código. Revisa el número (con lada del país) o vincula con el QR.')
+		}
 	}
 
 	requireSocket() {
@@ -1452,6 +1468,19 @@ export class SessionManager extends EventEmitter {
 		return s
 	}
 
+	/** Vuelve a usar la sesión que WhatsApp cerró sola (sin escanear el QR). Si de verdad se desvinculó, no conecta */
+	async restoreSession(accountId) {
+		const s = this.sessions.get(accountId)
+		if (s?.sock || (s && s.status !== 'logged_out')) throw new Error('Solo se puede con un número desvinculado (sin QR abierto)')
+		const a = restoreAuth(accountId)
+		db.prepare('UPDATE accounts SET device = ?, linked_at = ? WHERE id = ?').run(a.device, a.linked_at, accountId)
+		note(accountId, 'auth-restored', new Date(a.archived_at).toISOString())
+		if (s) { s.restoredAuth = true; s.loggedOutRetries = 0 }
+		const started = await this.start(accountId)
+		started.restoredAuth = true
+		return started
+	}
+
 	/** Borra los chats, mensajes y archivos de un número (la cuenta se conserva) */
 	clearChats(accountId) {
 		db.transaction(() => {
@@ -1486,6 +1515,7 @@ export class SessionManager extends EventEmitter {
 			info.restAllow = a.rest_allow || 0
 			info.dailyManual = a.daily_manual || 0
 			if (a.blocked_at) info.blocked = { since: a.blocked_at, next: a.blocked_next || null, checks: a.blocked_checks || 0, checking: Boolean(s?.probing) }
+			if (info.status === 'logged_out') { try { const ar = archivedAuth(id); if (ar) info.canRestore = ar.archived_at } catch {} }
 		}
 		if (a.kind === 'cloud') {
 			const cfg = JSON.parse(a.cloud || '{}')

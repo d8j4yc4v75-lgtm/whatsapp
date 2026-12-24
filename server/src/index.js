@@ -272,6 +272,15 @@ app.post('/api/accounts/:id/pairing-code', route(async req => {
 	return { code }
 }))
 
+// Vuelve a usar la sesión que WhatsApp cerró sola, sin escanear el QR (si de verdad se desvinculó, no conecta)
+app.post('/api/accounts/:id/restore-session', route(async req => {
+	const id = accountParam(req)
+	await manager.restoreSession(id)
+	const info = manager.accountInfo(id)
+	manager.emit('event', { type: 'account.update', data: info })
+	return info
+}))
+
 app.post('/api/accounts/:id/logout', route(async req => {
 	const id = accountParam(req)
 	await manager.get(id).logout()

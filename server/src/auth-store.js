@@ -14,14 +14,38 @@ CREATE TABLE IF NOT EXISTS auth_keys (
   value TEXT NOT NULL,
   PRIMARY KEY (account_id, type, id)
 );
+-- Llaves de un número que WhatsApp desvinculó solo: se guardan unos días por si fue un error y se puede recuperar sin QR
+CREATE TABLE IF NOT EXISTS auth_keys_archive (
+  account_id INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  id TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (account_id, type, id)
+);
+CREATE TABLE IF NOT EXISTS auth_archive (
+  account_id INTEGER PRIMARY KEY,
+  archived_at INTEGER NOT NULL,
+  device TEXT,
+  linked_at INTEGER
+);
 `)
+
+const ARCHIVE_DAYS = 7
 
 const q = {
 	get: db.prepare('SELECT value FROM auth_keys WHERE account_id = ? AND type = ? AND id = ?'),
 	set: db.prepare('INSERT OR REPLACE INTO auth_keys (account_id, type, id, value) VALUES (?, ?, ?, ?)'),
 	del: db.prepare('DELETE FROM auth_keys WHERE account_id = ? AND type = ? AND id = ?'),
 	clear: db.prepare('DELETE FROM auth_keys WHERE account_id = ?'),
-	hasCreds: db.prepare("SELECT 1 FROM auth_keys WHERE account_id = ? AND type = 'creds' AND id = 'creds'")
+	hasCreds: db.prepare("SELECT 1 FROM auth_keys WHERE account_id = ? AND type = 'creds' AND id = 'creds'"),
+	creds: db.prepare("SELECT value FROM auth_keys WHERE account_id = ? AND type = 'creds' AND id = 'creds'"),
+	ids: db.prepare('SELECT id FROM auth_keys WHERE account_id = ? AND type = ?').pluck(),
+	archive: db.prepare("INSERT INTO auth_keys_archive (account_id, type, id, value) SELECT account_id, type, id, value FROM auth_keys WHERE account_id = ? AND type != 'message-secret'"),
+	getArchive: db.prepare('SELECT * FROM auth_archive WHERE account_id = ?'),
+	unarchive: db.prepare('INSERT INTO auth_keys (account_id, type, id, value) SELECT account_id, type, id, value FROM auth_keys_archive WHERE account_id = ?'),
+	dropArchive: db.prepare('DELETE FROM auth_keys_archive WHERE account_id = ?'),
+	dropArchiveMeta: db.prepare('DELETE FROM auth_archive WHERE account_id = ?'),
+	oldArchives: db.prepare('SELECT account_id FROM auth_archive WHERE archived_at < ?').pluck()
 }
 
 // Mismo nombre de archivo que usaba useMultiFileAuthState
@@ -31,9 +55,58 @@ export function hasAuth(accountId, folder) {
 	return Boolean(q.hasCreds.get(accountId)) || fs.existsSync(path.join(folder, 'creds.json'))
 }
 
-export function clearAuth(accountId, folder) {
-	q.clear.run(accountId)
+/**
+ * Borra la vinculación. Con `keep` (WhatsApp cerró la sesión sin que tú lo pidieras) las llaves se guardan aparte
+ * unos días: si fue un error, «Recuperar la sesión anterior» la vuelve a usar sin escanear el QR.
+ */
+export function clearAuth(accountId, folder, { keep = false } = {}) {
+	db.transaction(() => {
+		q.dropArchive.run(accountId)
+		q.dropArchiveMeta.run(accountId)
+		if (keep && q.hasCreds.get(accountId)) {
+			q.archive.run(accountId)
+			// (se prepara aquí: esas columnas de «accounts» las agregan otros módulos al arrancar)
+			db.prepare('INSERT INTO auth_archive (account_id, archived_at, device, linked_at) SELECT id, ?, device, linked_at FROM accounts WHERE id = ?').run(Date.now(), accountId)
+		}
+		q.clear.run(accountId)
+	})()
 	fs.rmSync(folder, { recursive: true, force: true })
+}
+
+/** Sesión guardada de un número que WhatsApp desvinculó solo (null si no hay o ya pasó el plazo) */
+export function archivedAuth(accountId) {
+	const a = q.getArchive.get(accountId)
+	if (!a) return null
+	if (Date.now() - a.archived_at > ARCHIVE_DAYS * 864e5) { dropArchive(accountId); return null }
+	return a
+}
+
+function dropArchive(accountId) {
+	db.transaction(() => { q.dropArchive.run(accountId); q.dropArchiveMeta.run(accountId) })()
+}
+
+/** Vuelve a poner las llaves guardadas. Devuelve el dispositivo y la fecha de vinculación que tenía */
+export function restoreAuth(accountId) {
+	return db.transaction(() => {
+		const a = archivedAuth(accountId)
+		if (!a) throw new Error('Ya no hay una sesión guardada de este número')
+		const cur = q.creds.get(accountId)
+		let registered = false
+		try { registered = Boolean(cur && JSON.parse(cur.value).registered) } catch {}
+		if (registered) throw new Error('Este número ya se vinculó otra vez')
+		q.clear.run(accountId)
+		q.unarchive.run(accountId)
+		q.dropArchive.run(accountId)
+		q.dropArchiveMeta.run(accountId)
+		return a
+	})()
+}
+
+/** Quita las sesiones guardadas que ya pasaron el plazo */
+export function purgeArchives() {
+	const old = q.oldArchives.all(Date.now() - ARCHIVE_DAYS * 864e5)
+	for (const id of old) dropArchive(id)
+	return old.length
 }
 
 export function useSqliteAuthState(accountId, folder) {
@@ -101,6 +174,11 @@ export function useSqliteAuthState(accountId, folder) {
 							try { saveLidMapping(lid, pn) } catch {}
 						}
 					}
+				},
+				// La librería lista ids para borrar secretos de chats eliminados y para migrar sesiones a LID.
+				// Se leen todos de una vez: la conexión a la base es compartida y no puede quedar ocupada entre esperas.
+				listIds: async function* (type) {
+					for (const id of q.ids.all(accountId, type)) yield id
 				}
 			}
 		},

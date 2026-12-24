@@ -3,6 +3,7 @@ import path from 'node:path'
 import { db } from './db.js'
 import { DATA_DIR } from './config.js'
 import { MEDIA_DIR, note } from './sessions.js'
+import { purgeArchives } from './auth-store.js'
 
 // Mantiene el disco con espacio: si se llena, WhatsApp no puede guardar sus llaves y las sesiones se caen
 const AUTH_DIR = path.join(DATA_DIR, 'auth')
@@ -121,6 +122,17 @@ function pruneChats() {
 	return old.length
 }
 
+// La librería guarda una llave pequeña por cada mensaje (sirve para leer reacciones y votos de ese mensaje).
+// Las de más de 90 días se borran (una vez al día, en tandas) para que no crezca la base sin fin.
+let secretsAt = 0
+function pruneSecrets() {
+	if (Date.now() - secretsAt < 864e5) return 0
+	secretsAt = Date.now()
+	const cut = Math.floor(Date.now() / 1000) - 90 * 86400
+	return db.prepare(`DELETE FROM auth_keys WHERE rowid IN (SELECT rowid FROM auth_keys
+		WHERE type = 'message-secret' AND json_extract(value, '$.timestampS') < ? LIMIT 50000)`).run(cut).changes
+}
+
 export function cleanup() {
 	try {
 		// Copias de sesiones cerradas que guardaban versiones anteriores
@@ -134,6 +146,8 @@ export function cleanup() {
 		if (freeRatio() < 0.1) removed += pruneMedia(0)
 		const chats = pruneChats()
 		if (chats) note(null, 'cleanup', `chats ${chats}`)
+		try { const n = pruneSecrets(); if (n) note(null, 'cleanup', `secretos ${n}`) } catch (e) { note(null, 'cleanup-error', `secretos: ${e.message}`) }
+		try { const n = purgeArchives(); if (n) note(null, 'cleanup', `sesiones guardadas ${n}`) } catch (e) { note(null, 'cleanup-error', `sesiones guardadas: ${e.message}`) }
 		db.pragma('wal_checkpoint(TRUNCATE)')
 		if (removed) note(null, 'cleanup', `media ${removed}`)
 	} catch (e) {

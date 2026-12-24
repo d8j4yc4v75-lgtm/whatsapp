@@ -3198,12 +3198,13 @@ function renderAccount(id, full) {
 
 	const actions = []
 	const actionsEl = $('#ac-actions')
+	if (a.status === 'logged_out' && a.canRestore) actions.push(`<button class="btn" data-act="ac-restore">Recuperar la sesión anterior (sin QR)</button><p class="hint">Se guardó cuando WhatsApp la cerró (${new Date(a.canRestore).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}). Si fue un error, vuelve a conectar sin escanear nada; si de verdad se desvinculó, no conectará y tendrás que vincularlo otra vez.</p>`)
 	if (a.status === 'logged_out' || a.status === 'disconnected') actions.push('<button class="btn" data-act="ac-connect">Vincular este WhatsApp</button>')
 	if (['logged_out', 'disconnected', 'blocked'].includes(a.status)) actions.push('<button class="btn danger" data-act="ac-clear">Borrar los chats y archivos de este número</button>')
 	if (a.status === 'blocked') actions.push(`<button class="btn" data-act="ac-connect">Revisar ahora (un intento)</button>${a.blocked ? `<p class="hint">Bloqueado desde ${new Date(a.blocked.since).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · revisado ${a.blocked.checks} ${a.blocked.checks === 1 ? 'vez' : 'veces'}${a.blocked.next ? ` · se revisa solo el ${new Date(a.blocked.next).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ' · ya no se revisa solo'}</p>` : ''}`)
 	if (a.status === 'connected') actions.push('<button class="btn danger" data-act="ac-logout">Cerrar sesión</button>')
 	actions.push('<button class="btn danger" data-act="ac-delete">Eliminar cuenta</button>')
-	const sig = a.status + (a.blocked ? `:${a.blocked.next}:${a.blocked.checks}:${a.blocked.checking}` : '')
+	const sig = a.status + (a.blocked ? `:${a.blocked.next}:${a.blocked.checks}:${a.blocked.checking}` : '') + (a.canRestore ? `:r${a.canRestore}` : '')
 	if (actionsEl.dataset.sig !== sig) {
 		actionsEl.dataset.sig = sig
 		actionsEl.innerHTML = actions.join('')
@@ -3221,6 +3222,11 @@ async function accountAction(act) {
 			render()
 		} else if (act === 'ac-connect') {
 			Object.assign(account(id), await api('POST', `/accounts/${id}/connect`))
+			render()
+		} else if (act === 'ac-restore') {
+			const acc = Object.assign(account(id), await api('POST', `/accounts/${id}/restore-session`))
+			delete acc.canRestore
+			toast('Conectando con la sesión anterior…')
 			render()
 		} else if (act === 'ac-logout') {
 			if (!confirm('¿Cerrar la sesión de este WhatsApp?')) return
@@ -4789,7 +4795,7 @@ document.addEventListener('click', async e => {
 		case 'cl-save': case 'tpl-refresh': case 'tpl-create':
 			e.preventDefault()
 			return accountAction(act)
-		case 'ac-save': case 'ac-connect': case 'ac-logout': case 'ac-delete': case 'ac-pair':
+		case 'ac-save': case 'ac-connect': case 'ac-restore': case 'ac-logout': case 'ac-delete': case 'ac-pair':
 			return accountAction(act)
 		case 'warmup-toggle': {
 			try { renderWarmupBox(await api('POST', '/warmup', { ...warmupBody(), enabled: !(S.warmup?.enabled) })) }

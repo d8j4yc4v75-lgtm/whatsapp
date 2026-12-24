@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@cacheable/node-cache": "^1.7.6",
-    "baileys": "7.0.0-rc14",
+    "baileys": "7.3.0",
     "better-sqlite3": "^13.0.3",
     "express": "^5.1.0",
     "https-proxy-agent": "^7.0.6",
@@ -21,8 +21,14 @@
     "pino": "^9.7.0",
     "qrcode": "^1.5.4",
     "read-excel-file": "^6.0.3",
+    "sharp": "^0.35.5",
     "socks-proxy-agent": "^8.0.5",
     "web-push": "^3.6.7",
     "ws": "^8.18.3"
+  },
+  "overrides": {
+    "baileys": {
+      "better-sqlite3": "$better-sqlite3"
+    }
   }
 }
