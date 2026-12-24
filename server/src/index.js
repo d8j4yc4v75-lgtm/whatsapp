@@ -6,7 +6,7 @@ import multer from 'multer'
 import { WebSocketServer } from 'ws'
 import { db } from './db.js'
 import { API_TOKEN, PORT, DATA_DIR } from './config.js'
-import { SessionManager, diag, inStats, note, accountHistory, normalizeProxy } from './sessions.js'
+import { fold, SessionManager, diag, inStats, note, accountHistory, normalizeProxy } from './sessions.js'
 import { proxyState, saveProxyConfig, checkAll, ensureAssigned, startProxyMonitor } from './proxies.js'
 import { protectionStatus, saveProtection, endWave } from './bans.js'
 import { VAPID_PUBLIC_KEY, saveSubscription, sendPush } from './push.js'
@@ -17,6 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { hasFfmpeg, toM4a, toMp4, toOpus } from './ffmpeg.js'
+import { smallCopy } from './thumbs.js'
 import { CloudSession, validSignature, webhookVerifyToken } from './cloud.js'
 import { CampaignRunner } from './campaigns.js'
 import { WarmupManager, library as warmupLibrary } from './warmup.js'
@@ -441,7 +442,26 @@ app.put('/api/conversations/:key/optout', route(req => {
 
 app.get('/api/conversations/:key/messages', route(req => {
 	const { accountId, jid } = convKey(req.params.key)
+	// «from» trae todo desde un mensaje viejo (y unos anteriores) hasta donde ya tiene la app, sin dejar huecos
+	if (req.query.from) return manager.messagesFrom(accountId, jid, String(req.query.from), req.query.before)
 	return manager.messages(accountId, jid, { before: req.query.before, limit: Math.min(200, Number(req.query.limit) || 50) })
+}))
+
+app.get('/api/conversations/:key/search', route(req => {
+	const { accountId, jid } = convKey(req.params.key)
+	return manager.searchChat(accountId, jid, String(req.query.q || ''))
+}))
+app.put('/api/conversations/:key/pin', route(req => {
+	const { accountId, jid } = convKey(req.params.key)
+	return manager.setPinned(accountId, jid, Boolean(req.body.pinned))
+}))
+// Marcar como no leído (para acordarte de contestarlo)
+app.post('/api/conversations/:key/unread', route(req => {
+	const { accountId, jid } = convKey(req.params.key)
+	db.prepare('UPDATE chats SET unread = MAX(unread, 1) WHERE account_id = ? AND jid = ?').run(accountId, jid)
+	const conv = manager.conversation(accountId, jid)
+	manager.emit('event', { type: 'conversation.update', data: conv })
+	return conv
 }))
 
 app.post('/api/conversations/:key/read', route(async req => {
@@ -572,15 +592,24 @@ app.get('/api/warmup/media/:name', (req, res) => {
 })
 
 // ---- Buscar dentro de los mensajes ----
+// Busca en todos los mensajes sin importar mayúsculas ni acentos: SQLite filtra (con «_» en las letras que pueden llevar
+// acento) y aquí se confirma
 app.get('/api/search', route(req => {
 	const q = String(req.query.q || '').trim()
 	if (q.length < 3) return []
-	const rows = db.prepare(`
+	const want = fold(q)
+	const like = '%' + want.replace(/[\\%_]/g, '\\$&').replace(/[aeiounc]/g, '_') + '%'
+	const rows = []
+	let seen = 0
+	for (const m of db.prepare(`
 		SELECT m.account_id, m.jid, m.id, m.text, m.ts, m.from_me FROM messages m
-		WHERE m.text LIKE ? ESCAPE '\\' AND m.jid NOT LIKE '%@g.us' ORDER BY m.ts DESC LIMIT 40`).all('%' + q.replace(/[\\%_]/g, '\\$&') + '%')
+		WHERE m.text LIKE ? ESCAPE '\\' AND m.jid NOT LIKE '%@g.us' ORDER BY m.ts DESC`).iterate(like)) {
+		if (fold(m.text).includes(want)) rows.push(m)
+		if (rows.length >= 40 || ++seen > 30000) break
+	}
 	return rows.map(r => {
 		const c = manager.conversation(r.account_id, r.jid)
-		return { key: `${r.account_id}:${r.jid}`, accountId: r.account_id, phone: r.jid.split('@')[0], name: c?.name || null, text: r.text, ts: r.ts, fromMe: Boolean(r.from_me) }
+		return { key: `${r.account_id}:${r.jid}`, id: r.id, accountId: r.account_id, phone: r.jid.split('@')[0], name: c?.name || null, text: r.text, ts: r.ts, fromMe: Boolean(r.from_me) }
 	})
 }))
 
@@ -726,13 +755,15 @@ async function sendOnce(accountId, id, send) {
 	return sending.get(key)
 }
 
+const sendOpts = (req, messageId) => ({ ...(messageId ? { messageId } : {}), ...(req.body.quote ? { quoteId: String(req.body.quote) } : {}) })
+
 app.post('/api/send', route(async req => {
 	const accountId = accountParam(req)
 	const text = String(req.body.text || '').trim()
 	if (!text) throw new Error('El mensaje está vacío')
 	return sendOnce(accountId, req.body.id, async messageId => {
 		const jid = req.body.jid || await manager.resolvePhone(accountId, req.body.phone)
-		return manager.get(accountId).send(jid, { text }, null, messageId ? { messageId } : undefined)
+		return manager.get(accountId).send(jid, { text }, null, sendOpts(req, messageId))
 	})
 }))
 
@@ -763,7 +794,7 @@ app.post('/api/send-media', upload.single('file'), route(async req => {
 				content = { audio: file.buffer, mimetype: mime, ptt: false }
 			}
 		} else content = { document: file.buffer, mimetype: mime, fileName, caption }
-		return manager.get(accountId).send(jid, content, { buffer: file.buffer, mime, fileName }, messageId ? { messageId } : undefined)
+		return manager.get(accountId).send(jid, content, { buffer: file.buffer, mime, fileName }, sendOpts(req, messageId))
 	})
 }))
 
@@ -773,6 +804,7 @@ const baileysSession = req => {
 	if (!s.editMessage) throw new Error('Esto no está disponible en cuentas de la API oficial')
 	return s
 }
+app.post('/api/messages/:id/:msgId/react', route(req => manager.get(accountParam(req)).react(req.params.msgId, req.body.emoji)))
 app.post('/api/messages/:id/:msgId/edit', route(req => baileysSession(req).editMessage(req.params.msgId, req.body.text)))
 app.post('/api/messages/:id/:msgId/delete', route(req => baileysSession(req).deleteForEveryone(req.params.msgId)))
 app.post('/api/messages/:id/:msgId/resend', route(req => baileysSession(req).resendSame(req.params.msgId)))
@@ -809,6 +841,12 @@ app.get('/api/media/:id/:msgId', route(async (req, res) => {
 	const mime = row.media_mime?.split(';')[0] || 'application/octet-stream'
 	// Una foto, audio o video ya no cambia: el teléfono lo guarda y no lo vuelve a pedir
 	const keep = { maxAge: '365d', immutable: true, headers: { 'Cache-Control': 'private, max-age=31536000, immutable' } }
+	// En el chat se pide la copia ligera (o la portada, si es video)
+	if (req.query.s && (row.type === 'image' || row.type === 'video')) {
+		const small = await smallCopy(row.media_path, row.type)
+		if (small) return res.type(small.type).set('Cache-Control', keep.headers['Cache-Control']).send(small.data)
+		if (row.type === 'video') throw Object.assign(new Error('Sin portada'), { status: 415 })
+	}
 	if (req.query.format === 'm4a' && mime === 'audio/ogg' && await hasFfmpeg()) {
 		return res.type('audio/mp4').sendFile(await toM4a(row.media_path), keep)
 	}

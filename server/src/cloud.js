@@ -204,10 +204,12 @@ export class CloudSession {
 		return String(jid).split('@')[0]
 	}
 
-	async send(jid, content, localMedia) {
+	async send(jid, content, localMedia, { quoteId } = {}) {
 		const to = this.toFromJid(jid)
+		const reply = quoteId && stmt.getMessage.get(this.accountId, quoteId) ? { context: { message_id: quoteId } } : {}
 		if (content.text) {
-			const { id } = await this.sendPayload(to, { type: 'text', text: { body: content.text, preview_url: true } }, { type: 'text', text: content.text })
+			const { id } = await this.sendPayload(to, { ...reply, type: 'text', text: { body: content.text, preview_url: true } }, { type: 'text', text: content.text })
+			this.quote(id, quoteId)
 			return this.manager.formatMessage(stmt.getMessage.get(this.accountId, id))
 		}
 		if (content.location) {
@@ -231,13 +233,40 @@ export class CloudSession {
 		const media = { id: mediaId }
 		if (content.caption && kind !== 'audio') media.caption = content.caption
 		if (kind === 'document') media.filename = content.fileName || localMedia?.fileName
-		const { id } = await this.sendPayload(to, { type: kind, [kind]: media }, {
+		const { id } = await this.sendPayload(to, { ...reply, type: kind, [kind]: media }, {
 			type: kind, text: content.caption, mime, fileName: kind === 'document' ? media.filename : null
 		})
+		this.quote(id, quoteId)
 		if (localMedia) {
 			const file = this.writeMedia(id, localMedia.buffer, localMedia.mime, localMedia.fileName)
 			stmt.setMedia.run(file, this.accountId, id)
 		}
+		return this.manager.formatMessage(stmt.getMessage.get(this.accountId, id))
+	}
+
+	/** Guarda a qué mensaje responde este otro */
+	quote(id, quoteId) {
+		const o = quoteId ? stmt.getMessage.get(this.accountId, quoteId) : null
+		if (o) stmt.setQuoted.run(JSON.stringify({ id: o.id, me: Boolean(o.from_me), type: o.type, text: (o.text || '').slice(0, 300) || null, file: o.file_name || undefined }), this.accountId, id)
+	}
+
+	/** Reacción (del cliente o tuya) a un mensaje; vacía = la quitó */
+	reacted(id, who, emoji) {
+		const row = stmt.getMessage.get(this.accountId, id)
+		if (!row) return
+		let map = {}
+		try { map = JSON.parse(row.reactions || '{}') } catch {}
+		if (emoji) map[who] = emoji
+		else delete map[who]
+		stmt.setReactions.run(Object.keys(map).length ? JSON.stringify(map) : null, this.accountId, id)
+		this.manager.emit('event', { type: 'message', data: { ...this.manager.formatMessage(stmt.getMessage.get(this.accountId, id)), silent: true, reaction: true } })
+	}
+	async react(id, emoji) {
+		const row = stmt.getMessage.get(this.accountId, id)
+		if (!row) throw new Error('No se encontró el mensaje')
+		this.requireSocket()
+		await this.graph(`${this.config.phoneNumberId}/messages`, { method: 'POST', body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: this.toFromJid(row.jid), type: 'reaction', reaction: { message_id: id, emoji: emoji || '' } } })
+		this.reacted(id, 'me', emoji)
 		return this.manager.formatMessage(stmt.getMessage.get(this.accountId, id))
 	}
 
@@ -298,7 +327,7 @@ export class CloudSession {
 			case 'contacts': text = `👤 ${m.contacts?.[0]?.name?.formatted_name || 'Contacto'}`; type = 'contact'; break
 			case 'button': text = m.button?.text; break
 			case 'interactive': text = m.interactive?.button_reply?.title || m.interactive?.list_reply?.title; break
-			case 'reaction': return
+			case 'reaction': return this.reacted(m.reaction?.message_id, jid, m.reaction?.emoji)
 			default: text = '(Mensaje no compatible)'
 		}
 		const row = {
@@ -306,7 +335,7 @@ export class CloudSession {
 			sender: jid, sender_name: name || null, ts: Number(m.timestamp) * 1000 || Date.now(),
 			type, text, media_mime: mime, file_name: fileName, status: 0, raw
 		}
-		if (this.saveRow(row, true)) {
+		if (this.saveRow(row, true, m.context?.id)) {
 			if (raw && ['image', 'audio', 'sticker'].includes(type)) this.downloadMedia(m.id).catch(() => {})
 		}
 	}
@@ -328,8 +357,9 @@ export class CloudSession {
 		if (row) this.manager.emit('event', { type: 'message', data: this.manager.formatMessage(row) })
 	}
 
-	saveRow(row, live) {
+	saveRow(row, live, quoteId) {
 		const inserted = stmt.insertMessage.run(row).changes > 0
+		if (inserted && quoteId) this.quote(row.id, quoteId)
 		stmt.upsertChat.run({ account_id: this.accountId, jid: row.jid, name: null, unread: inserted && live ? 1 : 0, last_ts: row.ts })
 		if (!inserted) return false
 		this.manager.emit('event', { type: 'message', data: this.manager.formatMessage(stmt.getMessage.get(this.accountId, row.id)) })

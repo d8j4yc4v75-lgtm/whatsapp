@@ -182,3 +182,11 @@ for (const sql of [
 	'ALTER TABLE reminders ADD COLUMN result TEXT',
 	'ALTER TABLE reminders ADD COLUMN done_at INTEGER'
 ]) { try { db.exec(sql) } catch {} }
+
+// Mensaje al que se responde, reacciones y chats fijados
+for (const sql of [
+	'ALTER TABLE messages ADD COLUMN quoted TEXT',
+	'ALTER TABLE messages ADD COLUMN reactions TEXT',
+	'ALTER TABLE chats ADD COLUMN pinned INTEGER',
+	'ALTER TABLE chats ADD COLUMN reaction TEXT'
+]) { try { db.exec(sql) } catch {} }

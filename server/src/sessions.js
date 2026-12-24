@@ -130,6 +130,8 @@ export function accountHistory(accountId, limit = 60) {
 	return db.prepare('SELECT at, event, detail FROM account_events WHERE account_id = ? ORDER BY id DESC LIMIT ?').all(accountId, limit)
 }
 
+/** Texto sin acentos ni mayúsculas, para buscar */
+export const fold = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 const toMs = ts => (ts ? Number(ts) * 1000 : Date.now())
 const safe = s => String(s).replace(/[^A-Za-z0-9_-]/g, '_')
 
@@ -152,6 +154,9 @@ export const stmt = {
 	setText: db.prepare('UPDATE messages SET text = ?, edited = 1 WHERE account_id = ? AND id = ?'),
 	setDeleted: db.prepare('UPDATE messages SET deleted = 1, text = NULL WHERE account_id = ? AND id = ?'),
 	getMessage: db.prepare('SELECT * FROM messages WHERE account_id = ? AND id = ?'),
+	setQuoted: db.prepare('UPDATE messages SET quoted = ? WHERE account_id = ? AND id = ?'),
+	setReactions: db.prepare('UPDATE messages SET reactions = ? WHERE account_id = ? AND id = ?'),
+	setChatReaction: db.prepare('UPDATE chats SET reaction = ?, last_ts = MAX(last_ts, ?) WHERE account_id = ? AND jid = ?'),
 	upsertContact: db.prepare(`
 		INSERT INTO contacts (jid, name, notify) VALUES (@jid, @name, @notify)
 		ON CONFLICT (jid) DO UPDATE SET
@@ -267,6 +272,25 @@ function describe(content) {
 		default:
 			return null
 	}
+}
+
+/** Mensaje al que responde este otro (lo que se ve arriba del texto): su id, quién lo escribió y qué decía */
+function quotedOf(content) {
+	const type = getContentType(content)
+	const ctx = type && typeof content[type] === 'object' ? content[type]?.contextInfo : null
+	if (!ctx?.stanzaId || !ctx.quotedMessage) return null
+	const q = unwrapMsg(ctx.quotedMessage)
+	const d = q ? describe(q) : null
+	return { id: ctx.stanzaId, participant: ctx.participant || null, type: d?.type || 'text', text: d?.text ? String(d.text).slice(0, 300) : null, file: d?.file_name || undefined }
+}
+
+const parse = (t, or = null) => { try { return t ? JSON.parse(t) : or } catch { return or } }
+/** Medidas, duración y forma de la onda de un archivo (sin leer todo el mensaje original) */
+function mediaFacts(r) {
+	if (!r.raw || !['image', 'video', 'sticker', 'audio'].includes(r.type)) return null
+	const num = k => { const m = new RegExp(`"${k}":(\\d+)`).exec(r.raw); return m ? Number(m[1]) : undefined }
+	if (r.type === 'audio') return { secs: num('seconds'), wave: /"waveform":\{"type":"Buffer","data":"([A-Za-z0-9+/=]{4,200})"/.exec(r.raw)?.[1] }
+	return { w: num('width'), h: num('height'), secs: r.type === 'video' ? num('seconds') : undefined }
 }
 
 export function preview(row) {
@@ -828,6 +852,8 @@ export class Session {
 		if (proto && (proto.type === 0 || proto.type === 'REVOKE') && proto.key?.id) return this.applyRevoke(proto.key.id)
 		if (proto) return
 
+		if (content.reactionMessage) return this.applyReaction(content.reactionMessage, key, toMs(m.messageTimestamp), live, m.pushName)
+
 		const d = describe(content)
 		if (!d) return
 
@@ -880,6 +906,10 @@ export class Session {
 			last_ts: ts
 		})
 		if (!inserted) return
+		const quoted = quotedOf(content)
+		if (quoted) this.saveQuoted(key.id, quoted)
+		// Las reacciones del historial vienen dentro del mismo mensaje
+		for (const r of m.reactions || []) this.applyReaction({ key, text: r.text }, r.key || {}, toMs(m.messageTimestamp), false)
 		if (internal) stmt.archiveChat.run(this.accountId, jid)
 		// Si contestaste (desde la app o el teléfono), el chat ya está leído
 		if (fromMe) stmt.setChatUnread.run(0, this.accountId, jid)
@@ -913,6 +943,65 @@ export class Session {
 				badge: this.manager.totalUnread()
 			})
 		}
+	}
+
+	saveQuoted(id, q) {
+		const orig = stmt.getMessage.get(this.accountId, q.id)
+		const phone = String(stmt.getAccount.get(this.accountId)?.phone || '')
+		const who = q.participant ? canonicalJid(q.participant) : null
+		const me = orig ? Boolean(orig.from_me) : Boolean(phone && who?.split('@')[0] === phone)
+		const name = orig?.sender_name || (who && isPnUser(who) ? null : undefined)
+		stmt.setQuoted.run(JSON.stringify({ id: q.id, me, who: me ? undefined : who || undefined, name: name || undefined, type: q.type, text: q.text, file: q.file }), this.accountId, id)
+	}
+
+	/** Reacción a un mensaje (👍, ❤️…): se guarda junto al mensaje; vacía = la quitaron */
+	applyReaction(r, key, ts, live, pushName) {
+		const row = r?.key?.id ? stmt.getMessage.get(this.accountId, r.key.id) : null
+		if (!row || row.deleted) return
+		const isGroup = isJidGroup(row.jid)
+		const who = key.fromMe ? 'me' : isGroup ? canonicalJid(key.participant, key.participantAlt) || 'x' : row.jid
+		const map = parse(row.reactions, {}), emoji = String(r.text || '').slice(0, 16)
+		if ((map[who] || '') === emoji) return
+		if (emoji) map[who] = emoji
+		else delete map[who]
+		stmt.setReactions.run(Object.keys(map).length ? JSON.stringify(map) : null, this.accountId, row.id)
+		const out = this.manager.formatMessage(stmt.getMessage.get(this.accountId, row.id))
+		out.silent = true
+		out.reaction = true
+		this.manager.emit('event', { type: 'message', data: out })
+		if (!live || isOwnJid(row.jid)) return
+		// En la lista de chats sale como en WhatsApp: «Reaccionó con 👍 a: …»
+		const old = parse(db.prepare('SELECT reaction FROM chats WHERE account_id = ? AND jid = ?').get(this.accountId, row.jid)?.reaction)
+		if (emoji) stmt.setChatReaction.run(JSON.stringify({ ts, emoji, id: row.id, me: who === 'me', text: preview(row).slice(0, 120) }), ts, this.accountId, row.jid)
+		else if (old?.id === row.id) stmt.setChatReaction.run(null, 0, this.accountId, row.jid)
+		const conv = this.manager.conversation(this.accountId, row.jid)
+		this.manager.emit('event', { type: 'conversation.update', data: conv })
+		if (emoji && who !== 'me' && row.from_me && !conv?.muted && !conv?.archived) sendPush({
+			title: chatTitle(conv, row.jid),
+			body: `${isGroup && pushName ? pushName + ' reaccionó' : 'Reaccionó'} con ${emoji} a: ${preview(row).slice(0, 120)}`,
+			jid: `${this.accountId}:${row.jid}`,
+			badge: this.manager.totalUnread()
+		})
+	}
+
+	async react(id, emoji) {
+		const sock = this.requireSocket()
+		const row = stmt.getMessage.get(this.accountId, id)
+		if (!row || row.deleted) throw new Error('No se encontró el mensaje')
+		const text = String(emoji || '').slice(0, 16)
+		await sock.sendMessage(row.remote_jid, { react: { text, key: { remoteJid: row.remote_jid, id, fromMe: Boolean(row.from_me), participant: row.participant || undefined } } })
+		this.applyReaction({ key: { id }, text }, { fromMe: true }, Date.now(), true)
+		return this.manager.formatMessage(stmt.getMessage.get(this.accountId, id))
+	}
+
+	/** Prepara el mensaje citado como lo pide WhatsApp (con el mismo chat al que se responde) */
+	quotedFor(jid, id) {
+		const row = stmt.getMessage.get(this.accountId, id)
+		if (!row || row.deleted || row.jid !== canonicalJid(jid)) return null
+		let message = null
+		try { if (row.raw) message = unwrapMsg(JSON.parse(row.raw, BufferJSON.reviver).message) } catch {}
+		if (!message) message = { conversation: row.text || preview(row) }
+		return { key: { remoteJid: jid, id, fromMe: Boolean(row.from_me), participant: isJidGroup(jid) ? row.participant || undefined : undefined }, message }
 	}
 
 	/** Descarga (o reutiliza) el archivo de un mensaje multimedia y devuelve la ruta local */
@@ -1021,8 +1110,10 @@ export class Session {
 		return this.manager.formatMessage(row)
 	}
 
-	async send(jid, content, localMedia, opts) {
+	async send(jid, content, localMedia, { quoteId, ...opts } = {}) {
 		const sock = this.requireSocket()
+		const quoted = quoteId ? this.quotedFor(jid, quoteId) : null
+		if (quoted) opts.quoted = quoted
 		let sent
 		try {
 			sent = await sock.sendMessage(jid, content, opts)
@@ -1557,7 +1648,10 @@ export class SessionManager extends EventEmitter {
 			edited: Boolean(r.edited),
 			intent: r.intent || null,
 			suggestion: r.suggestion || null,
-			deleted: Boolean(r.deleted)
+			deleted: Boolean(r.deleted),
+			quoted: r.deleted ? undefined : parse(r.quoted, undefined),
+			reactions: r.reactions && !r.deleted ? Object.entries(parse(r.reactions, {})).map(([who, e]) => ({ e, me: who === 'me' })) : undefined,
+			...mediaFacts(r)
 		}
 	}
 
@@ -1573,10 +1667,10 @@ export class SessionManager extends EventEmitter {
 			params.q = `%${q}%`
 		}
 		const rows = db.prepare(`
-			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
+			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.muted, c.pinned, c.reaction, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
 			FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 			WHERE ${where.join(' AND ')}
-			ORDER BY c.last_ts DESC, c.account_id, c.jid
+			ORDER BY c.pinned IS NULL, c.last_ts DESC, c.account_id, c.jid
 			LIMIT ${Number(limit) || 500} OFFSET ${Number(offset) || 0}`).all(params)
 		// Etiquetas, notas y recordatorios se leen una sola vez para toda la lista (antes: 5 consultas por chat)
 		const ctx = { labels: new Map(), notes: new Map(), reminders: new Map() }
@@ -1588,10 +1682,18 @@ export class SessionManager extends EventEmitter {
 
 	conversation(accountId, jid) {
 		const r = db.prepare(`
-			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
+			SELECT c.account_id, c.jid, c.last_ts, c.unread, c.archived, c.muted, c.pinned, c.reaction, c.avatar_url, COALESCE(ct.name, c.name, ct.notify) AS name, ct.name AS saved_name
 			FROM chats c LEFT JOIN contacts ct ON ct.jid = c.jid
 			WHERE c.account_id = ? AND c.jid = ?`).get(accountId, jid)
 		return r ? this.formatConversation(r) : null
+	}
+
+	// Fija un chat hasta arriba de la lista (solo en la app)
+	setPinned(accountId, jid, pinned) {
+		db.prepare('UPDATE chats SET pinned = ? WHERE account_id = ? AND jid = ?').run(pinned ? Date.now() : null, accountId, jid)
+		const conv = this.conversation(accountId, jid)
+		this.emit('event', { type: 'conversation.update', data: conv })
+		return conv
 	}
 
 	// Archiva / desarchiva una conversación
@@ -1675,6 +1777,7 @@ export class SessionManager extends EventEmitter {
 		const last = this.lastStmt.get(r.account_id, r.jid)
 		const labels = ctx ? (ctx.labels.get(key) || []) : db.prepare('SELECT label_id FROM conversation_labels WHERE jid = ?').all(key).map(l => l.label_id)
 		const note = ctx ? ctx.notes.get(key) : db.prepare('SELECT text FROM conversation_notes WHERE conv_key = ?').get(key)
+		const react = parse(r.reaction), reacted = react && react.ts >= (last?.ts || 0) ? react : null
 		const reminder = ctx ? ctx.reminders.get(key) : db.prepare('SELECT at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at LIMIT 1').get(key)
 		return {
 			key,
@@ -1687,13 +1790,15 @@ export class SessionManager extends EventEmitter {
 			lid: Boolean(isLidUser(r.jid)),
 			isGroup: Boolean(isJidGroup(r.jid)),
 			lastTs: Math.max(r.last_ts, last?.ts || 0),
-			lastText: preview(last),
+			lastText: reacted ? `${reacted.me ? 'Reaccionaste' : 'Reaccionó'} con ${reacted.emoji} a: ${reacted.text}` : preview(last),
+			reacted: Boolean(reacted),
 			lastFromMe: Boolean(last?.from_me),
 			lastId: last?.id || null,
 			lastStatus: last?.from_me ? (last.status ?? null) : null,
 			unread: r.unread || 0,
 			archived: Boolean(r.archived),
 			muted: Boolean(r.muted),
+			pinned: r.pinned || null,
 			hasAvatar: Boolean(r.avatar_url),
 			labelIds: labels,
 			note: note?.text || null,
@@ -1701,11 +1806,30 @@ export class SessionManager extends EventEmitter {
 		}
 	}
 
-	messages(accountId, jid, { before, limit = 50 } = {}) {
+	messages(accountId, jid, { before, since, limit = 50 } = {}) {
 		const rows = db.prepare(`
-			SELECT * FROM messages WHERE account_id = @accountId AND jid = @jid ${before ? 'AND ts < @before' : ''}
-			ORDER BY ts DESC LIMIT @limit`).all({ accountId, jid, before: Number(before) || 0, limit: Number(limit) })
+			SELECT * FROM messages WHERE account_id = @accountId AND jid = @jid ${before ? 'AND ts < @before' : ''} ${since ? 'AND ts >= @since' : ''}
+			ORDER BY ts DESC LIMIT @limit`).all({ accountId, jid, before: Number(before) || 0, since: Number(since) || 0, limit: Number(limit) })
 		return rows.reverse().map(r => this.formatMessage(r))
+	}
+
+	messagesFrom(accountId, jid, id, before) {
+		const row = stmt.getMessage.get(accountId, id)
+		if (!row || row.jid !== jid) return []
+		const since = db.prepare('SELECT MIN(ts) AS ts FROM (SELECT ts FROM messages WHERE account_id = ? AND jid = ? AND ts <= ? ORDER BY ts DESC LIMIT 25)').get(accountId, jid, row.ts).ts
+		return this.messages(accountId, jid, { before, since, limit: 5000 })
+	}
+
+	/** Busca dentro de un chat (sin importar mayúsculas ni acentos), del más nuevo al más viejo */
+	searchChat(accountId, jid, q) {
+		const want = fold(q)
+		if (!want) return []
+		const out = []
+		for (const r of db.prepare('SELECT id, ts, text, file_name FROM messages WHERE account_id = ? AND jid = ? AND deleted = 0 ORDER BY ts DESC').iterate(accountId, jid)) {
+			if (fold(`${r.text || ''} ${r.file_name || ''}`).includes(want)) out.push({ id: r.id, ts: r.ts })
+			if (out.length >= 500) break
+		}
+		return out
 	}
 
 	totalUnread() {
