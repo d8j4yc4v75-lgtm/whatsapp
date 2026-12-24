@@ -48,27 +48,56 @@ function parseCsv(text) {
 	})
 }
 
-/** Lee el archivo (xlsx o csv) y guarda los datos. mode: 'merge' (actualiza) o 'replace' (borra lo anterior) */
-export async function importClientData(buffer, fileName = '', mode = 'merge') {
+// Excel en Windows guarda los CSV con otra codificación: sin esto, las eñes y los acentos salían como signos raros
+const csvText = buffer => {
+	const text = buffer.toString('utf8').replace(/^\uFEFF/, '')
+	return text.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(buffer) : text
+}
+
+/** Lee un archivo (xlsx o csv): títulos, renglones y cuál columna es el teléfono y cuál el nombre */
+async function readTable(buffer, fileName, needHeads = true) {
 	if (!buffer?.length) throw new Error('Selecciona un archivo de Excel (.xlsx) o .csv')
 	let rows
-	if (/\.csv$|\.txt$/i.test(fileName)) rows = parseCsv(buffer.toString('utf8'))
+	if (/\.csv$|\.txt$/i.test(fileName)) rows = parseCsv(csvText(buffer))
 	else {
 		try { rows = await readXlsxFile(buffer) } catch { throw new Error('No se pudo leer el archivo. Guárdalo como Excel (.xlsx) o .csv') }
 	}
 	const start = rows.findIndex(r => r.some(v => cellText(v)))
 	if (start < 0) throw new Error('El archivo está vacío')
-	const heads = rows[start].map((v, i) => cellText(v) || `Columna ${i + 1}`)
-	const body = rows.slice(start + 1).filter(r => r.some(v => cellText(v)))
+	// Una lista puede venir sin títulos: si el primer renglón ya trae un teléfono, es un contacto
+	const bare = !needHeads && rows[start].some(v => phoneKey(cellText(v)))
+	const heads = rows[start].map((v, i) => (bare ? '' : cellText(v)) || `Columna ${i + 1}`)
+	const body = rows.slice(bare ? start : start + 1).filter(r => r.some(v => cellText(v)))
 	// Columna del teléfono: por su título o, si no, la que más parece teléfono
-	let phoneCol = heads.findIndex(h => PHONE_HEAD.test(norm(h)))
+	const score = heads.map((_, i) => body.slice(0, 50).filter(r => phoneKey(cellText(r[i]))).length)
+	let phoneCol = heads.findIndex((h, i) => PHONE_HEAD.test(norm(h)) && (needHeads || score[i]))
 	if (phoneCol < 0) {
-		const score = heads.map((_, i) => body.slice(0, 50).filter(r => phoneKey(r[i])).length)
 		const best = Math.max(...score)
 		phoneCol = best > 0 ? score.indexOf(best) : -1
 	}
 	if (phoneCol < 0) throw new Error('No encontré la columna del teléfono. Ponle de título «Teléfono» o «Celular».')
 	const nameCol = heads.findIndex((h, i) => i !== phoneCol && NAME_HEAD.test(norm(h)))
+	return { heads, body, phoneCol, nameCol }
+}
+
+/** Lista para un envío desde un Excel: el teléfono primero, luego el nombre y después las demás columnas */
+export async function readListFile(buffer, fileName = '') {
+	const { heads, body, phoneCol, nameCol } = await readTable(buffer, fileName, false)
+	if (body.length > 20000) throw new Error('Máximo 20,000 contactos por envío')
+	const used = heads.map((_, i) => i).filter(i => i !== phoneCol && i !== nameCol && body.some(r => cellText(r[i])))
+	const cols = [...(nameCol >= 0 ? [nameCol] : []), ...used].slice(0, 12)
+	const rows = [], bad = []
+	for (const r of body) {
+		const phone = cellText(r[phoneCol])
+		if (!phoneKey(phone)) { if (bad.length < 200) bad.push([phone || '(sin teléfono)', cellText(r[nameCol >= 0 ? nameCol : cols[0]])].filter(Boolean).join(' · ')); continue }
+		rows.push([phone, ...cols.map(i => cellText(r[i]).replace(/\s+/g, ' '))])
+	}
+	return { columns: cols.map(i => heads[i]), phoneColumn: heads[phoneCol], rows, bad, total: body.length }
+}
+
+/** Lee el archivo (xlsx o csv) y guarda los datos. mode: 'merge' (actualiza) o 'replace' (borra lo anterior) */
+export async function importClientData(buffer, fileName = '', mode = 'merge') {
+	const { heads, body, phoneCol, nameCol } = await readTable(buffer, fileName)
 	const now = Date.now()
 	let saved = 0, invalid = 0
 	const ins = db.prepare('INSERT OR REPLACE INTO client_data (phone, name, data, source, updated_at) VALUES (?, ?, ?, ?, ?)')

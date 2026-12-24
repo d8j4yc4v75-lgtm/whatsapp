@@ -1605,6 +1605,8 @@ export class SessionManager extends EventEmitter {
 			info.reserve = Boolean(a.reserve)
 			info.restAllow = a.rest_allow || 0
 			info.dailyManual = a.daily_manual || 0
+			// Envíos masivos que ya mandó en las últimas 24 h (lo que cuenta para su tope del día)
+			try { info.sentToday = (this.sent24 ||= db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE sent_by = ? AND status IN ('sent', 'failed') AND sent_at > ?")).get(id, Date.now() - 864e5).n } catch {}
 			if (a.blocked_at) info.blocked = { since: a.blocked_at, next: a.blocked_next || null, checks: a.blocked_checks || 0, checking: Boolean(s?.probing) }
 			if (info.status === 'logged_out') { try { const ar = archivedAuth(id); if (ar) info.canRestore = ar.archived_at } catch {} }
 		}
@@ -1833,7 +1835,7 @@ export class SessionManager extends EventEmitter {
 	}
 
 	totalUnread() {
-		return db.prepare('SELECT COALESCE(SUM(unread), 0) AS n FROM chats').get().n
+		return db.prepare('SELECT COUNT(*) AS n FROM chats WHERE unread > 0 AND archived = 0').get().n // chats sin leer, como el globo de WhatsApp
 	}
 
 	async markRead(accountId, jid) {

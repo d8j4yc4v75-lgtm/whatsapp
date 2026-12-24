@@ -193,6 +193,7 @@ export class CampaignRunner {
 		this.cursors = new Map()
 		this.lastBatch = new Map()
 		this.why = new Map()
+		this.etas = new Map()
 		// Los envíos terminados o cancelados hace más de un día se borran solos (con su lista)
 		this.purgeOld()
 		setInterval(() => this.purgeOld(), 3600000).unref?.()
@@ -347,7 +348,9 @@ export class CampaignRunner {
 			createdAt: c.created_at,
 			counts: { pending: counts.pending || 0, sent: counts.sent || 0, failed: counts.failed || 0, skipped: counts.skipped || 0, withChat, optout, read, replied },
 			// Cuándo sale el siguiente mensaje y desde qué número (modo seguro)
-			next: c.kind === 'safe' && c.status === 'running' ? this.nextSend(c) : null
+			next: c.kind === 'safe' && c.status === 'running' ? this.nextSend(c) : null,
+			// Más o menos cuándo termina, al ritmo que llevan sus números
+			eta: c.status === 'running' && counts.pending ? this.eta(c, counts.pending) : null
 		}
 	}
 
@@ -384,6 +387,7 @@ export class CampaignRunner {
 	remove(id) {
 		db.prepare('DELETE FROM campaigns WHERE id = ?').run(id)
 		this.cursors.delete(id)
+		this.etas.delete(id)
 		this.manager.emit('event', { type: 'campaign.removed', data: { id } })
 	}
 	purgeOld() {
@@ -585,6 +589,110 @@ export class CampaignRunner {
 			if (open != null && (!best || open < best.at)) best = { at: open, accountId: acc, night: Boolean(zones) && open > at }
 		}
 		return best ? { ...best, name: name(best.accountId) } : null
+	}
+
+	/** Cuándo termina un envío (aproximado). Se guarda un minuto para no calcularlo en cada mensaje que sale */
+	eta(c, pending) {
+		const key = `${pending}|${c.forced}|${c.accounts}|${c.disabled}|${c.extra_today}|${c.start_at}`
+		const have = this.etas.get(c.id)
+		if (have && have.key === key && Date.now() - have.at < 60000) return have.eta
+		let eta = null
+		try { eta = this.finishAt(c, pending) } catch (e) { note(null, 'campaign-error', e.message) }
+		this.etas.set(c.id, { key, at: Date.now(), eta })
+		return eta
+	}
+
+	/**
+	 * Avanza hora por hora (hasta 45 días) con las mismas reglas del envío: pausas, topes por hora y por día, horario,
+	 * días sin envíos, números en descanso o restringidos y otros envíos que usan los mismos números.
+	 * No cuenta lo que no se puede saber antes (rechazos, clientes con otra hora local).
+	 */
+	finishAt(c, pending) {
+		const HOUR = 3600000, now = Date.now()
+		const sentAts = acc => db.prepare("SELECT sent_at FROM campaign_items WHERE sent_by = ? AND status IN ('sent', 'failed', 'sending') AND sent_at > ? ORDER BY sent_at").all(acc, now - 864e5).map(r => r.sent_at)
+		const start = Math.max(now, c.start_at || 0)
+		const owed = c.all_senders ? new Map(db.prepare("SELECT for_account AS a, COUNT(*) AS n FROM campaign_items WHERE campaign_id = ? AND status = 'pending' GROUP BY for_account").all(c.id).map(r => [r.a, r.n])) : null
+		const nums = []
+		let pause = 3600000 / Math.max(1, c.per_hour)
+		if (c.kind === 'safe') {
+			pause = (c.min_delay + c.max_delay) / 2 * 1000
+			const disabled = new Set(JSON.parse(c.disabled || '[]'))
+			const others = db.prepare("SELECT accounts FROM campaigns WHERE kind = 'safe' AND status = 'running' AND id != ? AND (start_at IS NULL OR start_at < ?) AND EXISTS (SELECT 1 FROM campaign_items i WHERE i.campaign_id = campaigns.id AND i.status = 'pending')").all(c.id, now).map(r => JSON.parse(r.accounts || '[]'))
+			for (const acc of JSON.parse(c.accounts || '[]')) {
+				if (disabled.has(acc) || (owed && !owed.has(acc))) continue
+				const session = this.manager.sessions.get(acc)
+				if (!session || session instanceof CloudSession || session.status !== 'connected') continue
+				const health = accountHealth(acc, session.status)
+				const allow = health?.restUntil ? db.prepare('SELECT rest_allow FROM accounts WHERE id = ?').get(acc)?.rest_allow || 0 : 0
+				const back = health?.restrictedUntil || (health?.restUntil && allow <= 0 ? health.restUntil : 0)
+				if (!back && !health?.restUntil && health?.level === 'red') continue // no se sabe cuándo vuelve
+				nums.push({
+					from: Math.max(start, back || 0, this.nextAt.get(acc) || 0),
+					// Al volver de un descanso empieza con 10 al día
+					daily: allow > 0 ? allow : c.forced ? Infinity : back ? Math.min(10, c.daily_per_number) : this.dailyLimitFor(c, acc, health),
+					hourly: c.forced ? Infinity : c.hourly_per_number || 8,
+					share: 1 + others.filter(a => a.includes(acc)).length,
+					left: owed ? owed.get(acc) : Infinity,
+					sent: sentAts(acc)
+				})
+			}
+		} else {
+			const session = this.manager.sessions.get(c.account_id)
+			if (session?.status !== 'connected') return null
+			nums.push({ from: start, daily: session.config?.dailyLimit || 250, hourly: c.per_hour, share: 1, left: Infinity, sent: sentAts(c.account_id) })
+		}
+		if (!nums.length) return null
+		let zones = null
+		if (c.forced) {
+			const one = new Map()
+			for (const { phone } of db.prepare("SELECT phone FROM campaign_items WHERE campaign_id = ? AND status = 'pending'").all(c.id)) { const z = zoneFor(phone) || ''; if (!one.has(z)) one.set(z, phone) }
+			zones = [...one.values()]
+		}
+		let t = start, left = pending
+		for (let i = 0; i < 24 * 45; i++) {
+			const open = zones ? legalOpenAt(zones, t) : windowOpenAt(c, t)
+			if (open == null) return null
+			if (open > t) { t = open; continue }
+			const end = Math.floor(t / HOUR) * HOUR + HOUR
+			// Entre un número y otro siempre pasan de 8 a 25 segundos
+			let room = Math.max(1, Math.floor((end - t) / 16500)), out = 0
+			for (const n of nums) {
+				if (n.from >= end || !n.left) continue
+				const a = Math.max(t, n.from)
+				while (n.sent.length && n.sent[0] <= a - 864e5) n.sent.shift()
+				let hour = 0
+				for (let k = n.sent.length - 1; k >= 0 && n.sent[k] > a - HOUR; k--) hour++
+				const can = Math.min(n.daily - n.sent.length, n.hourly - hour, Math.max(1, Math.round((end - a) / pause)))
+				const k = Math.min(Math.ceil(can / n.share), n.left, room)
+				if (k <= 0) continue
+				for (let j = 0; j < k; j++) n.sent.push(a + (end - a) * (j + 0.5) / k)
+				n.left -= k; room -= k; out += k
+			}
+			if (out >= left) return Math.round(t + (end - t) * Math.max(0.05, left / out))
+			left -= out
+			t = end
+		}
+		return null
+	}
+
+	/**
+	 * Datos de un envío para volver a mandarlo: todos sus contactos («all»), los que no han contestado («noreply»)
+	 * o los que se quedaron sin mensaje («left»: pendientes, fallidos y brincados)
+	 */
+	repeat(id, who = 'all') {
+		const c = db.prepare('SELECT * FROM campaigns WHERE id = ?').get(id)
+		if (!c) return null
+		const noReply = `i.status = 'sent' AND NOT EXISTS (SELECT 1 FROM campaign_items x JOIN messages m ON m.account_id = x.sent_by AND m.jid = x.jid AND m.from_me = 0 AND m.ts > x.sent_at
+			WHERE x.campaign_id = i.campaign_id AND x.phone = i.phone AND x.status = 'sent')`
+		const cond = { noreply: noReply, left: "i.status IN ('pending', 'failed', 'skipped') AND NOT EXISTS (SELECT 1 FROM campaign_items x WHERE x.campaign_id = i.campaign_id AND x.phone = i.phone AND x.status = 'sent')" }[who] || '1'
+		// Con «todos los números» cada contacto viene una vez por número: aquí va una sola
+		const rows = db.prepare(`SELECT i.phone, i.params FROM campaign_items i WHERE i.campaign_id = ? AND ${cond} ${c.all_senders ? 'GROUP BY i.phone' : ''} ORDER BY i.id`).all(id)
+		return {
+			name: c.name, message: c.message, accountIds: c.accounts ? JSON.parse(c.accounts) : [c.account_id], kind: c.kind || 'cloud',
+			dailyPerNumber: c.daily_per_number, hourlyPerNumber: c.hourly_per_number, minDelay: c.min_delay, maxDelay: c.max_delay,
+			startHour: c.start_hour, endHour: c.end_hour, autoRamp: c.auto_ramp !== 0,
+			rows: rows.map(r => ({ phone: r.phone, params: JSON.parse(r.params) }))
+		}
 	}
 
 	async tickSafe(c, inWindow) {

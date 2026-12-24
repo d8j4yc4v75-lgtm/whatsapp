@@ -172,7 +172,7 @@ export function accountHealth(accountId, status) {
 		suggestedDaily = Math.max(5, Math.floor(suggestedDaily / 2))
 	} else if (ageDays < 3) {
 		level = 'yellow'
-		reason = `Vinculado hace ${ageDays} día(s): se está calentando.`
+		reason = `Vinculado ${ageDays === 0 ? 'hoy' : ageDays === 1 ? 'ayer' : `hace ${ageDays} días`}: se está calentando.`
 	} else {
 		level = 'green'
 		reason = 'Sin rechazos recientes.'

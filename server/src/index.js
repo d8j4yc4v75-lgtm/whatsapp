@@ -29,7 +29,7 @@ import { setupSheet } from './sheet.js'
 import { setupLocation } from './location.js'
 import { setupNative } from './native.js'
 import { previewPaymentExcel } from './payment-excel.js'
-import { importClientData, clientDataFor, clientDataStatus, clearClientData } from './client-data.js'
+import { importClientData, readListFile, clientDataFor, clientDataStatus, clearClientData } from './client-data.js'
 import { diskInfo, startMaintenance, mediaDays, setMediaDays, chatMonths, setChatMonths } from './maintenance.js'
 
 const STARTED_AT = new Date().toISOString()
@@ -668,6 +668,13 @@ app.post('/api/campaigns', route(req => {
 	return campaigns.create({ ...req.body, kind: 'cloud', accountId })
 }))
 
+// Lista de un envío para repetirlo (todos, los que no contestaron o los que faltaron)
+app.get('/api/campaigns/:cid/repeat', route(req => {
+	const r = campaigns.repeat(Number(req.params.cid), String(req.query.who || 'all'))
+	if (!r) throw Object.assign(new Error('Envío no encontrado'), { status: 404 })
+	return r
+}))
+
 app.get('/api/campaigns/:cid/items', route(req => campaigns.items(Number(req.params.cid), req.query.status || null)))
 
 app.delete('/api/campaigns/:cid', route(req => {
@@ -864,6 +871,10 @@ app.post('/api/client-data', (req, res, next) => {
 	clientDataUpload(req, res, error => error ? res.status(400).json({ error: 'Selecciona un solo archivo de hasta 15 MB' }) : next())
 }, route(req => importClientData(req.file?.buffer, req.file?.originalname, req.body?.mode === 'replace' ? 'replace' : 'merge')))
 app.get('/api/client-data', route(() => clientDataStatus()))
+// Lista de contactos de un envío desde Excel (no se guarda: solo se lee y se regresa)
+app.post('/api/list-file', (req, res, next) => {
+	clientDataUpload(req, res, error => error ? res.status(400).json({ error: 'Selecciona un solo archivo de hasta 15 MB' }) : next())
+}, route(req => readListFile(req.file?.buffer, req.file?.originalname)))
 app.delete('/api/client-data', route(() => clearClientData()))
 
 const paymentExcelUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } }).single('file')
@@ -883,6 +894,17 @@ app.post('/api/labels', route(req => {
 	const color = /^#[0-9a-f]{6}$/i.test(req.body.color) ? req.body.color : '#8E8E93'
 	const { lastInsertRowid } = db.prepare('INSERT INTO labels (name, color) VALUES (?, ?)').run(name, color)
 	return db.prepare('SELECT * FROM labels WHERE id = ?').get(lastInsertRowid)
+}))
+
+app.patch('/api/labels/:id', route(req => {
+	const id = Number(req.params.id)
+	const old = db.prepare('SELECT * FROM labels WHERE id = ?').get(id)
+	if (!old) throw Object.assign(new Error('Etiqueta no encontrada'), { status: 404 })
+	const name = req.body.name === undefined ? old.name : String(req.body.name).trim()
+	if (!name) throw new Error('Nombre requerido')
+	const color = /^#[0-9a-f]{6}$/i.test(req.body.color) ? req.body.color : old.color
+	db.prepare('UPDATE labels SET name = ?, color = ? WHERE id = ?').run(name, color, id)
+	return db.prepare('SELECT * FROM labels WHERE id = ?').get(id)
 }))
 
 app.delete('/api/labels/:id', route(req => {

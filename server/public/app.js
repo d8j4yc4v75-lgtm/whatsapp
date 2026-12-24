@@ -101,6 +101,25 @@ const S = {
 	ai: { review: true }
 }
 
+// ---------- Desplegables ----------
+// Las listas largas se enseñan en un solo renglón con lo último; al tocarlo se despliega el resto. Se acuerda de cuáles dejaste abiertos
+const foldState = store.get('folds', {})
+const foldOpen = (key, def) => foldState[key] ?? Boolean(def)
+function fold(key, title, sub, rows, { n = '', icon = '', cls = '', open = false, right = '' } = {}) {
+	const on = foldOpen(key, open)
+	return `<div class="fold ${cls} ${on ? 'open' : ''}" data-key="f-${key}"><button type="button" class="item fold-head" data-act="fold" data-val="${key}" aria-expanded="${on}">${icon}<span class="grow">${title}${sub ? `<small>${sub}</small>` : ''}</span>${right}${n !== '' ? `<span class="set-val">${n}</span>` : ''}${IC.chevron}</button><div class="fold-body"><div class="rows">${rows}</div></div></div>`
+}
+function toggleFold(btn, key) {
+	const box = btn.closest('.fold'); if (!box) return
+	const on = box.classList.toggle('open')
+	btn.setAttribute('aria-expanded', on)
+	foldState[key] = on
+	store.set('folds', foldState)
+}
+// «ahora», «5 min», «3 h», «2 d»
+const agoShort = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d` }
+const logRow = (icon, text, time) => `<div class="log"><i>${icon}</i><span>${text}</span><time>${time}</time></div>`
+
 function toast(text, ms = 3500, action) {
 	const t = $('#toast')
 	t.textContent = text
@@ -173,7 +192,9 @@ function avatarHtml(c, fresh) {
 	const img = c.isGroup || !(c.hasAvatar || fresh) ? '' : `<img src="${avatarURL(c)}${fresh ? '&fresh=1' : ''}" alt="" loading="lazy" onerror="this.remove()">`
 	return `<div class="avatar ${tint(c.key)}">${c.isGroup ? PH_GROUP : PH_PERSON}${img}</div>`
 }
-const totalUnread = () => S.convs.reduce((n, c) => n + (c.unread || 0), 0)
+// Chats sin leer (como el globo de WhatsApp), no mensajes sueltos
+const totalUnread = () => S.convs.reduce((n, c) => n + (c.unread ? 1 : 0), 0)
+const shortCount = n => n > 999 ? '999+' : String(n)
 
 function statusText(a) {
 	return { connected: 'Conectado', connecting: 'Conectando…', reconnecting: 'Reconectando…', qr: 'Esperando vinculación', logged_out: 'Sin vincular', blocked: 'Bloqueado por WhatsApp', error: 'Error de conexión' }[a.status] || 'Desconectado'
@@ -292,6 +313,20 @@ const IC = {
 	user: svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
 	call: svg('<path d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.5 1.5A15.5 15.5 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4Z"/>'),
 	bell: svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+	bolt: svg('<path d="M13 3 5.5 13.500h5.700L10.3 21 18.5 10.300h-6Z"/>'),
+	table: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M3.5 9.500h17M3.5 14.500h17M10 9.500v10"/>'),
+	flame: svg('<path d="M12.3 3c.4 3.2 5.2 5.2 5.2 10.300A5.5 5.5 0 0 1 12 20.500a5.5 5.5 0 0 1-5.5-5.700c0-2.3 1.2-3.6 2.1-5 .5 1.4 1.2 2.1 2 2.3-.3-2.6-.2-6 1.7-9.100Z"/>'),
+	moon: svg('<path d="M19.8 14.600A8.3 8.3 0 1 1 9.4 4.200a6.8 6.8 0 0 0 10.4 10.400Z"/>'),
+	lock: svg('<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.5"/>'),
+	disk: svg('<ellipse cx="12" cy="6" rx="7.5" ry="2.9"/><path d="M4.5 6v12c0 1.6 3.4 2.9 7.5 2.900s7.5-1.3 7.5-2.900V6M4.5 12c0 1.6 3.4 2.9 7.5 2.900s7.5-1.3 7.5-2.9"/>'),
+	monitor: svg('<rect x="3" y="4.5" width="18" height="12" rx="2.2"/><path d="M8.5 20.500h7M12 16.500v4"/>'),
+	users: svg('<circle cx="9" cy="8.3" r="3.5"/><path d="M2.7 19.500a6.3 6.3 0 0 1 12.6 0M15.7 5.100a3.5 3.5 0 0 1 0 6.400M17.8 14a6.3 6.3 0 0 1 3.5 5.5"/>'),
+	repeat: svg('<path d="M4 11V9.500A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.500a3.5 3.5 0 0 1-3.5 3.500H5M8 21l-3-3 3-3"/>'),
+	download: svg('<path d="M12 4v11M8 11.300l4 4 4-4M5 19.500h14"/>'),
+	calCheck: svg('<rect x="4" y="5" width="16" height="15.5" rx="2.6"/><path d="M4 9.800h16M8.5 3v4M15.5 3v4M9 14.800l2.2 2.2 4-4.2"/>'),
+	globe: svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.500c2.5 2.6 3.6 5.5 3.6 8.500s-1.1 5.9-3.6 8.500c-2.5-2.6-3.6-5.5-3.6-8.500S9.5 6.1 12 3.500Z"/>'),
+	warnT: svg('<path d="M12 4.2 3.3 19a.8.8 0 0 0 .7 1.200h16a.8.8 0 0 0 .7-1.200Z"/><path d="M12 10v4.200M12 17.200v.1"/>'),
+	info: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>'),
 	image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 2.5-2.5L20 19"/>'),
 	// Cabecera y barra de escribir del chat (dibujos propios, del tamaño de los de WhatsApp)
 	phoneH: svg('<path d="M6.6 3.5h2.1c.5 0 .9.3 1 .8l.8 3.4c.1.4 0 .9-.4 1.2L8.4 10.4a12.5 12.5 0 0 0 5.2 5.2l1.5-1.7c.3-.4.8-.5 1.2-.4l3.4.8c.5.1.8.5.8 1v2.1c0 1.1-.9 2-2 2C10.6 19.4 4.6 13.4 4.6 5.5c0-1.1.9-2 2-2Z"/>'),
@@ -316,10 +351,10 @@ function updateBadge() {
 	const n = totalUnread()
 	if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {})
 	const b = $('#tab-badge')
-	if (b) { b.textContent = n; b.hidden = !n }
+	if (b) { b.textContent = shortCount(n); b.hidden = !n }
 	// En el chat, junto a la flecha de regreso: no leídos de los demás chats (como en iPhone)
 	const bb = $('#back-badge')
-	if (bb) { const others = n - (conv(S.active)?.unread || 0); bb.textContent = others; bb.hidden = others <= 0 }
+	if (bb) { const others = n - (conv(S.active)?.unread ? 1 : 0); bb.textContent = shortCount(others); bb.hidden = others <= 0 }
 }
 
 // ---------- Acceso ----------
@@ -756,7 +791,11 @@ function render() {
 		const fresh = !$('#pane')
 		if (fresh) {
 			stopNav()
-			$('#app').innerHTML = `<div class="split"><div class="side"><main class="view" id="view"></main>${tabs('inbox')}</div><section class="pane" id="pane"></section></div>`
+			const app = $('#app'), html = tabs('inbox'), bar = reuseTabs(html)
+			for (const el of [...app.children]) if (el !== bar) el.remove()
+			app.insertAdjacentHTML('afterbegin', '<div class="split"><div class="side"><main class="view" id="view"></main></div><section class="pane" id="pane"></section></div>')
+			if (!bar) app.insertAdjacentHTML('beforeend', html)
+			dropUnder()
 			coverBase(false)
 			S.baseKey = ''
 		}
@@ -801,7 +840,7 @@ function render() {
 	}
 	updateBadge()
 	if (r.name === 'campaigns') renderCampaigns(fresh)
-	else if (r.name === 'accounts') renderAccounts()
+	else if (r.name === 'accounts') renderAccounts(fresh)
 	else if (r.name === 'account') renderAccount(Number(r.arg), fresh)
 	else if (r.name === 'settings') { if (fresh) renderSettings() }
 	else if (r.name === 'warmup') { if (fresh) renderWarmupPage() }
@@ -811,6 +850,8 @@ function render() {
 		renderInbox(fresh)
 		if (fresh) restoreInboxScroll()
 	}
+	// En la compu las pantallas no se deslizan: al regresar a la lista se queda donde ibas
+	if (fresh && isWide() && navUp(navId(prevKey)) === navId(key) && S.scrolls[key]) $('#view').scrollTop = S.scrolls[key]
 	slideIn?.()
 	if (page) popChat(page, sysSwipe())
 }
@@ -825,12 +866,15 @@ const nativeBackSwipe = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !i
 let edgeTouchAt = 0
 const sysSwipe = () => nativeBackSwipe() && Date.now() - edgeTouchAt < 1500
 // Pantallas de detalle y la pestaña a la que pertenecen
-const NAV_PARENT = { account: 'accounts', proxies: 'accounts', warmup: 'settings', sheet: 'settings' }
+const NAV_PARENT = { account: 'accounts', proxies: 'accounts', warmup: 'settings', sheet: 'settings', 'settings/': 'settings' }
+// «settings:etiquetas» es una pantalla dentro de Ajustes; «settings:null» es el índice
+const navId = k => { const i = k.indexOf(':'), n = i < 0 ? k : k.slice(0, i), a = i < 0 ? '' : k.slice(i + 1); return n === 'settings' && a && a !== 'null' ? 'settings/' : n }
+const navUp = id => NAV_PARENT[id] || ''
 function navDir(prev, next) {
-	const p = prev.split(':')[0], n = next.split(':')[0]
-	if (reduceMotion() || !p) return ''
-	if (NAV_PARENT[n] === p) return 'push'
-	if (NAV_PARENT[p] === n) return 'pop'
+	const p = navId(prev), n = navId(next)
+	if (reduceMotion() || isWide() || !p) return ''
+	if (navUp(n) === p) return 'push'
+	if (navUp(p) === n) return 'pop'
 	return ''
 }
 const baseEls = () => [...$('#app').children].filter(el => !el.matches('.page, .page-dim'))
@@ -846,12 +890,15 @@ async function afterNav(fn) {
 // Pone una pantalla nueva (vacía, para que la dibuje su función) sin tocar el chat que esté encima
 function setBase(tabsHtml, key, hash) {
 	stopNav()
-	const app = $('#app')
+	dropUnder()
+	const app = $('#app'), was = $('#app > #view')
+	if (was) S.scrolls[S.baseKey] = was.scrollTop
 	const keep = [...app.children].filter(el => el.matches('.page, .page-dim'))
 	const bar = reuseTabs(tabsHtml)
 	for (const el of [...app.children]) if (!keep.includes(el) && el !== bar) el.remove()
 	const view = document.createElement('main')
-	view.className = 'view'
+	// En la compu la pantalla nueva aparece con un desvanecido corto
+	view.className = bar && isWide() ? 'view page-in' : 'view'
 	view.id = 'view'
 	app.insertBefore(view, bar || keep[0] || null)
 	if (!bar) view.insertAdjacentHTML('afterend', tabsHtml)
@@ -990,7 +1037,9 @@ function bindEdgeSwipe(page) {
 // propio contenedor y las dos se deslizan; la de antes se quita al terminar
 function swapView(dir, tabsHtml, key) {
 	stopNav()
-	const app = $('#app'), old = $('#view')
+	const app = $('#app'), old = $('#view'), swipe = S.swiped
+	S.swiped = null
+	dropUnder()
 	S.scrolls[S.baseKey] = old.scrollTop
 	// La vista que sale es solo imagen: sin ids, para que la nueva no lea ni escriba en ella
 	old.removeAttribute('id')
@@ -1009,14 +1058,75 @@ function swapView(dir, tabsHtml, key) {
 	S.baseHash = location.hash || '#/'
 	return () => {
 		if (dir === 'pop' && S.scrolls[key]) nv.scrollTop = S.scrolls[key]
-		const dim = document.createElement('div')
-		dim.className = 'view-dim'
-		app.appendChild(dim)
-		const end = () => { old.remove(); dim.remove(); nv.classList.remove('view-new', 'nav-under', 'nav-top') }
-		S.nav = dir === 'pop'
-			? animateNav(old, [nv], dim, 1, 0, NAV.ms, NAV.ease, end)
-			: animateNav(nv, [old], dim, 0, 1, NAV.ms, NAV.ease, end)
+		const dim = viewDim()
+		old.style.transform = ''
+		dim.style.opacity = ''
+		const done = () => { dim.remove(); nv.classList.remove('view-new', 'nav-under', 'nav-top') }
+		if (dir === 'pop') {
+			S.nav = animateNav(old, [nv], dim, swipe?.p ?? 1, 0, swipe?.ms ?? NAV.ms, swipe?.ease ?? NAV.ease, () => { old.remove(); done() })
+			return
+		}
+		S.nav = animateNav(nv, [old], dim, 0, 1, NAV.ms, NAV.ease, () => {
+			done()
+			if (nativeBackSwipe()) return old.remove()
+			old.classList.add('kept')
+			S.under = old
+			bindViewSwipe(nv)
+		})
 	}
+}
+function dropUnder() { S.under?.remove(); S.under = null }
+function viewDim() {
+	let d = $('#app > .view-dim')
+	if (!d) { d = document.createElement('div'); d.className = 'view-dim'; $('#app').appendChild(d) }
+	return d
+}
+// Regresar de una pantalla de detalle deslizando desde la orilla izquierda: abajo se ve la pantalla de antes
+function bindViewSwipe(view) {
+	let g = null
+	const free = () => S.under && view.id === 'view' && !isWide() && !S.nav && !$('#sheet') && !$('#chat-page')
+	view.addEventListener('touchstart', e => {
+		g = null
+		const t = e.touches[0]
+		if (e.touches.length === 1 && t.clientX <= 30 && free()) g = { x0: t.clientX, y0: t.clientY, on: false, x: t.clientX, t: e.timeStamp, v: 0, p: 1 }
+	}, { passive: true })
+	view.addEventListener('touchmove', e => {
+		if (!g) return
+		const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0
+		if (!g.on) {
+			if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; return }
+			if (Math.abs(dx) > Math.abs(dy) && e.cancelable) e.preventDefault()
+			if (dx < 10) return
+			if (!free()) { g = null; return }
+			g.on = true
+			g.x0 = t.clientX
+			document.activeElement?.blur?.()
+			S.under.classList.remove('kept')
+			view.classList.add('nav-top')
+		}
+		if (e.cancelable) e.preventDefault()
+		const W = view.offsetWidth
+		g.p = 1 - Math.min(1, Math.max(0, t.clientX - g.x0) / W)
+		view.style.transform = `translate3d(${(1 - g.p) * W}px,0,0)`
+		S.under.style.transform = `translate3d(${-NAV.shift * W * g.p}px,0,0)`
+		viewDim().style.opacity = g.p
+		const dt = e.timeStamp - g.t
+		if (dt > 0) { g.v = 0.7 * ((t.clientX - g.x) / dt) + 0.3 * g.v; g.x = t.clientX; g.t = e.timeStamp }
+	}, { passive: false })
+	const end = () => {
+		const s = g; g = null
+		if (!s?.on) return
+		const W = view.offsetWidth, back = $('.bar.nav .back', view)
+		const done = back && (s.v > 0.35 || (s.p < 0.55 && s.v > -0.25))
+		const ms = Math.round(Math.max(150, Math.min(380, (done ? s.p : 1 - s.p) * W / Math.max(Math.abs(s.v), 0.9) * 1.6)))
+		const ease = 'cubic-bezier(0.2, 0.75, 0.3, 1)'
+		if (done) { S.swiped = { p: s.p, ms, ease }; return go(back.dataset.val) }
+		const under = S.under, dim = viewDim()
+		view.style.transform = under.style.transform = dim.style.opacity = ''
+		S.nav = animateNav(view, [under], dim, s.p, 1, ms, ease, () => { dim.remove(); view.classList.remove('nav-top'); under.classList.add('kept') })
+	}
+	view.addEventListener('touchend', end)
+	view.addEventListener('touchcancel', end)
 }
 
 // El renglón que abriste se queda marcado mientras entra el chat y se desvanece al regresar (como en iPhone)
@@ -1908,7 +2018,7 @@ async function openWarmupDetail(id) {
 		${d.groups.length ? `<div class="section">Grupos</div><div class="group">${d.groups.map(g => `<div class="item"><span class="grow">${({ familia: '🏡', trabajo: '💼', amigos: '🍻' })[g.kind] || '👥'} ${esc(g.subject)}</span><span class="muted">${g.members}</span></div>`).join('')}</div>` : ''}
 		<div class="section">Pruebas de entrega recientes</div>
 		<div class="group"><div class="item"><span class="grow" style="letter-spacing:2px">${q || '<span class="muted" style="letter-spacing:0">Aún no hay</span>'}</span></div></div>
-		${d.events.length ? `<div class="section">Bitácora del número</div><div class="group">${d.events.map(e => `<div class="item" style="align-items:flex-start"><span style="width:22px;text-align:center">${e.icon}</span><span class="grow" style="font-size:15px">${esc(e.text)}<small>${new Date(e.at).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></span></div>`).join('')}</div>` : ''}`
+		${d.events.length ? `<div class="group">${fold('wd-log', 'Bitácora del número', `${d.events[0].icon} ${esc(d.events[0].text)}`, d.events.map(e => logRow(e.icon, esc(e.text), esc(timeLabel(e.at)))).join(''), { n: d.events.length, cls: 'one' })}</div>` : ''}`
 	const se = $('#wd-seasoned', body)
 	if (se) se.onchange = async () => {
 		try {
@@ -3212,24 +3322,33 @@ async function openTemplateChat() {
 }
 
 // ---------- Envíos masivos ----------
-const CAMPAIGN_STATUS = { running: ['Enviando', 'var(--accent)'], paused: ['En pausa', '#f5a623'], done: ['Terminado', 'var(--muted)'], cancelled: ['Cancelado', 'var(--danger)'] }
 
 async function renderCampaigns(full) {
-	if (full) {
-		$('#view').innerHTML = `
-			${largeBar('Envíos', `<button class="icon-btn" data-act="new-campaign" aria-label="Nuevo envío">${IC.plus}</button>`)}
-			<div class="settings" style="min-height:100%">
-			<div class="group" style="margin-top:8px"><button class="btn" data-act="promises">🤝 Promesas de pago<small style="display:block;color:var(--muted)">Las de hoy, vencidas, próximas y cumplidas</small></button></div>
-			<div class="section">Resultados</div>
-			<div class="chips" style="padding:4px 16px 8px">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días']].map(([d, t]) => `<button class="chip ${S.statsDays === d ? 'on' : ''}" data-act="stats-days" data-val="${d}">${t}</button>`).join('')}</div>
-			<div id="stats"><p class="hint">Cargando…</p></div>
-			<div class="group"><button class="btn" data-act="payment-excel">Revisar Excel de pagos</button></div>
+	if (!full) return renderCampaignList()
+	$('#view').innerHTML = `
+		${largeBar('Envíos', `<button class="icon-btn" data-act="new-campaign" aria-label="Nuevo envío">${IC.plus}</button>`)}
+		<div class="settings">
 			<div id="camp-list"></div>
-			<p class="hint">Los envíos terminados o cancelados se borran solos, con su lista, un día después. Si quieres conservar el resultado, descarga el Excel antes.</p>
-			<p class="hint">Los envíos salen poco a poco y solo en el horario que elijas. En <b>modo seguro</b> cada número manda como máximo su límite diario, con pausas al azar entre mensajes, y deja de usarse si WhatsApp le rechaza mensajes. Se brincan los contactos con BAJA (se pone a mano en la info del chat), salvo que marques «Enviar también a quienes tienen BAJA».</p></div>`
-		try { S.campaigns = await api('GET', '/campaigns') } catch (e) { toast(e.message) }
-		loadStats()
-	}
+			<div class="group">
+				<button class="item set-row" data-act="promises"><span class="set-ic" style="--c:#FF9500">${IC.calCheck}</span><span class="grow">Promesas de pago<small id="prom-sum">${esc(S.setVals?.prom || 'Las de hoy, vencidas, próximas y cumplidas')}</small></span>${IC.chevron}</button>
+				<button class="item set-row" data-act="payment-excel"><span class="set-ic" style="--c:#1D8F4E">${IC.table}</span><span class="grow">Revisar Excel de pagos<small>Compara tu archivo con tus chats</small></span>${IC.chevron}</button>
+			</div>
+			<div class="section">Resultados</div>
+			<div class="seg seg3">${[[1, 'Hoy'], [7, '7 días'], [30, '30 días']].map(([d, t]) => `<button class="seg-btn ${S.statsDays === d ? 'on' : ''}" data-act="stats-days" data-val="${d}">${t}</button>`).join('')}</div>
+			<div id="stats"></div>
+			<p class="hint">Los envíos terminados o cancelados se borran solos, con su lista, un día después. Si quieres conservar el resultado, descarga antes su Excel.</p>
+		</div>`
+	drawStats()
+	renderCampaignList()
+	loadStats()
+	api('GET', '/promises').then(rows => {
+		const d0 = dayStart(Date.now()), d1 = d0 + 864e5, pend = rows.filter(p => p.status === 'pending')
+		const today = pend.filter(p => p.at >= d0 && p.at < d1).length, late = pend.filter(p => p.at < d0).length, next = pend.length - today - late
+		const text = [today && `${num(today)} para hoy`, late && plural(late, 'vencida', 'vencidas'), next && plural(next, 'próxima', 'próximas')].filter(Boolean).join(' · ') || 'Sin promesas pendientes'
+		;(S.setVals ||= {}).prom = text
+		const el = $('#prom-sum'); if (el) el.textContent = text
+	}).catch(() => {})
+	try { S.campaigns = await api('GET', '/campaigns'); S.campOk = true } catch (e) { toast(e.message) }
 	renderCampaignList()
 }
 
@@ -3312,35 +3431,56 @@ function renderPaymentExcel(el, data) {
 }
 
 async function loadStats() {
-	const el = $('#stats')
-	if (!el) return
+	const days = S.statsDays
+	$('#stats')?.classList.add('busy')
 	let st
-	try { st = await api('GET', `/stats?days=${S.statsDays}`) } catch (e) { el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return }
-	const t = st.total
-	const rate = t.campaignSent ? Math.round(t.campaignReplied / t.campaignSent * 100) : 0
-	const lbl = name => st.labels.find(l => l.name.toLowerCase() === name.toLowerCase())
-	const promise = lbl('Promesa de pago')
-	const paid = lbl('Pagó')
-	const card = (n, text, color) => `<div class="stat"><b style="color:${color || 'var(--text)'}">${n}</b><small>${text}</small></div>`
-	const max = Math.max(1, ...st.series.map(d => Math.max(d.sent, d.received)))
-	el.innerHTML = `
-		<div class="stats-grid">
-			${card(t.sent || 0, 'mensajes enviados')}
-			${card(t.people || 0, 'personas escribieron', 'var(--accent)')}
-			${card(`${t.campaignReplied || 0} <span style="font-size:13px;color:var(--muted)">(${rate}%)</span>`, 'respondieron a envíos', 'var(--accent)')}
-			${card(promise ? promise.recent : 0, 'promesas de pago', '#FF9500')}
-			${card(paid ? paid.recent : 0, 'pagaron', '#25D366')}
-			${card(t.rejected || 0, 'rechazados por WhatsApp', t.rejected ? 'var(--danger)' : 'var(--muted)')}
-		</div>
-		${st.series.length > 1 ? `<div class="chart">${st.series.map(d => `
-			<div class="col" title="${d.day}: ${d.sent} enviados, ${d.received} recibidos">
-				<i class="b sent" style="height:${Math.round(d.sent / max * 100)}%"></i><i class="b recv" style="height:${Math.round(d.received / max * 100)}%"></i>
-				<small>${d.day.slice(8)}</small>
-			</div>`).join('')}</div>
-			<p class="hint" style="padding-top:0"><span style="color:var(--accent)">■</span> enviados &nbsp; <span style="color:#7C5CFF">■</span> recibidos</p>` : ''}
-		<div class="group">${st.perAccount.filter(a => a.sent || a.received).map(a => `
-			<div class="item" style="display:block"><div style="display:flex;gap:8px;align-items:center">${accountTag(a.accountId)}<span class="grow"></span><small style="display:inline">${a.sent} enviados · ${a.people} escribieron${a.campaignSent ? ` · ${a.campaignReplied}/${a.campaignSent} respondieron` : ''}${a.rejected ? ` · <span style="color:var(--danger)">${a.rejected} rechazados</span>` : ''}</small></div></div>`).join('') || '<p class="hint">Sin actividad en este periodo.</p>'}</div>`
+	try { st = await api('GET', `/stats?days=${days}`) } catch (e) { const el = $('#stats'); if (el) { el.classList.remove('busy'); if (!S.stats?.[days]) el.innerHTML = `<p class="hint">${esc(e.message)}</p>` } return }
+	;(S.stats ||= {})[days] = st
+	if (days === S.statsDays) drawStats()
 }
+// Lo último que llegó se queda a la vista mientras se pide lo nuevo
+function drawStats() {
+	const el = $('#stats'), st = S.stats?.[S.statsDays]
+	if (!el) return
+	if (!st) { if (!el.firstChild) el.innerHTML = `<div class="stats-grid">${'<div class="stat ghost"><b>0</b><small>…</small></div>'.repeat(6)}</div>`; return }
+	el.classList.remove('busy')
+	const t = st.total, pay = st.pay || { promises: 0, paid: 0, money: 0 }
+	const rate = t.campaignSent ? Math.round(t.campaignReplied / t.campaignSent * 100) : null
+	const card = (n, text, cls = '') => `<div class="stat"><b class="${cls}">${n}</b><small>${text}</small></div>`
+	const rows = st.perAccount.filter(a => a.sent || a.received).sort((a, b) => b.sent - a.sent)
+	const camp = rows.some(a => a.campaignSent), shown = S.statsAll || rows.length <= 7 ? rows : rows.slice(0, 6)
+	patch(el, `
+		<div class="stats-grid">
+			${card(num(t.sent), 'mensajes enviados')}
+			${card(num(t.people), 'personas escribieron')}
+			${card(rate == null ? '—' : `${rate}%`, t.campaignSent ? `respondieron a envíos (${num(t.campaignReplied)} de ${num(t.campaignSent)})` : 'respondieron a envíos')}
+			${card(num(pay.promises), pay.from === 'sheet' ? 'promesas de tu hoja' : 'promesas de pago')}
+			${card(num(pay.paid), `pagaron${pay.money ? ` · $${num(pay.money)}` : ''}`, pay.paid ? 'ok' : '')}
+			${card(num(t.rejected), 'rechazados por WhatsApp', t.rejected ? 'bad' : '')}
+		</div>
+		${st.series.length > 1 ? chartHtml(st.series) : ''}
+		${rows.length ? `<div class="group acc-table ${camp ? 'c3' : ''}">
+			<div class="at-row at-head"><span>Por número</span><span>Enviados</span><span>Escriben</span>${camp ? '<span>Contestan</span>' : ''}</div>
+			${shown.map(a => { const x = account(a.accountId); return `<div class="at-row" data-key="s${a.accountId}"><span class="at-name"><i class="lab-dot" style="--c:${esc(x?.color || '#8E8E93')}"></i><span>${esc(x?.name || '?')}${a.rejected ? `<small class="bad">${plural(a.rejected, 'rechazado', 'rechazados')}</small>` : ''}</span></span><span>${num(a.sent)}</span><span>${num(a.people)}</span>${camp ? `<span>${a.campaignSent ? Math.round(a.campaignReplied / a.campaignSent * 100) + '%' : '—'}</span>` : ''}</div>` }).join('')}
+			${shown.length < rows.length ? `<button class="btn" data-act="stats-all">Ver los otros ${rows.length - shown.length}</button>` : ''}
+		</div>` : '<p class="hint">Sin actividad en este periodo.</p>'}`)
+}
+// Enviados y recibidos por día. Al tocar (o pasar el cursor por) un día, arriba se leen sus números
+const dayText = (ymd, opt) => fmtDate(new Date(ymd + 'T12:00:00'), 'es-MX', opt)
+function chartHtml(series) {
+	const max = Math.max(1, ...series.map(d => Math.max(d.sent, d.received)))
+	const sel = series.find(d => d.day === S.chartDay) || series[series.length - 1]
+	const h = n => n ? Math.max(1.5, n / max * 100).toFixed(1) : 0
+	const step = series.length > 10 ? Math.ceil(series.length / 6) : 1
+	return `<div class="group chart-card">
+		<div class="chart-read"><b>${esc(dayText(sel.day, { weekday: 'long', day: 'numeric', month: 'short' }))}</b><span><i class="k sent"></i><b>${num(sel.sent)}</b> enviados</span><span><i class="k recv"></i><b>${num(sel.received)}</b> recibidos</span></div>
+		<div class="chart ${series.length > 10 ? 'dense' : ''}"><small class="chart-max">${num(max)}</small>${series.map((d, i) => `<button class="col ${d === sel ? 'on' : ''}" data-act="chart-day" data-val="${d.day}" aria-label="${esc(dayText(d.day, { weekday: 'long', day: 'numeric', month: 'long' }))}: ${num(d.sent)} enviados, ${num(d.received)} recibidos"><span class="bars"><i class="b sent" style="height:${h(d.sent)}%"></i><i class="b recv" style="height:${h(d.received)}%"></i></span><small>${(series.length - 1 - i) % step ? '' : step === 1 ? esc(dayText(d.day, { weekday: 'short' }).slice(0, 3)) : Number(d.day.slice(8))}</small></button>`).join('')}</div>
+	</div>`
+}
+document.addEventListener('pointerover', e => {
+	const col = e.pointerType === 'mouse' && e.target.closest?.('.chart .col')
+	if (col && S.chartDay !== col.dataset.val) { S.chartDay = col.dataset.val; drawStats() }
+})
 
 // «Siguiente mensaje en 3 min 20 s» / «a las 9:00» / «mañana a las 9:00»
 function nextWhen(at, sending) {
@@ -3384,58 +3524,113 @@ function campAccOut(id, c) {
 	if (h?.level === 'red') return h.reason || 'No disponible'
 	return ''
 }
+// «hoy como a las 5:40 p.m.», «mañana como a las 11:00 a.m.», «el sáb 27 dic»
+function etaText(ts) {
+	const at = new Date(Math.ceil(ts / 600000) * 600000), days = Math.round((dayStart(at) - dayStart(Date.now())) / 864e5)
+	if (days < 0) return ''
+	if (days < 2) return `${days ? 'mañana' : 'hoy'} como a las ${fmtDate(at, 'es-MX', { hour: 'numeric', minute: '2-digit' })}`
+	return `el ${fmtDate(at, 'es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}`
+}
+const minText = (a, b) => { const x = Math.round(a / 60), y = Math.round(b / 60); return x === y ? `${x} min` : `${x} a ${y} min` }
+// Cómo sale un envío (se lee en su menú ⋯)
+function campInfo(c) {
+	if (c.kind !== 'safe') return `Plantilla ${c.template} · ${c.perHour} por hora · de ${c.startHour}:00 a ${c.endHour}:00`
+	if (c.forced) return `Urgente: sin topes ni horario del envío · pausas de ${minText(c.minDelay, c.maxDelay)} · solo de 7:00 a 22:00 (hora de cada cliente)`
+	return `Modo seguro: ${c.autoRamp ? 'sube poco a poco hasta ' : ''}${c.dailyPerNumber} al día por número · ${c.hourlyPerNumber || 8} por hora · pausas de ${minText(c.minDelay, c.maxDelay)} · de ${c.startHour}:00 a ${c.endHour}:00`
+}
+function campCard(c) {
+	const n = c.counts, live = c.status === 'running' || c.status === 'paused', safe = c.kind === 'safe'
+	const baja = n.optout ?? Math.max(0, n.skipped - (n.withChat || 0))
+	const goal = n.pending + n.sent + n.failed, done = n.sent + n.failed
+	const pct = goal ? Math.round(done / goal * 100) : 0
+	const waiting = c.note === 'limit' || c.note === 'limit-safe' || /^Esperando/.test(c.note || '')
+	const later = c.startAt && c.status === 'running'
+	const why = later ? `Empieza ${shortWhen(c.startAt)}${dayStart(c.startAt) === dayStart(Date.now()) ? '' : ` a las ${hhmm(new Date(c.startAt))}`}.`
+		: c.note === 'limit' ? 'Se alcanzó el límite diario de Meta. Sigue solo.'
+		: c.note === 'limit-safe' ? (c.forced ? 'Espera a que algún número pueda enviar (conectado y sin rechazos).' : 'Los números ya mandaron su máximo de hoy; sigue solo mañana. Para mandar unos más hoy sin quitar las pausas toca «Más hoy»; si urge, «Enviar ya».')
+		: c.note || ''
+	const [text, cls] = later ? ['Programado', 'info'] : c.status === 'running' ? (waiting ? ['Esperando', 'warn'] : ['Enviando', 'ok live']) : c.status === 'paused' ? ['En pausa', 'warn'] : c.status === 'done' ? ['Terminado', ''] : ['Cancelado', 'bad']
+	// Pocos números: su nombre; muchos: solo sus círculos (al tocarlos se ve la lista)
+	const ids = safe ? c.accountIds : [c.accountId], out = id => safe && live && campAccOut(id, c)
+	const who = ids.length <= 3
+		? ids.map(id => out(id) ? `<span class="tag-out" title="${esc(out(id))}">${accountTag(id)}</span>` : accountTag(id)).join('')
+		: `<button class="who-stack" data-act="camp-who" data-val="${c.id}" aria-label="Ver los números de este envío">${ids.slice(0, 9).map(id => { const a = account(id); return a ? `<i style="--c:${esc(a.color)}" class="${out(id) ? 'out' : ''}">${esc(accInitials(a.name))}</i>` : '' }).join('')}<span>${ids.length} números${live && safe && ids.some(out) ? ` · ${ids.filter(id => !out(id)).length} mandando` : ''}</span></button>`
+	const cell = (v, label, sub) => `<div><b>${num(v)}${sub ? `<em>${sub}</em>` : ''}</b><small>${label}</small></div>`
+	const of = v => n.sent ? `${Math.round(v / n.sent * 100)}%` : ''
+	const extra = [n.failed && plural(n.failed, 'fallido', 'fallidos'), baja && `${num(baja)} con BAJA`, n.withChat && `${num(n.withChat)} ya tenían chat con todos tus números`].filter(Boolean).join(' · ')
+	const next = c.next && c.status === 'running' && !later ? (c.next.sending
+		? `<div class="next-send" data-at="${c.next.at}" data-sending="1"><i class="typing"><u></u><u></u><u></u></i><span>Escribiendo desde</span>${accountTag(c.next.accountId)}${c.next.typing > 1 ? `<span>y ${c.next.typing - 1} más</span>` : ''}</div>`
+		: `<div class="next-send" data-at="${c.next.at}">${IC.clock}<span>Siguiente <b class="cd">${esc(nextWhen(c.next.at))}</b> desde</span>${accountTag(c.next.accountId)}</div>${c.next.night ? '<p class="camp-note">Ya es tarde para cobrar: por ley solo se escribe de 7:00 a 22:00 en la hora de cada cliente.</p>' : ''}`) : ''
+	const b = (act, label, cls = '') => `<button class="btn-soft ${cls}" data-act="${act}" data-val="${c.id}">${label}</button>`
+	const btns = [
+		c.status === 'running' ? `<button class="btn-soft" data-act="camp" data-val="${c.id}:pause">${IC.pause}Pausar</button>` : '',
+		c.status === 'paused' ? `<button class="btn-soft main" data-act="camp" data-val="${c.id}:resume">${IC.play}Reanudar</button>` : '',
+		safe && live && n.pending ? b('camp-force', c.forced ? 'Quitar urgente' : `${IC.bolt}Enviar ya`, c.forced ? '' : 'warn') : '',
+		safe && live && n.pending && !c.forced ? b('camp-extra', `${IC.plus}Más hoy${c.extraToday ? ` (+${c.extraToday})` : ''}`) : '',
+		n.failed && c.status !== 'cancelled' ? b('camp-retry', `${IC.repeat}Reintentar ${num(n.failed)}`) : '',
+		baja && c.status !== 'cancelled' ? b('camp-optouts', `Enviar a ${num(baja)} con BAJA`) : '',
+		safe && !live && n.sent > n.replied ? `<button class="btn-soft" data-act="camp-repeat" data-who="noreply" data-val="${c.id}">${IC.reply}Seguimiento a los que no contestaron</button>` : ''
+	].join('')
+	return `<article class="group camp" data-key="c${c.id}">
+		<header><b>${esc(c.name)}</b>${c.forced && live ? '<span class="pill warn">Urgente</span>' : ''}<span class="pill ${cls}">${text}</span><button class="icon-btn" data-act="camp-menu" data-val="${c.id}" aria-label="Más opciones">${IC.dots}</button></header>
+		<div class="camp-who">${who}${c.allSenders ? `<small>${c.accountIds.length} mensajes a cada contacto</small>` : ''}</div>
+		<div class="camp-bar"><i style="width:${goal ? n.sent / goal * 100 : 0}%"></i><i class="f" style="width:${goal ? n.failed / goal * 100 : 0}%"></i></div>
+		<div class="camp-prog"><span><b>${num(done)}</b> de ${num(goal)} · ${pct}%</span>${c.eta && c.status === 'running' ? `<span>Termina ${esc(etaText(c.eta))}</span>` : ''}</div>
+		<div class="camp-nums">${cell(n.sent, 'Enviados')}${cell(n.read, 'Leídos', of(n.read))}${cell(n.replied, 'Contestaron', of(n.replied))}${cell(n.pending, 'Faltan')}</div>
+		${extra ? `<p class="camp-note">${extra}</p>` : ''}
+		${why ? `<p class="camp-note ${!waiting && !later && /rechaz|error|pausó|bloque|restring|no se pudo|ningún/i.test(why) ? 'bad' : ''}">${esc(why)}</p>` : ''}
+		${next}
+		${btns ? `<div class="camp-btns">${btns}</div>` : ''}
+	</article>`
+}
 function renderCampaignList() {
 	const el = $('#camp-list')
 	if (!el) return
 	if (!S.campaigns.length) {
-		el.innerHTML = '<div class="empty"><div class="big">📤</div>Toca <b>＋</b> para crear tu primer envío.</div>'
+		patch(el, S.campOk ? `<div class="group camp-empty"><span class="set-ic" style="--c:var(--accent)">${IC.send}</span><b>Aún no hay envíos</b><p>Manda recordatorios a una lista: se reparten entre tus números, poco a poco y en horario.</p><button class="btn-soft main" data-act="new-campaign">Nuevo envío</button></div>` : '<div class="group camp ghost"><header><b>…</b></header><div class="camp-bar"></div></div>')
 		return
 	}
-	el.innerHTML = '<div class="section">Tus envíos</div><div class="group">' + S.campaigns.map(c => {
-		const n = c.counts
-		const baja = n.optout ?? Math.max(0, n.skipped - (n.withChat || 0))
-		const total = n.pending + n.sent + n.failed + n.skipped
-		const done = n.sent + n.failed + n.skipped
-		const [st, color] = CAMPAIGN_STATUS[c.status] || [c.status, 'var(--muted)']
-		const pct = total ? Math.round(done / total * 100) : 0
-		const safe = c.kind === 'safe'
-		const waiting = c.note === 'limit' || c.note === 'limit-safe' || /^Esperando/.test(c.note || '')
-		let why = c.note === 'limit' ? 'Esperando: se alcanzó el límite diario de Meta'
-			: c.note === 'limit-safe' ? (c.forced ? 'Esperando a que algún número pueda enviar (conectado y sin rechazos).' : 'Esperando: los números ya enviaron su máximo de hoy. Sigue mañana sola. Para mandar unos más hoy sin quitar las pausas, toca «➕ Más hoy»; si es urgente, «⚡ Enviar ya».')
-			: c.note || ''
-		const tags = safe
-			? c.accountIds.map(id => { const why = campAccOut(id, c); return why ? `<span class="tag-out" title="${esc(why)}">${accountTag(id)}</span>` : accountTag(id) }).join('')
-			: accountTag(c.accountId)
-		const info = (c.allSenders ? `📣 A cada contacto le escriben los ${c.accountIds.length} números${c.contacts ? ` (${c.contacts} ${c.contacts === 1 ? 'contacto' : 'contactos'})` : ''} · ` : '') + (safe && c.forced
-			? `Urgente · sin topes ni horario del envío · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · solo de 7:00 a 22:00 (hora de cada cliente)`
-			: safe
-			? `Modo seguro · ${c.autoRamp ? 'sube poco a poco hasta ' : ''}${c.dailyPerNumber} por número al día · ${c.hourlyPerNumber || 8} por hora · pausas de ${Math.round(c.minDelay / 60)}–${Math.round(c.maxDelay / 60)} min · ${c.startHour}:00–${c.endHour}:00`
-			: `Plantilla ${esc(c.template)} · ${c.perHour}/hora · ${c.startHour}:00–${c.endHour}:00`)
-		if (c.startAt && c.status === 'running') why = `⏰ Programado: empieza el ${new Date(c.startAt).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
-		return `<div class="item" style="display:block">
-			<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="grow">${esc(c.name)}</b>${c.forced ? '<span class="pill warn">⚡ Urgente</span>' : ''}${tags}<span class="status" style="color:${color}">${st}</span></div>
-			<small>${info}</small>
-			<div class="bar-progress"><i style="width:${pct}%"></i></div>
-			<small>✅ ${n.sent} enviados · 👀 ${n.read} leídos · 💬 ${n.replied} respondieron · ⚠︎ ${n.failed} fallidos · ⏳ ${n.pending} pendientes${n.withChat ? ` · 💬 ${n.withChat} brincados (todos tus números ya tenían chat)` : ''}${baja ? ` · 🚫 ${baja} con BAJA` : ''}</small>
-			${why ? `<small style="color:${waiting ? 'var(--muted)' : 'var(--danger)'}">${esc(why)}</small>` : ''}
-			${c.next && c.status === 'running' ? (c.next.sending
-				? `<div class="next-send" data-at="${c.next.at}" data-sending="1">✍️ <span>Escribiendo un mensaje en</span> ${accountTag(c.next.accountId)}${c.next.typing > 1 ? ` <span>y ${c.next.typing - 1} ${c.next.typing > 2 ? 'números' : 'número'} más</span>` : ''}</div>`
-				: `<div class="next-send" data-at="${c.next.at}">⏱️ <span>Siguiente mensaje <b class="cd">${esc(nextWhen(c.next.at))}</b> desde</span> ${accountTag(c.next.accountId)}</div>${c.next.night ? '<small style="color:var(--muted)">🌙 Ya es tarde para cobrar: por ley solo se escribe de 7:00 a 22:00 en la hora de cada cliente.</small>' : ''}`) : ''}
-			<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-				${c.status === 'running' ? `<button class="chip" data-act="camp" data-val="${c.id}:pause">Pausar</button>` : ''}
-				${c.status === 'paused' ? `<button class="chip" data-act="camp" data-val="${c.id}:resume">Reanudar</button>` : ''}
-				${safe && (c.status === 'running' || c.status === 'paused') && n.pending && S.accounts.some(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id)) ? `<button class="chip" data-act="camp-add-acc" data-val="${c.id}">＋ Números</button>` : ''}
-				${safe && !c.forced && (c.status === 'running' || c.status === 'paused') && n.pending ? `<button class="chip" style="--c:#25D366" data-act="camp-extra" data-val="${c.id}">➕ Más hoy (con pausas)${c.extraToday ? ` · +${c.extraToday}` : ''}</button>` : ''}
-				${safe && (c.status === 'running' || c.status === 'paused') && n.pending ? `<button class="chip" style="--c:#C77700" data-act="camp-force" data-val="${c.id}">${c.forced ? 'Quitar urgente' : '⚡ Enviar ya (ignorar límites)'}</button>` : ''}
-				${c.status === 'running' || c.status === 'paused' ? `<button class="chip" style="--c:var(--danger)" data-act="camp" data-val="${c.id}:cancel">Cancelar</button>` : ''}
-				${n.failed ? `<button class="chip" style="--c:#8E8E93" data-act="camp-failed" data-val="${c.id}">Ver fallidos</button>` : ''}
-				${c.status !== 'running' ? `<button class="chip" style="--c:var(--danger)" data-act="camp-del" data-val="${c.id}">Eliminar</button>` : ''}
-				${n.failed && c.status !== 'cancelled' ? `<button class="chip" data-act="camp-retry" data-val="${c.id}">↻ Reintentar fallidos</button>` : ''}
-				${baja && c.status !== 'cancelled' ? `<button class="chip" data-act="camp-optouts" data-val="${c.id}">🚫 ${baja === 1 ? 'Enviar al 1' : `Enviar a los ${baja}`} con BAJA</button>` : ''}
-				<a class="chip" style="--c:#1D6F42;text-decoration:none" href="/api/campaigns/${c.id}/export?token=${enc(S.token)}" download>📊 Excel</a>
-			</div>
-		</div>`
-	}).join('') + '</div>'
+	// Primero los que están saliendo, luego los que están en pausa y al final los que ya terminaron
+	const rank = { running: 0, paused: 1, done: 2, cancelled: 3 }
+	patch(el, [...S.campaigns].sort((a, b) => rank[a.status] - rank[b.status] || b.id - a.id).map(campCard).join(''))
+}
+function campMenu(id) {
+	const c = S.campaigns.find(x => x.id === id); if (!c) return
+	const n = c.counts, live = c.status === 'running' || c.status === 'paused', safe = c.kind === 'safe'
+	actionSheet(campInfo(c), [
+		safe && live && n.pending && S.accounts.some(a => a.kind !== 'cloud' && !c.accountIds.includes(a.id)) && { act: 'camp-add-acc', val: id, text: 'Agregar números', icon: IC.plus },
+		safe && { act: 'camp-repeat', val: id, text: 'Repetir este envío', icon: IC.repeat },
+		n.failed && { act: 'camp-failed', val: id, text: `Ver ${plural(n.failed, 'fallido', 'fallidos')}`, icon: IC.warnT },
+		{ href: `/api/campaigns/${id}/export?token=${enc(S.token)}`, text: 'Descargar Excel', icon: IC.download },
+		live ? { act: 'camp', val: `${id}:cancel`, text: 'Cancelar envío', icon: IC.x, danger: true } : { act: 'camp-del', val: id, text: 'Eliminar', icon: IC.trash, danger: true }
+	].filter(Boolean))
+}
+// Los números de un envío: quién está mandando y por qué los demás no
+function campWho(id) {
+	const c = S.campaigns.find(x => x.id === id); if (!c) return
+	const rows = c.accountIds.map(account).filter(Boolean).map(a => {
+		const out = campAccOut(a.id, c), q = accQuota(a), h = shortHealth(a)
+		return `<a class="item acc-row" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}</b><small class="acc-h ${out ? 'red' : h?.[0] || ''}">${esc(out || h?.[1] || '')}</small></span>${q?.cap && !out ? `<span class="set-val">${q.sent} de ${Math.max(q.cap, q.sent)} hoy</span>` : ''}</a>`
+	})
+	sheet('Números del envío', `<div class="group" style="margin-top:10px">${rows.join('')}</div>`)
+}
+// Volver a mandar un envío: a todos, a los que no han contestado o a los que se quedaron sin mensaje
+async function repeatCampaign(id, who) {
+	const c = S.campaigns.find(x => x.id === id); if (!c) return
+	const n = c.counts, all = c.contacts || n.pending + n.sent + n.failed + n.skipped
+	if (!who) {
+		const quiet = Math.max(0, n.sent - n.replied), left = c.status === 'running' ? 0 : n.pending + n.failed + n.skipped
+		return actionSheet('¿A quién se lo mandas? Se abre el envío listo para que lo revises antes de iniciar.', [
+			quiet && { act: 'camp-repeat-go', val: `${id}:noreply`, text: c.allSenders ? 'A los que no han contestado' : `A los que no han contestado (${num(quiet)})` },
+			left && !c.allSenders && { act: 'camp-repeat-go', val: `${id}:left`, text: `A los que se quedaron sin mensaje (${num(left)})` },
+			{ act: 'camp-repeat-go', val: `${id}:all`, text: `A toda la lista (${num(all)})` }
+		].filter(Boolean))
+	}
+	try {
+		const d = await api('GET', `/campaigns/${id}/repeat?who=${who}`)
+		if (!d.rows.length) return toast('No hay contactos para ese envío')
+		openNewSafeCampaign({ ...d, name: who === 'noreply' ? `${d.name.replace(/ · seguimiento$/, '')} · seguimiento` : d.name })
+	} catch (e) { toast(e.message) }
 }
 
 function parseList(text) {
@@ -3468,160 +3663,220 @@ function openNewCampaign() {
 		</div>`)
 }
 
-function openNewSafeCampaign() {
+// Manda un Excel o CSV al servidor y regresa las filas con el teléfono primero
+async function readListFile(file) {
+	const fd = new FormData()
+	fd.append('file', file)
+	return api('POST', '/list-file', fd, true)
+}
+const hourOpts = (from, to, sel) => Array.from({ length: to - from + 1 }, (_, i) => from + i).map(h => `<option value="${h}"${h === sel ? ' selected' : ''}>${h === 24 ? '12:00 a.m.' : fmtDate(new Date(2024, 0, 1, h), 'es-MX', { hour: 'numeric', minute: '2-digit' })}</option>`).join('')
+
+// Envío con tus números (modo seguro). «pre» trae un envío anterior para repetirlo
+function openNewSafeCampaign(pre) {
 	const normal = S.accounts.filter(a => a.kind !== 'cloud' && !['logged_out', 'blocked'].includes(a.status))
 	if (!normal.length) return toast('Primero vincula un número de WhatsApp en Cuentas')
-	sheet('Envío en modo seguro', `
-		<div class="section">Nombre del envío</div>
-		<div class="group"><div class="item"><input type="text" id="sf-name" placeholder="Ej. Recordatorios lunes"></div></div>
-		<div class="group"><label class="item"><input type="checkbox" id="sf-perline"><span class="grow"><b>✏️ Cada línea trae su propio mensaje</b><small>En vez de una plantilla, pega el número y a un lado su mensaje ya escrito. Se reparten entre tus números.</small></span></label></div>
-		<div class="section">Números que van a enviar</div>
-		<div class="group">${normal.map(a => `<label class="item"><input type="checkbox" class="sf-acc" value="${a.id}" ${a.status !== 'connected' ? 'disabled' : a.reserve ? '' : 'checked'}><span class="grow">${accountTag(a.id)} ${a.phone ? esc(fmtPhone(a.phone)) : ''}${a.reserve ? ' <b style="color:#7C5CFF">· reserva</b>' : ''}${a.health && a.status === 'connected' ? `<small>${healthDot(a)} ${esc(a.health.reason)} · hoy hasta ${a.health.suggestedDaily}${a.health.warmup ? ` · calentamiento: fase ${a.health.warmup.phase + 1}${a.health.warmup.phase <= 1 ? ' (aún nuevo)' : a.health.warmup.phase === 4 ? ' (listo)' : ''}` : ''}</small>` : ''}</span><small style="display:inline;color:${statusColor(a)}">${statusText(a)}</small></label>`).join('')}</div>
-		<p class="hint">La lista se reparte entre los números marcados. Los números de <b>reserva</b> entran solos si uno de los marcados se restringe, descansa o se desconecta.</p>
-		<div id="sf-msg-wrap">
-		<div class="section">Mensaje</div>
-		<div class="group"><div class="item"><textarea id="sf-msg" rows="5" placeholder="Hola {{1}}, te escribo por tu saldo pendiente de \${{2}}. ¿Te puedo compartir opciones para ponerte al corriente?"></textarea></div></div>
-		<div id="sf-review"></div>
-		<p class="hint">{{1}} es la 2.ª columna de tu lista (por ejemplo el nombre), {{2}} la 3.ª (el monto), y así. Mensajes cortos, amables y con el nombre de la persona se bloquean menos.<br>Para que no salga idéntico siempre, usa <b>variantes</b> entre llaves separadas por «|»: <i>{Hola|Qué tal|Buen día} {{1}}</i> manda una al azar en cada envío.</p>
-		</div>
-		<div class="section">Lista de contactos</div>
+	const d = pre || S.campDraft || {}
+	const own = pre ? pre.message === '{{1}}' && pre.rows.every(r => r.params.length === 1) : Boolean(d.perline)
+	const list = pre ? pre.rows.map(r => own ? `${r.phone} ${r.params[0]}` : [r.phone, ...r.params].join('\t')).join('\n') : d.list || ''
+	const picked = d.accountIds && new Set(d.accountIds)
+	const usable = a => a.status === 'connected'
+	const checked = a => usable(a) && (picked ? picked.has(a.id) : !a.reserve)
+	const sw = (id, text, sub, on) => swRow(text, sub, `id="${id}"`, on)
+	const accRow = a => { const h = shortHealth(a); return `<label class="item sf-num"><input type="checkbox" class="sf-acc" value="${a.id}"${usable(a) ? '' : ' disabled'}${checked(a) ? ' checked' : ''}><i class="lab-dot" style="--c:${esc(a.color)}"></i><span class="grow">${esc(a.name)}${a.reserve ? ' <em>Reserva</em>' : ''}${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span><span class="set-val" data-cap="${a.id}">${usable(a) ? '' : statusText(a)}</span></label>` }
+	sheet(pre ? 'Repetir envío' : 'Nuevo envío', `
+		${!pre && d.list ? '<p class="hint sf-back">Seguiste donde te quedaste. <button type="button" class="link" id="sf-clean">Empezar de cero</button></p>' : ''}
+		<div class="group" style="margin-top:10px"><div class="item"><input type="text" id="sf-name" maxlength="80" placeholder="Nombre del envío, ej. Recordatorios lunes" value="${esc(d.name || '')}"></div></div>
+		<div class="section">Contactos</div>
 		<div class="group">
-			<div class="item"><textarea id="sf-list" rows="6" placeholder="Un contacto por línea:\nteléfono, nombre, monto\n8112345678, Juan, 1500"></textarea></div>
-			<label class="btn">📄 Cargar archivo CSV<input type="file" id="sf-file" accept=".csv,.txt,text/csv" hidden></label>
-			<button class="btn" id="sf-validate">✅ Validar lista (quitar números sin WhatsApp)</button>
+			<div class="item"><textarea id="sf-list" rows="4" spellcheck="false"></textarea></div>
+			<div class="sf-tools"><label class="btn-soft">${IC.table}Cargar Excel o CSV<input type="file" id="sf-file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label><button type="button" class="btn-soft" id="sf-validate">Quitar los que no tienen WhatsApp</button></div>
+			${sw('sf-perline', 'Cada línea trae su propio mensaje', 'El número y a un lado lo que se le manda', own)}
 		</div>
 		<p class="hint" id="sf-count"></p>
 		<div class="hint" id="sf-invalid"></div>
-		<div class="section">Cuidado de los números</div>
-		<div class="group">
-			<label class="item"><input type="checkbox" id="sf-ramp" checked><span class="grow"><b>Subir el límite poco a poco</b><small>Recomendado. Cada número manda según su salud: 10 al día los primeros días y hasta el máximo cuando ya está sano. Si WhatsApp le rechaza mensajes, baja o se detiene.</small></span></label>
-			<label class="item"><input type="checkbox" id="sf-skipchats" checked><span class="grow"><b>Enviar desde un número sin chat</b><small>Si el WhatsApp 1 ya tiene chat con ese cliente, se lo manda el 2; si el 2 también, el 3, y así. Si todos los números que marcaste ya tienen chat con él, se brinca.</small></span></label>
-			<label class="item"><input type="checkbox" id="sf-optouts"${store.get('optoutsIn', false) ? ' checked' : ''}><span class="grow"><b>🚫 Enviar también a quienes tienen BAJA</b><small>Si no lo marcas, se brincan los contactos con BAJA.</small></span></label>
-			<label class="item"><input type="checkbox" id="sf-forced"><span class="grow"><b>⚡ Urgente: ignorar los límites</b><small>Para recordatorios obligatorios. Envía ya, aunque los números ya llegaron a su tope del día o de la hora, aunque esté fuera del horario del envío, sea día de descanso o la persona ya haya recibido otro mensaje hoy. Solo respeta el horario legal de cobranza (7:00 a 22:00 en la hora de cada cliente) y las pausas entre mensajes, y nunca usa números a los que WhatsApp les está rechazando mensajes. Úsalo solo cuando sea necesario: sube el riesgo de restricción.</small></span></label>
-			<div class="item"><span class="grow">Máximo por número al día</span><input type="number" id="sf-daily" value="30" min="1" max="200" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Máximo por número por hora</span><input type="number" id="sf-hourly" value="8" min="1" max="60" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Pausa mínima (minutos)</span><input type="number" id="sf-min" value="2" min="1" max="60" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Pausa máxima (minutos)</span><input type="number" id="sf-max" value="5" min="1" max="120" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Desde (hora)</span><input type="number" id="sf-start" value="9" min="0" max="23" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Hasta (hora)</span><input type="number" id="sf-end" value="19" min="1" max="24" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Programar inicio<small>Opcional: déjalo vacío para empezar ahora</small></span><input type="datetime-local" id="sf-at"></div>
+		<div id="sf-msg-wrap"${own ? ' hidden' : ''}>
+			<div class="section">Mensaje</div>
+			<div class="group">
+				<div class="item"><textarea id="sf-msg" class="grows" rows="4" placeholder="Hola {{1}}, te escribo por tu saldo pendiente de \${{2}}. ¿Te puedo compartir opciones para ponerte al corriente?">${esc(own ? '' : d.message || '')}</textarea></div>
+				<div class="sf-tools" id="sf-cols" hidden></div>
+			</div>
 		</div>
-		<p class="hint">Recomendado: 20–30 por número al día, máximo 8 por hora y pausas de 2 a 5 minutos. Más rápido aumenta el riesgo de que WhatsApp restrinja el número.</p>
-		<div class="pad"><button class="btn primary" id="sf-go">Iniciar envío</button></div>`, el => {
-		const perlineOn = () => $('#sf-perline', el).checked
-		const rowsNow = () => perlineOn() ? parseNumMsg($('#sf-list', el).value) : parseList($('#sf-list', el).value)
-		const phoneOfLine = l => (perlineOn() ? parseNumMsg(l) : parseList(l))[0]?.phone
-		const count = () => {
-			const perline = perlineOn()
-			const rows = rowsNow()
-			const accs = el.querySelectorAll('.sf-acc:checked').length
-			const daily = Number($('#sf-daily', el).value) || 30
-			const msg = perline ? '' : $('#sf-msg', el).value
-			$('#sf-review', el).innerHTML = perline ? '' : reviewHTML(msg)
-			// Lo que de verdad puede mandar hoy cada número marcado, según su salud y sus topes
-			const ramp = $('#sf-ramp', el).checked
-			const per = [...el.querySelectorAll('.sf-acc:checked')].map(i => account(Number(i.value))).filter(Boolean).map(a => {
-				const h = a.health
-				const cap = h?.restUntil ? (a.restAllow || 0) : h?.level === 'red' ? 0 : ramp && h ? Math.min(daily, h.suggestedDaily) : daily
-				return { a, cap }
-			})
-			const today = per.reduce((n, x) => n + x.cap, 0)
-			const days = today ? Math.ceil(rows.length / today) : 0
-			const perHtml = per.length ? `<br><span class="per-num">${per.map(x => `${accountTag(x.a.id)} <b>${x.cap}</b>`).join(' ')}</span>` : ''
-			const example = perline ? (rows[0]?.params[0] || '') : (msg && rows[0] ? spin(msg.replace(/\{\{(\d+)\}\}/g, (m, n) => rows[0].params[n - 1] || '')) : '')
-			const distinct = new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size
-			const lead = perline && distinct < rows.length
-				? `<b>${rows.length}</b> mensajes para <b>${distinct}</b> ${distinct === 1 ? 'número' : 'números'} (si un número viene en varias líneas, cada línea le llega de uno de tus números distinto)`
-				: `<b>${rows.length}</b> contactos`
-			$('#sf-count', el).innerHTML = rows.length
-				? `${lead} · hoy pueden salir <b>${today}</b> entre ${accs} número(s)${today ? ` · terminaría en unos <b>${days} día(s)</b> o menos (los topes suben con los días)` : ' · <b style="color:var(--danger)">ningún número marcado puede enviar hoy</b>'}.${perHtml}${example ? `<br>Ejemplo del primero: <i>${esc(example)}</i>` : ''}`
-				: (perline ? 'Pega una línea por contacto: el número y a un lado su mensaje.' : 'Pega la lista o carga un archivo. La primera columna es el teléfono (10 dígitos).')
+		<div id="sf-prev"></div>
+		<div id="sf-review"></div>
+		<p class="hint" id="sf-tip">Para que no salga igual siempre, escribe variantes: <i>{Hola|Qué tal|Buen día} {{1}}</i> manda una al azar en cada envío.</p>
+		<div class="section">Quién lo manda</div>
+		<div class="group">${fold('sf-accs', '<span id="sf-accs-t">Tus números</span>', '<span id="sf-accs-s">…</span>', `${normal.length > 3 ? '<div class="sf-tools"><button type="button" class="btn-soft" data-all="1">Marcar todos</button><button type="button" class="btn-soft" data-all="">Ninguno</button></div>' : ''}${normal.map(accRow).join('')}`, { open: normal.length < 5 })}</div>
+		<div class="section">Cuándo y a qué ritmo</div>
+		<div class="group">
+			<label class="item"><span class="grow">Empezar<small id="sf-at-t">En cuanto lo inicies</small></span><input type="datetime-local" id="sf-at" value="${esc(d.at || '')}"></label>
+			${fold('sf-pace', 'Ritmo', '<span id="sf-pace-t">…</span>', `
+				<label class="item"><span class="grow">Máximo al día por número</span><input type="number" class="num" id="sf-daily" value="${d.dailyPerNumber || 30}" min="1" max="200" inputmode="numeric"></label>
+				<label class="item"><span class="grow">Máximo por hora por número</span><input type="number" class="num" id="sf-hourly" value="${d.hourlyPerNumber || 8}" min="1" max="60" inputmode="numeric"></label>
+				<div class="item"><span class="grow">Pausa entre mensajes (min)</span><input type="number" class="num" id="sf-min" value="${Math.round((d.minDelay || 120) / 60)}" min="1" max="60" inputmode="numeric" aria-label="Pausa mínima en minutos"><span class="muted">a</span><input type="number" class="num" id="sf-max" value="${Math.round((d.maxDelay || 300) / 60)}" min="1" max="120" inputmode="numeric" aria-label="Pausa máxima en minutos"></div>
+				<div class="item"><span class="grow">Horario</span><select id="sf-start" class="pick-val" aria-label="Desde">${hourOpts(0, 23, d.startHour ?? 9)}</select><span class="muted">a</span><select id="sf-end" class="pick-val" aria-label="Hasta">${hourOpts(1, 24, d.endHour ?? 19)}</select></div>
+				${sw('sf-ramp', 'Subir poco a poco', 'Cada número manda según su salud: empieza con 10 al día y sube cuando ya está sano', d.autoRamp !== false)}`)}
+			${sw('sf-skipchats', 'Desde un número sin chat', 'Si un número ya tiene chat con ese cliente, se lo manda otro. Si todos ya lo tienen, se brinca', pre ? false : d.skipChats !== false)}
+			${sw('sf-optouts', 'Incluir a quienes tienen BAJA', '', d.optouts ?? store.get('optoutsIn', false))}
+			${sw('sf-forced', 'Urgente: ignorar los límites', 'Sale ya, sin topes ni horario del envío. Solo respeta las pausas y el horario legal (7:00 a 22:00). Sube el riesgo de restricción', Boolean(d.forced))}
+		</div>
+		<div class="sf-go"><button type="button" class="btn primary" id="sf-go">Iniciar envío</button></div>`, el => {
+		const q = id => $('#' + id, el)
+		const listEl = q('sf-list'), msgEl = q('sf-msg'), goBtn = q('sf-go')
+		let cols = d.cols || [], cacheKey = null, cached = [], sent = false
+		listEl.value = list
+		const perlineOn = () => q('sf-perline').checked
+		// La lista solo se vuelve a leer cuando cambia (con miles de renglones se sentiría al escribir el mensaje)
+		const rowsNow = () => {
+			const key = perlineOn() + listEl.value
+			if (key !== cacheKey) { cacheKey = key; cached = perlineOn() ? parseNumMsg(listEl.value) : parseList(listEl.value) }
+			return cached
 		}
-		$('#sf-perline', el).onchange = () => {
-			$('#sf-msg-wrap', el).hidden = perlineOn()
-			$('#sf-list', el).placeholder = perlineOn()
+		const phoneOfLine = l => (perlineOn() ? parseNumMsg(l) : parseList(l))[0]?.phone
+		const linesNow = () => listEl.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+		const val = id => Number(q(id).value)
+		const chosen = () => [...el.querySelectorAll('.sf-acc:checked')].map(i => account(Number(i.value))).filter(Boolean)
+		const fill = r => msgEl.value.replace(/\{\{(\d+)\}\}/g, (m, n) => r.params[n - 1] || '')
+		const count = () => {
+			const perline = perlineOn(), rows = rowsNow(), accs = chosen(), forced = q('sf-forced').checked, ramp = q('sf-ramp').checked
+			const daily = val('sf-daily') || 30, hours = Math.max(1, val('sf-end') - val('sf-start'))
+			// Lo que de verdad puede mandar hoy cada número marcado: su salud, sus topes y lo que ya mandó
+			let today = 0, perDay = 0
+			for (const a of normal.filter(usable)) {
+				const h = a.health, cap = h?.restUntil ? (a.restAllow || 0) : h?.restrictedUntil || h?.level === 'red' ? 0 : ramp && h ? Math.min(daily, h.suggestedDaily) : daily
+				const free = Math.max(0, cap - (a.sentToday || 0))
+				$(`[data-cap="${a.id}"]`, el).textContent = forced ? '' : `${free} hoy`
+				if (accs.includes(a)) { today += free; perDay += Math.min(cap, (val('sf-hourly') || 8) * hours) }
+			}
+			const n = rows.length, people = new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size
+			const total = perline ? n : people, bad = linesNow().length - n
+			const days = !perDay ? 0 : total <= today ? 1 : 1 + Math.ceil((total - today) / perDay)
+			q('sf-count').innerHTML = !n ? (perline ? 'Pega una línea por contacto: el número y a un lado su mensaje.' : 'Pega la lista o carga tu archivo. Primero va el teléfono (10 dígitos) y después lo que quieras usar en el mensaje: nombre, monto, fecha…')
+				: `<b>${perline && people < n ? `${num(n)} mensajes para ${plural(people, 'número', 'números')}` : plural(total, 'contacto', 'contactos')}</b>${!perline && people < n ? ` · ${plural(n - people, 'repetido', 'repetidos')} (reciben uno solo)` : ''}${bad > 0 ? ` · <span class="bad">${plural(bad, 'línea', 'líneas')} sin teléfono válido</span>` : ''}${perline && people < n ? '<br>Si un número viene en varias líneas, cada una le llega de un número tuyo distinto.' : ''}`
+			q('sf-accs-t').textContent = accs.length === normal.length && accs.length > 1 ? `Todos tus números (${accs.length})` : accs.length === 1 ? accs[0].name : `${accs.length} de ${normal.length} números`
+			q('sf-accs-s').innerHTML = !accs.length ? '<span class="bad">Marca al menos uno</span>'
+				: forced ? 'Sin topes: sale en cuanto se pueda, con pausas'
+				: !today ? '<span class="bad">Ya no pueden mandar más hoy</span>'
+				: total ? (total <= today ? 'Alcanza para mandar todo hoy' : `Hoy salen ${num(today)} · termina en unos ${days} días`) : `Hoy pueden mandar ${num(today)}`
+			q('sf-pace-t').textContent = `${daily} al día por número · ${val('sf-hourly') || 8} por hora · pausas de ${val('sf-min') || 2} a ${val('sf-max') || 5} min · de ${q('sf-start').selectedOptions[0].textContent} a ${q('sf-end').selectedOptions[0].textContent}`
+			q('sf-at-t').textContent = q('sf-at').value ? 'Programado' : 'En cuanto lo inicies'
+			// Así se ve el del primer contacto
+			const text = perline ? rows[0]?.params[0] || '' : msgEl.value.trim() ? spin(rows[0] ? fill(rows[0]) : msgEl.value) : ''
+			q('sf-prev').innerHTML = text ? `<div class="sf-bubble"><div>${esc(text)}</div><small>${rows[0] ? `Así le llega a ${esc(fmtPhone(rows[0].phone.replace(/\D/g, '').replace(/^(\d{10})$/, '521$1')))}` : 'Así se ve'}</small></div>` : ''
+			q('sf-review').innerHTML = perline ? '' : reviewHTML(msgEl.value)
+			q('sf-tip').hidden = perline
+			// Columnas de la lista para meterlas en el mensaje con un toque
+			const first = rows[0]?.params || []
+			q('sf-cols').hidden = perline || !first.length
+			patch(q('sf-cols'), first.slice(0, 8).map((v, i) => `<button type="button" class="btn-soft" data-col="${i + 1}">${IC.plus}${esc(cols[i] || v || `Columna ${i + 2}`).slice(0, 24)}</button>`).join(''))
+			goBtn.textContent = n ? (q('sf-at').value ? 'Programar' : 'Enviar') + ` a ${plural(perline ? people : total, 'contacto', 'contactos')}` : 'Iniciar envío'
+		}
+		const place = () => {
+			q('sf-msg-wrap').hidden = perlineOn()
+			listEl.placeholder = perlineOn()
 				? '6642047600 Hola Luis, te recuerdo tu pago de hoy\n5562096467 Buenas tardes Liliana, no olvides tu compromiso'
-				: 'Un contacto por línea:\nteléfono, nombre, monto\n8112345678, Juan, 1500'
+				: '8112345678, Juan, 1500\n8187654321, Laura, 900'
+		}
+		q('sf-perline').addEventListener('change', place)
+		// Si pegas números con su mensaje a un lado, se detecta solo
+		listEl.addEventListener('input', () => {
+			if (perlineOn() || msgEl.value.trim()) return
+			const lines = linesNow()
+			const mine = lines.filter(l => !/[,;\t]/.test(l) && /^\+?\d[\d\s\-().]{8,}\s+.*\p{L}/u.test(l))
+			if (mine.length && mine.length >= lines.length / 2) { q('sf-perline').checked = true; place() }
+		})
+		let timer
+		const soon = () => { clearTimeout(timer); timer = setTimeout(count, listEl.value.length > 20000 ? 250 : 60) }
+		el.querySelectorAll('input, textarea, select').forEach(i => { i.addEventListener('input', soon); i.addEventListener('change', soon) })
+		q('sf-cols').onclick = e => {
+			const b = e.target.closest('[data-col]'); if (!b) return
+			msgEl.setRangeText(`{{${b.dataset.col}}}`, msgEl.selectionStart, msgEl.selectionEnd, 'end')
+			msgEl.focus()
 			count()
 		}
-		$('#sf-list', el).addEventListener('input', () => {
-			if (perlineOn() || $('#sf-msg', el).value.trim()) return
-			const lines = $('#sf-list', el).value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-			const own = lines.filter(l => !/[,;\t]/.test(l) && /^\+?\d[\d\s\-().]{8,}\s+.*\p{L}/u.test(l))
-			if (own.length && own.length >= lines.length / 2) { $('#sf-perline', el).checked = true; $('#sf-perline', el).onchange() }
-		})
-		el.querySelectorAll('input, textarea').forEach(i => { i.addEventListener('input', count); i.addEventListener('change', count) })
-		$('#sf-validate', el).onclick = async () => {
-			const lines = $('#sf-list', el).value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
-			const rows = rowsNow()
+		el.querySelectorAll('[data-all]').forEach(b => { b.onclick = () => { el.querySelectorAll('.sf-acc:not(:disabled)').forEach(i => { i.checked = Boolean(b.dataset.all) }); count() } })
+		if (q('sf-clean')) q('sf-clean').onclick = () => { sent = true; S.campDraft = null; openNewSafeCampaign() }
+		q('sf-validate').onclick = async () => {
+			const lines = linesNow(), rows = rowsNow(), btn = q('sf-validate'), label = btn.textContent
 			if (!rows.length) return toast('Primero pega o carga la lista')
-			const btn = $('#sf-validate', el)
 			btn.disabled = true
-			btn.textContent = `Validando ${rows.length} números… (unos ${Math.max(1, Math.ceil(rows.length / 20 * 1.3 / 60))} min)`
+			btn.textContent = `Revisando ${num(rows.length)} números… (unos ${Math.max(1, Math.ceil(rows.length / 20 * 1.3 / 60))} min)`
 			try {
-				const accountIds = [...el.querySelectorAll('.sf-acc:checked')].map(i => Number(i.value))
-				const { valid, invalid, unchecked } = await api('POST', '/validate-list', { phones: rows.map(r => r.phone), accountIds })
+				const { valid, invalid, unchecked } = await api('POST', '/validate-list', { phones: rows.map(r => r.phone), accountIds: chosen().map(a => a.id) })
 				if (unchecked) setTimeout(() => toast(`${unchecked} números quedaron sin revisar (límite de consultas por número). Se dejaron en la lista.`, 8000), 3600)
 				const ok = new Set(valid)
 				// Se conservan solo las filas con WhatsApp (y las que no parecen teléfono, como encabezados, se quitan)
-				$('#sf-list', el).value = lines.filter(l => ok.has(phoneOfLine(l))).join('\n')
+				listEl.value = lines.filter(l => ok.has(phoneOfLine(l))).join('\n')
 				count()
-				$('#sf-invalid', el).innerHTML = invalid.length
-					? `<details><summary>Se quitaron ${invalid.length} números sin WhatsApp</summary><div style="white-space:pre-wrap">${esc(invalid.join('\n'))}</div></details>`
-					: '✅ Todos los números tienen WhatsApp.'
+				q('sf-invalid').innerHTML = invalid.length
+					? `<details><summary>Se quitaron ${invalid.length} sin WhatsApp</summary><div style="white-space:pre-wrap">${esc(invalid.join('\n'))}</div></details>`
+					: 'Todos los números tienen WhatsApp.'
 				toast(`${valid.length} con WhatsApp · ${invalid.length} quitados`)
 			} catch (e) { toast(e.message, 6000) } finally {
 				btn.disabled = false
-				btn.textContent = '✅ Validar lista (quitar números sin WhatsApp)'
+				btn.textContent = label
 			}
 		}
-		$('#sf-file', el).onchange = async e => {
-			const f = e.target.files[0]
-			if (f) { $('#sf-list', el).value = await f.text(); count() }
+		q('sf-file').onchange = async e => {
+			const f = e.target.files[0], before = listEl.value, was = perlineOn()
+			e.target.value = ''
+			if (!f) return
+			try {
+				const r = await readListFile(f)
+				if (!r.rows.length) return toast('El archivo no trae ningún teléfono válido', 5000)
+				// Una sola columna con textos largos = cada quien trae ya su mensaje
+				const only = r.columns.length === 1 && r.rows.reduce((n, x) => n + x[1].length, 0) / r.rows.length > 40
+				if (only !== was) { q('sf-perline').checked = only; place() }
+				cols = only ? [] : r.columns
+				listEl.value = r.rows.map(x => only ? `${x[0]} ${x[1]}` : x.join('\t')).join('\n')
+				count()
+				q('sf-invalid').innerHTML = r.bad.length ? `<details><summary>${plural(r.bad.length, 'fila', 'filas')} del archivo sin teléfono válido</summary><div style="white-space:pre-wrap">${esc(r.bad.join('\n'))}</div></details>` : ''
+				toast(`${plural(r.rows.length, 'contacto cargado', 'contactos cargados')}`, 6000, before.trim() ? { text: 'Deshacer', run: () => { listEl.value = before; q('sf-perline').checked = was; place(); count() } } : undefined)
+			} catch (err) { toast(err.message, 6000) }
 		}
+		// Si cierras la hoja sin mandar, lo que llevabas se queda guardado
+		el._closing = el._closed = () => {
+			if (sent || pre) return
+			S.campDraft = listEl.value.trim() || msgEl.value.trim() ? {
+				name: q('sf-name').value, list: listEl.value, message: msgEl.value, perline: perlineOn(), cols, accountIds: chosen().map(a => a.id), at: q('sf-at').value,
+				dailyPerNumber: val('sf-daily'), hourlyPerNumber: val('sf-hourly'), minDelay: val('sf-min') * 60, maxDelay: val('sf-max') * 60, startHour: val('sf-start'), endHour: val('sf-end'),
+				autoRamp: q('sf-ramp').checked, skipChats: q('sf-skipchats').checked, optouts: q('sf-optouts').checked, forced: q('sf-forced').checked
+			} : null
+		}
+		place()
 		count()
-		$('#sf-go', el).onclick = async () => {
-			const perline = perlineOn()
-			const rows = rowsNow()
-			const accountIds = [...el.querySelectorAll('.sf-acc:checked')].map(i => Number(i.value))
-			const message = perline ? '{{1}}' : $('#sf-msg', el).value.trim()
-			if (!accountIds.length) return toast('Marca al menos un número conectado')
+		goBtn.onclick = async () => {
+			const perline = perlineOn(), rows = rowsNow(), accountIds = chosen().map(a => a.id)
+			const message = perline ? '{{1}}' : msgEl.value.trim()
+			if (!rows.length) return toast(perline ? 'Pega los números con su mensaje' : 'Falta la lista de contactos')
 			if (!perline && !message) return toast('Escribe el mensaje')
-			if (!rows.length) return toast(perline ? 'Pega los números con su mensaje' : 'La lista está vacía')
+			if (!accountIds.length) return toast('Marca al menos un número conectado')
+			if (val('sf-end') <= val('sf-start')) return toast('El horario termina antes de empezar')
 			const sample = perline ? (rows[0]?.params[0] || '') : message
 			if (reviewMessage(sample).level === 'alto' && !await ask('El revisor marcó el mensaje con riesgo ALTO de reportes o restricción. ¿Enviar de todos modos?')) return
-			const daily = Number($('#sf-daily', el).value) || 30
-			if (daily > 50 && !await ask(`${daily} mensajes por número al día es mucho y aumenta el riesgo de restricción. ¿Continuar?`)) return
-			if ($('#sf-forced', el).checked && !await ask('⚡ Modo urgente: se ignorarán los topes diarios y por hora de tus números y el horario del envío (solo se respeta el horario legal: 7:00 a 22:00 en la hora de cada cliente). Sube el riesgo de restricción. ¿Continuar?')) return
-			if (!await ask(perline && new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size < rows.length
-				? `Se enviarán ${rows.length} mensajes (cada línea por separado) desde ${accountIds.length} número(s). ¿Iniciar?`
-				: `Se enviará a ${rows.length} contactos desde ${accountIds.length} número(s). ¿Iniciar?`)) return
-			store.set('optoutsIn', $('#sf-optouts', el).checked)
+			const daily = val('sf-daily') || 30, forced = q('sf-forced').checked
+			if (daily > 50 && !forced && !await ask(`${daily} mensajes por número al día es mucho y aumenta el riesgo de restricción. ¿Continuar?`)) return
+			const people = new Set(rows.map(r => r.phone.replace(/\D/g, '').slice(-10))).size, from = plural(accountIds.length, 'número', 'números')
+			const when = q('sf-at').value ? ` Empieza ${shortWhen(new Date(q('sf-at').value).getTime())}.` : ''
+			if (!await ask((perline && people < rows.length ? `${num(rows.length)} mensajes (cada línea por separado) desde ${from}.` : `Sale desde ${from}, poco a poco.`) + when
+				+ (forced ? ' Va como urgente: ignora los topes de tus números y el horario del envío, y sube el riesgo de restricción.' : ''), { title: `¿Enviar a ${plural(people, 'contacto', 'contactos')}?`, ok: when ? 'Programar' : 'Enviar' })) return
+			store.set('optoutsIn', q('sf-optouts').checked)
+			goBtn.disabled = true
 			try {
 				const res = await api('POST', '/campaigns', {
-					kind: 'safe',
-					accountIds,
-					name: $('#sf-name', el).value.trim() || 'Envío seguro',
-					message,
-					dailyPerNumber: daily,
-					hourlyPerNumber: Number($('#sf-hourly', el).value) || 8,
-					autoRamp: $('#sf-ramp', el).checked,
-				forced: $('#sf-forced', el).checked,
-				skipChats: $('#sf-skipchats', el).checked,
-				perLine: perline,
-				includeOptouts: $('#sf-optouts', el).checked,
-					minDelay: Number($('#sf-min', el).value) * 60,
-					maxDelay: Number($('#sf-max', el).value) * 60,
-					startHour: Number($('#sf-start', el).value),
-					endHour: Number($('#sf-end', el).value),
-					startAt: $('#sf-at', el).value ? new Date($('#sf-at', el).value).getTime() : undefined,
-					rows
+					kind: 'safe', accountIds, message, rows, forced,
+					name: q('sf-name').value.trim() || `Envío del ${fmtDate(new Date(), 'es-MX', { day: 'numeric', month: 'short' })}`,
+					dailyPerNumber: daily, hourlyPerNumber: val('sf-hourly') || 8,
+					autoRamp: q('sf-ramp').checked, skipChats: q('sf-skipchats').checked, perLine: perline, includeOptouts: q('sf-optouts').checked,
+					minDelay: val('sf-min') * 60, maxDelay: val('sf-max') * 60, startHour: val('sf-start'), endHour: val('sf-end'),
+					startAt: q('sf-at').value ? new Date(q('sf-at').value).getTime() : undefined
 				})
+				sent = true
+				S.campDraft = null
 				closeSheet()
 				if (res.invalid?.length) toast(`${res.invalid.length} números no válidos se omitieron`, 5000)
 				S.campaigns = [res.campaign, ...S.campaigns.filter(c => c.id !== res.campaign.id)]
 				renderCampaignList()
-			} catch (e) { toast(e.message) }
+			} catch (e) { toast(e.message); goBtn.disabled = false }
 		}
 	})
 }
@@ -3638,14 +3893,14 @@ function openNewCloudCampaign() {
 		<div class="section">Lista de contactos</div>
 		<div class="group">
 			<div class="item"><textarea id="cp-list" rows="6" placeholder="Un contacto por línea:\nteléfono, valor1, valor2\n8112345678, Juan, 1500"></textarea></div>
-			<label class="btn">📄 Cargar archivo CSV / Excel guardado como CSV<input type="file" id="cp-file" accept=".csv,.txt,text/csv" hidden></label>
+			<label class="btn">Cargar Excel o CSV<input type="file" id="cp-file" accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
 		</div>
 		<p class="hint" id="cp-count">Pega la lista o carga un archivo. La primera columna es el teléfono y las siguientes son los valores {{1}}, {{2}}… de la plantilla.</p>
 		<div class="section">Ritmo y horario</div>
 		<div class="group">
-			<div class="item"><span class="grow">Mensajes por hora</span><input type="number" id="cp-rate" value="50" min="1" max="600" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Desde (hora)</span><input type="number" id="cp-start" value="9" min="0" max="23" style="text-align:right;max-width:80px"></div>
-			<div class="item"><span class="grow">Hasta (hora)</span><input type="number" id="cp-end" value="19" min="1" max="24" style="text-align:right;max-width:80px"></div>
+			<div class="item"><span class="grow">Mensajes por hora</span><input type="number" class="num" inputmode="numeric" id="cp-rate" value="50" min="1" max="600"></div>
+			<label class="item"><span class="grow">Desde</span><select class="pick-val" id="cp-start">${hourOpts(0, 23, 9)}</select></label>
+			<label class="item"><span class="grow">Hasta</span><select class="pick-val" id="cp-end">${hourOpts(1, 24, 19)}</select></label>
 			<div class="item"><span class="grow">Programar inicio<small>Opcional: déjalo vacío para empezar ahora</small></span><input type="datetime-local" id="cp-at"></div>
 			<label class="item"><input type="checkbox" id="cp-skipchats" checked><span class="grow"><b>Brincar si ya tiene chat</b><small>Si este número ya tiene chat con ese cliente, no se le manda la plantilla.</small></span></label>
 			<label class="item"><input type="checkbox" id="cp-optouts"${store.get('optoutsIn', false) ? ' checked' : ''}><span class="grow"><b>🚫 Enviar también a quienes tienen BAJA</b><small>Si no lo marcas, se brincan los contactos con BAJA.</small></span></label>
@@ -3668,16 +3923,21 @@ function openNewCloudCampaign() {
 			const t = sel ? JSON.parse($('#tpl-data', el).textContent)[Number(sel.value)] : null
 			const missing = t ? rows.filter(r => r.params.length < t.params).length : 0
 			$('#cp-count', el).innerHTML = rows.length
-				? `<b>${rows.length}</b> contactos.${t && rows[0] ? `<br>Ejemplo del primero: <i>${esc(t.body.replace(/\{\{(\d+)\}\}/g, (m, n) => rows[0].params[n - 1] || m))}</i>` : ''}${missing ? `<br><span style="color:var(--danger)">${missing} filas no tienen todos los valores de la plantilla.</span>` : ''}`
+				? `<b>${num(rows.length)}</b> contactos.${t && rows[0] ? `<br>Ejemplo del primero: <i>${esc(t.body.replace(/\{\{(\d+)\}\}/g, (m, n) => rows[0].params[n - 1] || m))}</i>` : ''}${missing ? `<br><span style="color:var(--danger)">${missing} filas no tienen todos los valores de la plantilla.</span>` : ''}`
 				: 'Pega la lista o carga un archivo. La primera columna es el teléfono y las siguientes son los valores {{1}}, {{2}}… de la plantilla.'
 		}
 		$('#cp-from', el).onchange = loadTpl
 		$('#cp-list', el).oninput = count
 		$('#cp-file', el).onchange = async e => {
 			const f = e.target.files[0]
+			e.target.value = ''
 			if (!f) return
-			$('#cp-list', el).value = await f.text()
-			count()
+			try {
+				const r = await readListFile(f)
+				$('#cp-list', el).value = r.rows.map(x => x.join('\t')).join('\n')
+				count()
+				toast(`${num(r.rows.length)} contactos de «${f.name}»${r.bad.length ? ` · ${num(r.bad.length)} sin teléfono válido` : ''}`, 4000)
+			} catch (err) { toast(err.message, 5000) }
 		}
 		loadTpl()
 		$('#cp-go', el).onclick = async () => {
@@ -3687,7 +3947,7 @@ function openNewCloudCampaign() {
 			if (!rows.length) return toast('La lista está vacía')
 			const t = JSON.parse($('#tpl-data', el).textContent)[Number(sel.value)]
 			if (rows.some(r => r.params.length < t.params) && !await ask('Algunas filas no tienen todos los valores. Se enviará «-» en los que falten. ¿Continuar?')) return
-			if (!await ask(`Se enviará la plantilla «${t.name}» a ${rows.length} contactos. ¿Iniciar?`)) return
+			if (!await ask(`Se enviará la plantilla «${t.name}» a ${num(rows.length)} contactos. ¿Iniciar?`)) return
 			store.set('optoutsIn', $('#cp-optouts', el).checked)
 			try {
 				const res = await api('POST', '/campaigns', {
@@ -3724,9 +3984,10 @@ async function showFailed(id) {
 function accountsBanner() {
 	const off = S.accounts.filter(a => a.kind !== 'cloud' && ['logged_out', 'disconnected'].includes(a.status))
 	const blocked = S.accounts.filter(a => a.status === 'blocked')
+	const names = list => list.map(a => esc(a.name)).join(', ')
 	const out = []
-	if (blocked.length) out.push(`<div class="notice danger"><b>⛔ ${blocked.length === 1 ? '1 número bloqueado' : blocked.length + ' números bloqueados'} por WhatsApp</b>${blocked.map(a => esc(a.name)).join(', ')}. WhatsApp rechaza su conexión. Ya no se reconectan en cada reinicio: se revisan solos con un intento de vez en cuando durante 2 semanas y te aviso si vuelven. Lo que aprendimos de cada bloqueo está en Calentamiento → Protección.</div>`)
-	if (off.length) out.push(`<div class="notice"><b>${off.length === 1 ? '1 número necesita' : off.length + ' números necesitan'} vincularse</b>${off.map(a => esc(a.name)).join(', ')}. Toca cada uno para vincularlo de nuevo, o elimínalo si ya no lo usas.</div>`)
+	if (blocked.length) out.push(`<div class="notice danger"><b>${blocked.length === 1 ? '1 número bloqueado' : blocked.length + ' números bloqueados'} por WhatsApp</b>${names(blocked)}. Se revisan solos y te aviso si vuelven.</div>`)
+	if (off.length) out.push(`<div class="notice"><b>${off.length === 1 ? '1 número por vincular' : off.length + ' números por vincular'}</b>${names(off)}. Toca cada uno para vincularlo.</div>`)
 	return out.join('')
 }
 
@@ -3739,21 +4000,76 @@ function loadProxySummary() {
 		const el = $('#px-sum'); if (el) el.textContent = S.proxySum
 	}).catch(() => {})
 }
-function renderAccounts() {
-	loadProxySummary()
-	$('#view').innerHTML = `
-		${largeBar('Cuentas', `<button class="icon-btn" data-act="add-account" aria-label="Agregar">${IC.plus}</button>`)}
-		<div class="settings" style="min-height:100%">
+// Iniciales de la cuenta: «Lic. Sofía» → S, «Cobranza 2» → C2, «Falabella iPhone 12» → F12
+function accInitials(name) {
+	const words = String(name || '').replace(/^(lic|ing|dr|dra|sr|sra|srta|mtro|mtra)\.?\s+/i, '').trim().split(/\s+/)
+	const first = [...(words[0] || '')].find(ch => /[\p{L}\d]/u.test(ch)) || '#'
+	const last = words[words.length - 1]
+	const tail = words.length < 2 ? '' : /^\d{1,2}$/.test(last) ? last : /^\d{1,2}/.exec(words[1])?.[0] || [...words[1]].find(ch => /[\p{L}\d]/u.test(ch)) || ''
+	return (first + tail).toUpperCase()
+}
+const accState = a => a.status === 'connected' ? 'on' : ['qr', 'connecting', 'reconnecting'].includes(a.status) ? 'wait' : 'off'
+const accAvatar = (a, cls = '') => `<span class="acc-av ${cls}" style="--c:${esc(a.color)}">${esc(accInitials(a.name))}<i class="acc-dot ${accState(a)}"></i></span>`
+// «hoy 5:00 p.m.», «mañana 9:00 a.m.», «sáb 27 dic»
+function shortWhen(ts) {
+	const d = new Date(ts), days = Math.round((dayStart(d) - dayStart(Date.now())) / 864e5)
+	const time = fmtDate(d, 'es-MX', { hour: 'numeric', minute: '2-digit' })
+	return days === 0 ? `hoy ${time}` : days === 1 ? `mañana ${time}` : fmtDate(d, 'es-MX', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+// La salud del número en pocas palabras (todo el detalle está al abrirlo)
+function shortHealth(a) {
+	const h = a.health
+	if (a.status === 'blocked') return ['red', a.blocked?.checking ? 'Revisando…' : a.blocked?.next ? `Se revisa solo: ${shortWhen(a.blocked.next)}` : 'Ya no se revisa solo']
+	if (a.status !== 'connected' || !h) return null
+	const risk = h.risk?.score >= 30 ? ` · riesgo ${h.risk.label.toLowerCase()}` : ''
+	if (h.restrictedUntil) return ['red', `Restringido hasta ${shortWhen(h.restrictedUntil)}`]
+	if (h.restUntil) return ['red', `Descansa hasta ${shortWhen(h.restUntil)}`]
+	if (h.rejections24h >= 2) return ['red', `WhatsApp rechazó ${h.rejections24h} mensajes`]
+	if (h.level === 'red') return ['red', 'No se entregan sus mensajes']
+	if (h.rejections72h) return ['yellow', 'Tuvo rechazos hace poco' + risk]
+	if (h.ageDays < 3) return ['yellow', `Nuevo: vinculado ${['hoy', 'ayer', 'antier'][h.ageDays]}${risk}`]
+	if (h.level === 'yellow') return ['yellow', (h.replyRate != null && /contesta/.test(h.reason) ? `Le contestan poco (${h.replyRate}%)` : 'Con cuidado') + risk]
+	return [risk ? 'yellow' : 'green', 'Sano' + (h.replyRate != null ? ` · le contestan ${h.replyRate}%` : '') + risk]
+}
+// Lo que ya mandó hoy en envíos masivos contra lo que puede
+function accQuota(a) {
+	const h = a.health
+	if (!h || a.status !== 'connected') return null
+	const cap = h.restUntil ? (a.restAllow || 0) : h.restrictedUntil || h.level === 'red' ? 0 : h.suggestedDaily
+	return { cap, sent: a.sentToday || 0, free: Math.max(0, cap - (a.sentToday || 0)) }
+}
+
+function renderAccounts(fresh) {
+	const view = $('#view')
+	if (fresh || !$('#acc-page')) {
+		loadProxySummary()
+		view.innerHTML = `
+			${largeBar('Cuentas', `<button class="icon-btn" data-act="add-account" aria-label="Agregar">${IC.plus}</button>`)}
+			<div class="settings" id="acc-page"></div>`
+		// Al entrar se piden los números al día (cuántos lleva cada uno hoy)
+		api('GET', '/accounts').then(list => { S.accounts = list; if (route().name === 'accounts') renderAccounts() }).catch(() => {})
+	}
+	const list = S.accounts, on = list.filter(a => a.status === 'connected')
+	const quotas = list.map(accQuota).filter(Boolean)
+	const care = list.filter(a => a.status !== 'connected' || a.health?.level === 'red' || a.health?.risk?.score >= 60).length
+	const row = a => {
+		const h = shortHealth(a), q = accQuota(a)
+		const right = a.status !== 'connected' ? `<span class="acc-st" style="color:${statusColor(a)}">${statusText(a)}</span>`
+			: !q ? ''
+				: q.cap ? `<span class="acc-cap" title="Envíos masivos en las últimas 24 h"><span><b>${q.sent}</b> de ${Math.max(q.cap, q.sent)}</span><i><u style="width:${Math.min(100, Math.round(q.sent / Math.max(1, q.cap, q.sent) * 100))}%"></u></i></span>`
+					: '<span class="acc-st muted">En pausa</span>'
+		return `<a class="item acc-row" data-key="a${a.id}" href="#/account/${a.id}">${accAvatar(a)}<span class="grow"><b>${esc(a.name)}${a.reserve ? '<em>Reserva</em>' : ''}</b><small>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}</small>${h ? `<small class="acc-h ${h[0]}">${esc(h[1])}</small>` : ''}</span>${right}${IC.chevron}</a>`
+	}
+	patch($('#acc-page'), `
 		${accountsBanner()}
-		${S.accounts.length ? `<div class="section">Tus WhatsApp (${S.accounts.length})</div><div class="group">${S.accounts.map(a => `
-			<a class="item" href="#/account/${a.id}">
-				<span class="swatch" style="--c:${esc(a.color)};width:16px;height:16px;border:0"></span>
-				<span class="grow"><b>${esc(a.name)} ${a.status === 'connected' ? healthDot(a) : ''}${a.reserve ? ' <small style="display:inline;color:#7C5CFF">reserva</small>' : ''}</b><small>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}${a.health && a.status === 'connected' ? ' · ' + esc(a.health.reason) : ''}${a.health?.replyRate != null ? ` · le contestan ${a.health.replyRate}%` : ''}${a.status === 'connected' && a.health?.risk?.score >= 30 ? ` · <b style="color:${RISK_COLOR[a.health.risk.level]}">riesgo ${a.health.risk.label.toLowerCase()} (${a.health.risk.score})</b>` : ''}${a.status === 'blocked' && a.blocked ? ` · ${a.blocked.checking ? 'revisando…' : a.blocked.next ? `se revisa sola el ${new Date(a.blocked.next).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'ya no se revisa sola'}` : ''}</small></span>
-				<span class="status" style="color:${statusColor(a)}">${statusText(a)}</span>${IC.chevron}
-			</a>`).join('')}</div>` : `<div class="empty"><div class="big">📱</div>Toca <b>＋</b> para agregar tu primer WhatsApp.</div>`}
-		<div class="group" style="margin-top:14px"><a class="item" href="#/proxies"><span class="grow">🌐 Proxies automáticos<small id="px-sum">${S.proxySum || 'Cada número sale a internet por su propia IP'}</small></span>${IC.chevron}</a></div>
-		<p class="hint">Cada cuenta se vincula como «dispositivo vinculado», igual que WhatsApp Web. El teléfono de cada cuenta no necesita estar encendido, pero debe abrir WhatsApp al menos una vez cada 14 días.</p>
-		</div>`
+		${list.length > 1 ? `<div class="stats-grid acc-sum">
+			<div class="stat"><b class="ok">${on.length}<small class="of"> de ${list.length}</small></b><small>conectados</small></div>
+			<div class="stat"><b>${num(quotas.reduce((n, q) => n + q.free, 0))}</b><small>envíos libres hoy</small></div>
+			<div class="stat"><b class="${care ? 'bad' : ''}">${care}</b><small>${care === 1 ? 'necesita' : 'necesitan'} atención</small></div>
+		</div>` : ''}
+		${list.length ? `<div class="group">${list.map(row).join('')}</div>` : `<div class="empty"><div class="big">📱</div><b>Agrega tu primer WhatsApp</b><br>Se vincula como en WhatsApp Web, con un código o un QR.<br><button class="btn-soft main" data-act="add-account">Agregar WhatsApp</button></div>`}
+		<div class="group"><a class="item set-row" href="#/proxies"><span class="set-ic" style="--c:#0A84FF">${IC.globe}</span><span class="grow">Proxies automáticos<small id="px-sum">${esc(S.proxySum || 'Cada número sale a internet por su propia IP')}</small></span>${IC.chevron}</a></div>
+		<p class="hint">El teléfono de cada cuenta no necesita estar encendido, pero debe abrir WhatsApp al menos una vez cada 14 días.</p>`)
 }
 
 function colorPicker(selected) {
@@ -3898,38 +4214,42 @@ async function loadHistory(id) {
 	const el = $('#ac-history'); if (!el) return
 	let rows = []
 	try { rows = await api('GET', `/accounts/${id}/history`) } catch { return }
-	if (!$('#ac-history')) return
-	const when = t => new Date(t).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-	el.innerHTML = `<div class="section">Historial</div>` + (rows.length
-		? `<div class="group">${rows.slice(0, 40).map(r => `<div class="item"><span class="grow" style="font-size:15px">${esc((HIST[r.event] || (() => r.event))(r.detail))}</span><small style="display:inline;white-space:nowrap">${when(r.at)}</small></div>`).join('')}</div>`
-		: '<p class="hint">Aquí aparecerá lo que le pase a este número: conexiones, desconexiones, rechazos y avisos (se guarda 60 días).</p>')
+	if (!el.isConnected || !rows.length) return
+	const list = rows.slice(0, 40).map(r => {
+		const text = String((HIST[r.event] || (() => r.event))(r.detail)), m = text.match(/^(\p{Extended_Pictographic}\uFE0F?)\s+(.*)$/su)
+		return { icon: m ? m[1] : '•', text: m ? m[2] : text, at: r.at }
+	})
+	el.hidden = false
+	el.innerHTML = fold('hist', 'Historial', `${esc(list[0].text)} · hace ${agoShort(list[0].at)}`.replace('hace ahora', 'ahora'), list.map(r => logRow(r.icon, esc(r.text), esc(timeLabel(r.at)))).join(''), { n: rows.length })
 }
 
 // ---------- Perfil de WhatsApp (foto, nombre, info) ----------
 async function loadProfile(id) {
 	const el = $('#ac-profile'); if (!el) return
-	el.innerHTML = '<div class="section">Perfil de WhatsApp</div><div class="group"><div class="item"><span class="grow muted">Cargando perfil…</span></div></div>'
+	const have = S.profiles?.[id]
+	if (have) renderProfile(id, have)
 	try { renderProfile(id, await api('GET', `/accounts/${id}/profile`)) }
-	catch (e) { el.innerHTML = `<div class="section">Perfil de WhatsApp</div><p class="hint">No se pudo leer el perfil: ${esc(e.message)}</p>` }
+	catch (e) { if (!have && el.isConnected) el.innerHTML = `<div class="section">Perfil de WhatsApp</div><p class="hint">No se pudo leer el perfil: ${esc(e.message)}</p>` }
 }
 function renderProfile(id, p) {
-	const el = $('#ac-profile'); if (!el) return
+	;(S.profiles ||= {})[id] = p
+	const el = $('#ac-profile'); if (!el || Number(route().arg) !== id) return
+	renderAccHead(account(id))
+	// Si estás escribiendo, no se pisa lo que llevas
+	if (el.contains(document.activeElement) && !$('#pf-save')?.hidden) return
 	el.innerHTML = `
 		<div class="section">Perfil de WhatsApp</div>
 		<div class="group">
-			<div class="profile-head">
-				<button class="profile-photo" data-act="pf-photo" aria-label="Cambiar foto">${p.picture ? `<img src="${esc(p.picture)}" alt="">` : PH_PERSON}<span class="cam">${IC.camera}</span></button>
-				<button class="link" data-act="pf-photo">${p.picture ? 'Cambiar foto' : 'Poner foto'}</button>
-			</div>
-			<div class="item"><span>Nombre</span><input type="text" id="pf-name" maxlength="25" placeholder="Tu nombre" style="text-align:right"></div>
-			<div class="item"><span>Info</span><input type="text" id="pf-status" maxlength="139" placeholder="Disponible" style="text-align:right"></div>
-			<button class="btn" data-act="pf-save" data-val="${id}">Guardar nombre e info</button>
-			${p.picture ? `<button class="btn danger" data-act="pf-photo-del" data-val="${id}">Quitar foto</button>` : ''}
+			<label class="item"><span>Nombre</span><input type="text" id="pf-name" class="right" maxlength="25" placeholder="Tu nombre"></label>
+			<label class="item"><span>Info</span><input type="text" id="pf-status" class="right" maxlength="139" placeholder="Disponible"></label>
+			<button class="btn center" id="pf-save" data-act="pf-save" data-val="${id}" hidden>Guardar</button>
 		</div>
 		<input type="file" id="pf-file" accept="image/*" hidden>
-		<p class="hint">Así te ven tus clientes en WhatsApp. Un perfil con foto, nombre e info se ve más confiable y lo reportan menos.</p>`
-	$('#pf-name').value = p.name || ''
-	$('#pf-status').value = p.status || ''
+		<p class="hint">Así te ven tus clientes. Con foto, nombre e info se ve más confiable y lo reportan menos.</p>`
+	const name = $('#pf-name'), status = $('#pf-status')
+	name.value = p.name || ''
+	status.value = p.status || ''
+	name.oninput = status.oninput = () => { $('#pf-save').hidden = name.value === (p.name || '') && status.value === (p.status || '') }
 	$('#pf-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadProfilePhoto(id, f) }
 }
 // Recorta la foto en cuadro de 640×640 y la convierte a JPG (lo que pide WhatsApp)
@@ -3965,6 +4285,59 @@ async function uploadProfilePhoto(id, file) {
 	} catch (e) { toast(e.message, 6000) }
 }
 
+// Foto (o iniciales), nombre, número y estado, como la info de un contacto
+function renderAccHead(a) {
+	const pic = S.profiles?.[a.id]?.picture, live = a.kind !== 'cloud' && a.status === 'connected', st = accState(a)
+	patch($('#ac-head'), `<div class="acc-head">
+		<button class="acc-photo" ${live ? `data-act="pf-menu" data-val="${a.id}" aria-label="Cambiar foto"` : 'disabled'} style="--c:${esc(a.color)}">${pic ? `<img src="${esc(pic)}" alt="">` : esc(accInitials(a.name))}${live ? `<span class="cam">${IC.camera}</span>` : ''}</button>
+		<h2>${esc(a.name)}</h2>
+		<p>${a.phone ? esc(fmtPhone(a.phone)) : 'Sin vincular'}</p>
+		<div><span class="pill ${st === 'on' ? 'ok' : st === 'wait' ? 'warn' : 'bad'}">${statusText(a)}</span>${a.reserve ? '<span class="pill">Reserva</span>' : ''}</div>
+	</div>`)
+}
+// Lo que puede mandar hoy, su descanso y su salud
+function accHealthHtml(a) {
+	const h = a.health, q = accQuota(a)
+	if (!h || a.status !== 'connected') return ''
+	const why = h.manual ? 'Fijado a mano' : [h.warmup ? `Calentamiento ×${h.warmup.factor}` : '', ...(h.brakes || [])].filter(Boolean).map(esc).join(' · ')
+	const [level, text] = shortHealth(a)
+	const phase = h.warmup ? ['Recién vinculado', 'Primeros pasos', 'Socializando', 'Activo', 'Listo para masivos'][h.warmup.phase] || '' : ''
+	return `
+		<div class="section">Envíos masivos</div>
+		<div class="group">
+			<div class="item quota"><span class="grow"><span class="quota-t"><b>${q.sent}</b> ${q.cap ? `de ${Math.max(q.cap, q.sent)} hoy` : 'hoy'}<em>${q.free ? `quedan ${q.free}` : q.cap ? 'ya completó hoy' : 'en pausa'}</em></span><i class="quota-bar"><u style="width:${Math.min(100, Math.round(q.sent / Math.max(1, q.cap, q.sent) * 100))}%"></u></i>${why ? `<small>${why}</small>` : ''}</span></div>
+			<label class="item"><span class="grow">Fijar cuántos al día<small>0 = automático, según su salud</small></span><input type="number" id="ac-daily-manual" min="0" max="200" value="${a.dailyManual || 0}" class="num" inputmode="numeric" data-save="daily-manual" data-val="${a.id}"></label>
+			${h.restUntil ? `
+			<div class="item"><span class="grow">Descansando<small>Hasta ${esc(shortWhen(h.restUntil))}</small></span><span class="mini-pills"><button data-act="rest" data-val="0">Terminar</button></span></div>
+			<label class="item"><span class="grow">Permitir mientras descansa<small>Mensajes al día (0 = ninguno)</small></span><input type="number" id="ac-rest-allow" min="0" max="50" value="${a.restAllow || 0}" class="num" inputmode="numeric" data-save="rest-allow" data-val="${a.id}"></label>`
+			: `<div class="item"><span class="grow">Descansar</span><span class="mini-pills">${[3, 5, 7].map(d => `<button data-act="rest" data-val="${d}">${d} días</button>`).join('')}</span></div>`}
+			<label class="item"><span class="grow">Número de reserva<small>Entra solo cuando otro se restrinja, descanse o se desconecte</small></span><span class="switch"><input type="checkbox" data-act="ac-reserve" data-val="${a.id}"${a.reserve ? ' checked' : ''}><i></i></span></label>
+		</div>
+		<div class="section">Salud</div>
+		<div class="group">
+			<div class="item"><i class="lab-dot" style="--c:${{ green: '#34C759', yellow: '#FFB800', red: '#FF3B30' }[level]}"></i><span class="grow">${esc(text)}<small>${esc(h.reason)}</small></span></div>
+			${h.risk ? fold('ac-risk', `Riesgo de bloqueo`, `<span class="wu-risk"><i style="width:${Math.max(2, h.risk.score)}%;background:${RISK_COLOR[h.risk.level]}"></i></span>`, `
+				${[...h.risk.reasons.map(r => logRow('•', esc(r), '')), ...(h.risk.good || []).map(g => logRow('✓', esc(g), ''))].join('') || logRow('✓', 'Sin señales de riesgo', '')}
+				<button class="btn" data-act="wu-open-prot">Ver protección</button>`, { n: `${h.risk.score} · ${esc(h.risk.label)}` }) : ''}
+			${h.warmup ? `<a class="item" href="#/warmup"><span class="grow">Calentamiento<small>Fase ${h.warmup.phase + 1} de 5 · ${phase}</small></span>${h.warmup.score != null ? `<span class="set-val">${h.warmup.score}/100</span>` : ''}${IC.chevron}</a>` : ''}
+			<div class="item kv"><span class="grow">Rechazos</span><span class="muted">${h.rejections24h} hoy · ${h.rejections72h} en 3 días</span></div>
+			<div class="item kv"><span class="grow">Vinculado</span><span class="muted">${h.ageDays ? `hace ${plural(h.ageDays, 'día', 'días')}` : 'hoy'}</span></div>
+		</div>
+		<p class="hint">Si WhatsApp le rechaza 2 mensajes en un día, descansa 5 días solo. Al volver, su límite sube otra vez poco a poco.</p>`
+}
+// Cómo se vincula: código (recomendado en iPhone) o QR
+const LINK_QR = `
+	<div class="section">Con código (recomendado en iPhone)</div>
+	<div class="group">
+		<div class="item"><input type="tel" id="ac-pair-phone" inputmode="tel" placeholder="Número de esta cuenta, ej. 5215512345678"></div>
+		<button class="btn" data-act="ac-pair">Obtener código</button>
+		<div class="code" id="ac-code" hidden></div>
+	</div>
+	<p class="hint">En ese teléfono abre WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo › <b>Vincular con número de teléfono</b> y escribe el código.</p>
+	<div class="section">Con QR</div>
+	<div class="group"><img class="qr" id="ac-qr" alt="Código QR"></div>
+	<p class="hint">Escanéalo desde ese teléfono en WhatsApp › Dispositivos vinculados › Vincular un dispositivo. Se renueva solo.</p>`
+
 function renderAccount(id, full) {
 	const a = account(id)
 	const view = $('#view')
@@ -3972,142 +4345,78 @@ function renderAccount(id, full) {
 		view.innerHTML = `${navBar('Cuenta', '#/accounts', 'Cuentas')}<div class="empty">Cuenta no encontrada</div>`
 		return
 	}
-	if (full) {
+	const cloud = a.kind === 'cloud'
+	if (full || !$('#ac-head')) {
 		view.innerHTML = `
 			${navBar('', '#/accounts', 'Cuentas').replace('id="nav-title"', 'id="ac-title"')}
-			<div class="settings" style="min-height:100%">
-				<div class="group" style="margin-top:16px">
-					<div class="item"><span class="grow">Estado</span><span class="status" id="ac-status"></span></div>
-					<div class="item" id="ac-phone-row"><span class="grow">Número</span><span id="ac-phone"></span></div>
-				</div>
+			<div class="settings acc-page">
+				<div id="ac-head"></div>
 				<div id="ac-link"></div>
-				<div id="ac-profile"></div>
 				<div id="ac-health"></div>
-				<div id="ac-reserve"></div>
-				<div id="ac-history"></div>
-				<div class="section">Personalizar</div>
+				<div id="ac-profile"></div>
+				<div class="section">En la app</div>
 				<div class="group">
-					<div class="item"><span>Nombre</span><input type="text" id="ac-name" style="text-align:right"></div>
+					<label class="item"><span>Nombre</span><input type="text" id="ac-name" class="right" maxlength="40" data-save="ac-look" data-val="${a.id}"></label>
 					${colorPicker(a.color)}
-					<button class="btn" data-act="ac-save">Guardar cambios</button>
 				</div>
-				<div class="section">Sesión</div>
+				<div id="ac-ident"></div>
+				<div class="group" id="ac-history" hidden></div>
 				<div class="group" id="ac-actions"></div>
-				<div style="height:30px"></div>
 			</div>`
 		$('#ac-name').value = a.name
 		loadHistory(a.id)
 		view.dataset.color = a.color
-		bindColorPicker(view, c => { view.dataset.color = c })
+		bindColorPicker(view, c => { view.dataset.color = c; saveAccLook(a.id) })
 	}
 	$('#ac-title').textContent = a.name
-	$('#ac-status').textContent = statusText(a)
-	$('#ac-status').style.color = statusColor(a)
-	$('#ac-phone').textContent = a.phone ? fmtPhone(a.phone) : '—'
+	renderAccHead(a)
 
-	if (a.kind === 'cloud') {
+	if (cloud) {
 		renderCloudAccount(a)
-		const actionsEl = $('#ac-actions')
-		if (actionsEl.dataset.sig !== 'cloud') {
-			actionsEl.dataset.sig = 'cloud'
-			actionsEl.innerHTML = '<button class="btn" data-act="ac-connect">Reconectar</button><button class="btn danger" data-act="ac-delete">Eliminar cuenta</button>'
-		}
+		patch($('#ac-actions'), '<button class="btn" data-act="ac-connect">Reconectar</button><button class="btn danger" data-act="ac-delete">Eliminar cuenta</button>')
 		return
 	}
 	const link = $('#ac-link')
 	const mode = a.status === 'qr' ? 'qr' : a.status === 'connecting' || a.status === 'reconnecting' ? 'wait' : 'none'
 	if (link.dataset.mode !== mode) {
 		link.dataset.mode = mode
-		if (mode === 'qr') {
-			link.innerHTML = `
-				<div class="section">Opción 1 · Código (recomendado en iPhone)</div>
-				<div class="group">
-					<div class="item"><input type="tel" id="ac-pair-phone" inputmode="tel" placeholder="Número de esta cuenta, ej. 5215512345678"></div>
-					<button class="btn" data-act="ac-pair">Obtener código</button>
-					<div class="code" id="ac-code" hidden></div>
-				</div>
-				<p class="hint">En el teléfono de esa cuenta abre WhatsApp › Ajustes › Dispositivos vinculados › Vincular un dispositivo › <b>Vincular con número de teléfono</b> y escribe el código.</p>
-				<div class="section">Opción 2 · Escanear QR</div>
-				<div class="group"><img class="qr" id="ac-qr" alt="Código QR"></div>
-				<p class="hint">Escanéalo desde otro teléfono en WhatsApp › Dispositivos vinculados › Vincular un dispositivo. El código se renueva solo.</p>`
-		} else if (mode === 'wait') {
-			link.innerHTML = '<p class="hint">Conectando con WhatsApp…</p>'
-		} else {
-			link.innerHTML = ''
-		}
+		link.innerHTML = mode === 'qr' ? LINK_QR : mode === 'wait' ? '<p class="hint center">Conectando con WhatsApp…</p>' : ''
 	}
 	const qr = $('#ac-qr')
 	if (qr && a.qr && qr.getAttribute('src') !== a.qr) qr.src = a.qr
 
-	const pEl = $('#ac-profile')
-	if (pEl) {
-		const sig = a.status === 'connected' ? 'on' : 'off'
-		if (pEl.dataset.sig !== sig) {
-			pEl.dataset.sig = sig
-			if (sig === 'on') loadProfile(a.id)
-			else pEl.innerHTML = ''
-		}
+	const pEl = $('#ac-profile'), sig = a.status === 'connected' ? 'on' : 'off'
+	if (pEl.dataset.sig !== sig) {
+		pEl.dataset.sig = sig
+		if (sig === 'on') loadProfile(a.id)
+		else pEl.innerHTML = ''
 	}
+	patch($('#ac-health'), accHealthHtml(a))
+	// Identidad ante WhatsApp (siempre visible, también si el número está desconectado por un proxy que falló)
+	patch($('#ac-ident'), `
+		<div class="section">Identidad ante WhatsApp</div>
+		<div class="group">
+			<div class="item kv"><span class="grow">Se vinculó como</span><span class="muted">${esc(a.device || '—')}</span></div>
+			<button class="item" data-act="ac-proxy" data-val="${a.id}"><span class="grow">Proxy<small${a.proxyError ? ' style="color:var(--danger)"' : ''}>${a.proxyError ? esc(a.proxyError) : a.proxyMode === 'manual' ? `A mano: sale por ${esc(a.proxy)}` : a.proxyMode === 'none' ? 'Sin proxy (fuera del automático)' : a.proxy ? `Automático: sale por ${esc(a.proxy)}` : 'Automático: sin proxy asignado'}</small></span>${IC.chevron}</button>
+		</div>`)
 
-	const rEl = $('#ac-reserve')
-	if (rEl) {
-		const html = `<div class="section">Número de reserva</div>
-			<div class="group"><label class="item"><input type="checkbox" id="ac-reserve-cb" ${a.reserve ? 'checked' : ''}><span class="grow"><b>Usar como reserva</b><small>No se usa en los envíos masivos hasta que otro número se restrinja, descanse o se desconecte; entonces entra solo, empezando con pocos mensajes.</small></span></label></div>`
-		if (rEl.dataset.sig !== String(a.reserve)) {
-			rEl.dataset.sig = String(a.reserve)
-			rEl.innerHTML = html
-			$('#ac-reserve-cb').onchange = async e => {
-				try {
-					Object.assign(account(a.id), await api('PATCH', `/accounts/${a.id}`, { reserve: e.target.checked }))
-					toast(e.target.checked ? 'Ahora es número de reserva' : 'Ya no es de reserva')
-				} catch (err) { toast(err.message) }
-			}
-		}
-	}
-	const hEl = $('#ac-health')
-	if (hEl) {
-		const h = a.health
-		const html = h && a.status === 'connected' ? `
-			<div class="section">Salud del número</div>
-			<div class="group">
-				<div class="item"><span class="grow">Semáforo</span><span>${healthDot(a)} ${HEALTH[h.level][1]}</span></div>
-				<div class="item"><span class="grow">Rechazos de WhatsApp</span><span>${h.rejections24h} en 24 h · ${h.rejections72h} en 3 días</span></div>
-				<div class="item"><span class="grow">Días vinculado</span><span>${h.ageDays}</span></div>
-				${h.risk ? `<a class="item" href="#/warmup" data-act="wu-open-prot" style="align-items:flex-start"><span class="grow">Riesgo de bloqueo <b style="color:${RISK_COLOR[h.risk.level]}">${h.risk.score} · ${h.risk.label}</b><div class="wu-risk"><i style="width:${Math.max(2, h.risk.score)}%;background:${RISK_COLOR[h.risk.level]}"></i></div>${h.risk.reasons.length ? h.risk.reasons.slice(0, 4).map(r => `<small>• ${esc(r)}</small>`).join('') : '<small>Sin señales de riesgo</small>'}${h.risk.good?.length ? h.risk.good.map(g => `<small style="color:var(--accent)">✓ ${esc(g)}</small>`).join('') : ''}</span>${IC.chevron}</a>` : ''}
-				<div class="item"><span class="grow">Envíos sugeridos hoy${h.manual ? '<small>Fijado a mano</small>' : [h.warmup ? `Calentamiento: ×${h.warmup.factor}` : '', ...(h.brakes || [])].filter(Boolean).length ? `<small>${[h.warmup ? `Calentamiento: ×${h.warmup.factor}` : '', ...(h.brakes || [])].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</span><span><b>${h.suggestedDaily}</b></span></div>
-				<div class="item"><span class="grow">Envíos al día a mano<small>0 = automático. Cambia también los envíos en curso; siguen las pausas y el tope por hora.</small></span><input type="number" id="ac-daily-manual" min="0" max="200" value="${a.dailyManual || 0}" class="num"></div>
-				<button class="btn" data-act="daily-manual" data-val="${a.id}">Guardar envíos al día</button>
-				${h.warmup ? `<a class="item" href="#/warmup"><span class="grow">Calentamiento<small>Fase ${h.warmup.phase + 1} de 5 · ${['Recién vinculado', 'Primeros pasos', 'Socializando', 'Activo', 'Listo'][h.warmup.phase] || ''}${h.warmup.score != null ? ` · madurez ${h.warmup.score}/100` : ''}</small></span>${IC.chevron}</a>` : ''}
-			</div>
-			${h.restUntil ? `<div class="group"><div class="item"><span class="grow">Permitir mientras descansa<small>Mensajes de envíos masivos al día (0 = ninguno)</small></span><input type="number" id="ac-rest-allow" min="0" max="50" value="${a.restAllow || 0}" class="num"></div><button class="btn" data-act="rest-allow" data-val="${a.id}">Guardar</button></div>` : ''}
-			<div class="group">${h.restUntil
-				? '<button class="btn" data-act="rest" data-val="0">Terminar descanso ahora</button>'
-				: [3, 5, 7].map(d => `<button class="btn" data-act="rest" data-val="${d}">😴 Poner a descansar ${d} días</button>`).join('')}</div>
-			<p class="hint">${esc(h.reason)} Si WhatsApp le rechaza 2 mensajes en un día, el número descansa 5 días solo. Al volver, el límite sube otra vez poco a poco (10 → 15 → 20 → 30).</p>` : ''
-		// Identidad ante WhatsApp (siempre visible, también si el número está desconectado por un proxy que falló)
-		const ident = a.kind === 'cloud' ? '' : `
-			<div class="section">Identidad ante WhatsApp</div>
-			<div class="group">
-				<div class="item"><span class="grow">Se vinculó como<small>Cada número se vincula como un dispositivo distinto (los nuevos lo reciben al vincularse)</small></span><span class="muted">${esc(a.device || '—')}</span></div>
-				<button class="item" data-act="ac-proxy" data-val="${a.id}"><span class="grow">Proxy<small style="${a.proxyError ? 'color:var(--danger)' : ''}">${a.proxyError ? esc(a.proxyError) : a.proxyMode === 'manual' ? `A mano: sale por ${esc(a.proxy)}` : a.proxyMode === 'none' ? 'Sin proxy (fuera del automático)' : a.proxy ? `Automático: sale por ${esc(a.proxy)}` : 'Automático: sin proxy asignado (actívalo en Cuentas → Proxies automáticos)'}</small></span>${IC.chevron}</button>
-			</div>
-`
-		if (hEl.innerHTML.trim() !== (html + ident).trim()) hEl.innerHTML = html + ident
-	}
-
-	const actions = []
-	const actionsEl = $('#ac-actions')
-	if (a.status === 'logged_out' && a.canRestore) actions.push(`<button class="btn" data-act="ac-restore">Recuperar la sesión anterior (sin QR)</button><p class="hint">Se guardó cuando WhatsApp la cerró (${new Date(a.canRestore).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}). Si fue un error, vuelve a conectar sin escanear nada; si de verdad se desvinculó, no conectará y tendrás que vincularlo otra vez.</p>`)
-	if (a.status === 'logged_out' || a.status === 'disconnected') actions.push('<button class="btn" data-act="ac-connect">Vincular este WhatsApp</button>')
-	if (['logged_out', 'disconnected', 'blocked'].includes(a.status)) actions.push('<button class="btn danger" data-act="ac-clear">Borrar los chats y archivos de este número</button>')
-	if (a.status === 'blocked') actions.push(`<button class="btn" data-act="ac-connect">Revisar ahora (un intento)</button>${a.blocked ? `<p class="hint">Bloqueado desde ${new Date(a.blocked.since).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · revisado ${a.blocked.checks} ${a.blocked.checks === 1 ? 'vez' : 'veces'}${a.blocked.next ? ` · se revisa solo el ${new Date(a.blocked.next).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ' · ya no se revisa solo'}</p>` : ''}`)
-	if (a.status === 'connected') actions.push('<button class="btn danger" data-act="ac-logout">Cerrar sesión</button>')
-	actions.push('<button class="btn danger" data-act="ac-delete">Eliminar cuenta</button>')
-	const sig = a.status + (a.blocked ? `:${a.blocked.next}:${a.blocked.checks}:${a.blocked.checking}` : '') + (a.canRestore ? `:r${a.canRestore}` : '')
-	if (actionsEl.dataset.sig !== sig) {
-		actionsEl.dataset.sig = sig
-		actionsEl.innerHTML = actions.join('')
-	}
+	const acts = [], b = a.blocked
+	if (a.status === 'logged_out' && a.canRestore) acts.push(`<button class="btn" data-act="ac-restore">Recuperar la sesión anterior (sin QR)</button><p class="hint">Se guardó cuando WhatsApp la cerró (${fmtDate(a.canRestore, 'es-MX', { dateStyle: 'medium', timeStyle: 'short' })}). Si fue un error, vuelve a conectar sin escanear nada; si de verdad se desvinculó, tendrás que vincularlo otra vez.</p>`)
+	if (a.status === 'logged_out' || a.status === 'disconnected') acts.push('<button class="btn" data-act="ac-connect">Vincular este WhatsApp</button>')
+	if (a.status === 'blocked') acts.push(`<button class="btn" data-act="ac-connect">Revisar ahora (un intento)</button>${b ? `<p class="hint">Bloqueado desde ${fmtDate(b.since, 'es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · revisado ${plural(b.checks, 'vez', 'veces')}${b.next ? ` · se revisa solo: ${shortWhen(b.next)}` : ' · ya no se revisa solo'}</p>` : ''}`)
+	if (['logged_out', 'disconnected', 'blocked'].includes(a.status)) acts.push('<button class="btn danger" data-act="ac-clear">Borrar los chats y archivos de este número</button>')
+	if (a.status === 'connected') acts.push('<button class="btn danger" data-act="ac-logout">Cerrar sesión</button>')
+	acts.push('<button class="btn danger" data-act="ac-delete">Eliminar cuenta</button>')
+	patch($('#ac-actions'), acts.join(''))
+}
+// Nombre y color de la cuenta en la app: se guardan al cambiarlos
+async function saveAccLook(id) {
+	const name = $('#ac-name')?.value.trim() || account(id)?.name
+	try {
+		Object.assign(account(id), await api('PATCH', `/accounts/${id}`, { name, color: $('#view').dataset.color }))
+		if (route().name === 'account') renderAccount(id)
+		toast('Guardado', 1500)
+	} catch (e) { toast(e.message) }
 }
 
 async function accountAction(act) {
@@ -4178,23 +4487,26 @@ function seenAgo(ts) {
 	const d = Math.floor(h / 24)
 	return d === 1 ? 'ayer' : `hace ${d} días`
 }
-async function loadDevices() {
+async function loadDevices(all) {
 	const el = $('#devices-box'); if (!el) return
 	let r
 	try { r = await api('GET', '/devices') } catch { return }
 	if (!$('#devices-box')) return
-	const others = r.devices.filter(d => !d.current)
-	el.innerHTML = r.devices.map(d => `
+	// Primero este, luego los que están en línea y después los que se vieron más recientemente
+	const list = [...r.devices].sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0) || (b.online ? 1 : 0) - (a.online ? 1 : 0) || (b.lastSeen || 0) - (a.lastSeen || 0))
+	const others = list.filter(d => !d.current), shown = all || list.length <= 7 ? list : list.slice(0, 6)
+	const phone = d => /iphone|android|celular|m[oó]vil/i.test(d.name || '')
+	el.innerHTML = shown.map(d => `
 		<div class="item">
-			<span class="dot" style="background:${d.online ? '#34c759' : '#c7c7cc'};flex:none"></span>
-			<div class="grow"><div>${esc(d.name || 'Dispositivo')}${d.current ? ' <span class="sub">(este)</span>' : ''}</div>
-			<div class="sub">${d.online ? 'En línea ahora' : 'Visto ' + seenAgo(d.lastSeen)}${d.ip ? ' · ' + esc(d.ip) : ''}</div></div>
-			${d.current ? '' : `<button class="chip" style="--c:#ff3b30" data-act="dev-close" data-val="${d.id}">Cerrar</button>`}
+			<span class="dev-ic ${d.online ? 'on' : ''}">${phone(d) ? IC.phone : IC.monitor}</span>
+			<span class="grow">${esc(d.name || 'Dispositivo')}<small>${d.current ? 'Este dispositivo' : d.online ? 'En línea ahora' : 'Visto ' + seenAgo(d.lastSeen)}${d.ip ? ' · ' + esc(d.ip) : ''}</small></span>
+			${d.current ? '' : `<button class="chip" style="--c:var(--danger)" data-act="dev-close" data-val="${d.id}">Cerrar</button>`}
 		</div>`).join('')
+		+ (shown.length < list.length ? `<button class="btn" data-act="dev-all">Ver los otros ${list.length - shown.length}</button>` : '')
 		+ (others.length || r.legacy ? '<button class="btn danger" data-act="dev-close-others">Cerrar sesión en los demás dispositivos</button>' : '')
 	$('#devices-hint').textContent = r.legacy
 		? 'Los dispositivos que entraron antes y no han vuelto a abrir la app aún no salen en la lista; «Cerrar sesión en los demás» también los saca. Para volver a entrar se necesita la contraseña.'
-		: 'Verde: tiene la app abierta ahora. Al cerrar una sesión, ese dispositivo vuelve a pedir la contraseña.'
+		: 'Al cerrar una sesión, ese dispositivo vuelve a pedir la contraseña.'
 }
 // Llave propia para este dispositivo (los que entraron antes compartían una sola)
 async function upgradeDevice() {
@@ -4205,18 +4517,157 @@ async function upgradeDevice() {
 	return false
 }
 
+// ---------- Ajustes ----------
+// Un índice corto, como en el iPhone: cada tema abre su propia pantalla (#/settings/<tema>)
+const SET_PAGES = { avisos: 'Notificaciones', etiquetas: 'Etiquetas', respuestas: 'Respuestas rápidas', asistente: 'Asistente', descanso: 'Días sin envíos', datos: 'Datos de clientes', espacio: 'Almacenamiento', seguridad: 'Seguridad', pc: 'Conectar a una PC' }
+const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+const num = n => Number(n || 0).toLocaleString('es-MX')
+const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`
+const swRow = (text, sub, attrs, on) => `<label class="item"><span class="grow">${text}${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"><input type="checkbox" ${attrs}${on ? ' checked' : ''}><i></i></span></label>`
+const sizeText = mb => mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb || 0) + ' MB'
+const pushPerm = () => AND ? (AND.notificationsAllowed() ? 'granted' : 'default') : 'Notification' in window ? Notification.permission : 'unsupported'
+const restText = () => !S.restDays.length ? 'Ninguno' : S.restDays.length === 7 ? 'Todos' : [1, 2, 3, 4, 5, 6, 0].filter(d => S.restDays.includes(d)).map(d => DAY_NAMES[d].slice(0, 3)).join(', ')
+
 function renderSettings() {
+	const r = route()
+	if (r.name !== 'settings') return
 	const view = $('#view')
-	const perm = AND ? (AND.notificationsAllowed() ? 'granted' : 'default') : 'Notification' in window ? Notification.permission : 'unsupported'
-	const notif = AND
-		? (perm === 'granted' ? '<div class="item"><span class="grow">Notificaciones</span><span style="color:var(--accent)">Activadas</span></div>' : '<button class="btn" data-act="push">Activar notificaciones</button>') +
-			(AND.batteryUnrestricted() ? '<div class="item"><span class="grow">Batería</span><span style="color:var(--accent)">Sin restricciones</span></div>' : '<button class="btn" data-act="android-battery">Permitir que funcione con la pantalla apagada</button>')
-		: perm === 'granted'
-		? '<div class="item"><span class="grow">Notificaciones</span><span style="color:var(--accent)">Activadas</span></div><button class="btn" data-act="push">Volver a registrar este dispositivo</button>'
-		: '<button class="btn" data-act="push">Activar notificaciones</button>'
-	const prevLabel = $('#nl-name')?.value || ''
-	let pcBlock = ''
-	if (AND && AND.lanEnabled) {
+	if (SET_PAGES[r.arg]) return SET_DRAW[r.arg](view, `${navBar(SET_PAGES[r.arg], '#/settings', 'Ajustes')}<div class="settings set-page">`)
+	// Lo último que se supo se enseña de una vez y se pone al día cuando llega lo nuevo
+	const v = S.setVals ||= {}
+	const row = (page, color, icon, text, val = '', id = '') => `<a class="item set-row" href="#/${page}"><span class="set-ic" style="--c:${color}">${icon}</span><span class="grow">${text}</span><span class="set-val"${id ? ` id="${id}"` : ''}>${esc(val)}</span>${IC.chevron}</a>`
+	const rowSub = (page, color, icon, text, id, val) => `<a class="item set-row" href="#/${page}"><span class="set-ic" style="--c:${color}">${icon}</span><span class="grow">${text}<small id="${id}">${esc(val || '…')}</small></span>${IC.chevron}</a>`
+	view.innerHTML = `
+		${largeBar('Ajustes')}
+		<div class="settings set-index">
+			<div class="group">
+				${row('settings/avisos', '#FF3B30', IC.bell, 'Notificaciones', pushPerm() === 'granted' ? 'Activadas' : 'Desactivadas')}
+				${row('settings/etiquetas', '#0A84FF', IC.tag, 'Etiquetas', S.labels.length || '')}
+				${row('settings/respuestas', '#FF9500', IC.bolt, 'Respuestas rápidas', S.replies.length || '')}
+				${row('settings/asistente', '#AF52DE', IC.sparkle, 'Asistente')}
+			</div>
+			<div class="group">
+				${rowSub('sheet', '#1D8F4E', IC.table, 'Hoja de pagos', 'sh-sum', v.sheet)}
+				${rowSub('warmup', '#FF6B00', IC.flame, 'Calentamiento', 'wu-sum', v.warmup)}
+				${row('settings/descanso', '#5856D6', IC.moon, 'Días sin envíos masivos', restText())}
+			</div>
+			<div class="group">
+				${row('settings/datos', '#00A3B4', IC.users, 'Datos de clientes', v.clients ?? '', 'set-clients')}
+				${row('settings/espacio', '#8E8E93', IC.disk, 'Almacenamiento', v.space ?? '', 'set-space')}
+				${row('settings/seguridad', '#34C759', IC.lock, 'Seguridad', v.devices ?? '', 'set-devices')}
+				${AND?.lanEnabled ? row('settings/pc', '#48484A', IC.monitor, 'Conectar a una PC', AND.lanEnabled() ? 'Activado' : '') : ''}
+			</div>
+			<div class="group"><button class="btn danger center" data-act="logout">Salir en este dispositivo</button></div>
+		</div>`
+	const put = (k, id, text) => { v[k] = text; const el = $('#' + id); if (el) el.textContent = text }
+	loadSheetSum()
+	loadWarmup()
+	api('GET', '/client-data').then(st => put('clients', 'set-clients', st.count ? num(st.count) : 'Sin datos')).catch(() => {})
+	api('GET', '/settings/storage').then(st => put('space', 'set-space', sizeText((st.mediaMb || 0) + (st.dbMb || 0)))).catch(() => {})
+	api('GET', '/devices').then(r => put('devices', 'set-devices', plural(r.devices.length, 'dispositivo', 'dispositivos'))).catch(() => {})
+}
+
+const SET_DRAW = {
+	avisos(view, top) {
+		const ok = pushPerm() === 'granted'
+		view.innerHTML = `${top}
+			<div class="group">
+				${ok ? '<div class="item"><span class="grow">Notificaciones en este dispositivo</span><span class="set-val ok">Activadas</span></div>' : '<button class="btn" data-act="push">Activar notificaciones</button>'}
+				${AND ? (AND.batteryUnrestricted() ? '<div class="item"><span class="grow">Batería</span><span class="set-val ok">Sin restricciones</span></div>' : '<button class="btn" data-act="android-battery">Permitir que funcione con la pantalla apagada</button>')
+				: ok ? '<button class="btn" data-act="push">Volver a registrar este dispositivo</button>' : ''}
+				${swRow('Sonido de mensaje nuevo', 'Con la app abierta', 'data-act="sound-toggle"', store.get('sound', true) !== false)}
+			</div>
+			<p class="hint">${AND ? 'Tus números siguen conectados y recibes avisos aunque cierres la app. Deja el teléfono con internet y la batería sin restricciones para MultiWA.' : isStandalone() ? 'Recibirás avisos aunque la app esté cerrada.' : 'En iPhone, primero añade la app a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde ese ícono.'}</p>
+			<div class="section">Avisos</div>
+			<div class="group">
+				<div class="item"><span class="grow">Cliente esperando respuesta<small id="al-wait-t">Apagado</small></span><select id="al-wait" class="pick-val">${[[0, 'Nunca'], [10, '10 min'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [240, '4 horas'], [480, '8 horas']].map(([m, t]) => `<option value="${m}">${t}</option>`).join('')}</select></div>
+				${swRow('Resumen de números a las 9 am', 'Cuántos están listos, descansando, bloqueados o por vincular', 'id="al-daily"', true)}
+			</div>
+			<p class="hint">Te avisa si un cliente lleva ese tiempo sin que le contesten, de 8:00 a 22:00.</p>
+		</div>`
+		const wait = $('#al-wait'), daily = $('#al-daily')
+		const text = () => { $('#al-wait-t').textContent = Number(wait.value) ? `Avisar después de ${wait.selectedOptions[0].textContent}` : 'Apagado' }
+		const save = async () => {
+			text()
+			try { await api('PUT', '/settings/alerts', { waitingMinutes: Number(wait.value) || 0, dailySummary: daily.checked }); toast('Guardado') } catch (err) { toast(err.message) }
+		}
+		api('GET', '/settings/alerts').then(r => {
+			if (!wait.isConnected) return
+			const m = String(r.waitingMinutes || 0)
+			if (![...wait.options].some(o => o.value === m)) wait.add(new Option(`${m} min`, m))
+			wait.value = m
+			daily.checked = r.dailySummary
+			text()
+		}).catch(() => {})
+		wait.onchange = daily.onchange = save
+	},
+
+	etiquetas(view, top) {
+		const used = new Map()
+		for (const c of S.convs) for (const id of c.labelIds || []) used.set(id, (used.get(id) || 0) + 1)
+		view.innerHTML = `${top}
+			<div class="group lab-cloud">${S.labels.map(l => `<button class="lab-chip" style="--c:${esc(l.color)}" data-act="label-edit" data-val="${l.id}">${esc(l.name)}${used.get(l.id) ? `<b>${num(used.get(l.id))}</b>` : ''}</button>`).join('')}<button class="lab-chip add" data-act="label-edit" data-val="">${IC.plus}Nueva</button></div>
+			<p class="hint">Toca una para cambiarle el nombre o el color, o para borrarla. Solo las pones tú: mantén presionado un chat › Etiqueta, o desde su info.</p>
+		</div>`
+	},
+
+	respuestas(view, top) {
+		view.innerHTML = `${top}
+			${S.replies.length ? `<div class="group tight">${S.replies.map(r => `<button class="item" data-act="reply-edit" data-val="${r.id}"><span class="grow"><b>${esc(r.title)}</b><small class="clamp1">${esc(r.text)}</small></span>${IC.chevron}</button>`).join('')}</div>` : ''}
+			<div class="group"><button class="btn" data-act="reply-edit" data-val="">Nueva respuesta rápida</button></div>
+			<p class="hint">En cualquier chat escribe <b>/</b> y elige una. <b>{nombre}</b> se cambia por el nombre del cliente.</p>
+		</div>`
+	},
+
+	asistente(view, top) {
+		view.innerHTML = `${top}
+			<div class="group">${swRow('Entender respuestas de clientes', 'Detecta pagos y promesas y sugiere qué contestar', 'data-act="smart-toggle" id="smart-cb"', S.setVals?.smart ?? true)}</div>
+			<p class="hint">«Ya pagué» o «mañana le deposito» quedan en la nota del chat y en sus promesas. Si pregunta a qué cuenta deposita, su saldo, dice que no tiene dinero, se niega o está molesto, te deja lista una respuesta. Si pasa un día de la fecha sin que diga que pagó, te avisa. Las etiquetas no se ponen solas.</p>
+			<div class="group">${swRow('Revisar antes de enviar', 'Corrige ortografía y propone una versión mejor', 'data-act="ai-review-toggle" id="ai-review-cb"', S.ai.review)}</div>
+			<p class="hint">Al tocar enviar se abre tu mensaje corregido y una versión más cordial; eliges cuál mandar o la editas. También está en el botón ✨ junto al mensaje. Todo se hace en tu servidor, sin servicios externos.</p>
+		</div>`
+		api('GET', '/settings/smart').then(r => { (S.setVals ||= {}).smart = r.enabled; const cb = $('#smart-cb'); if (cb) cb.checked = r.enabled }).catch(() => {})
+		api('GET', '/settings/ai').then(r => { S.ai = r; const cb = $('#ai-review-cb'); if (cb) cb.checked = r.review }).catch(() => {})
+	},
+
+	descanso(view, top) {
+		view.innerHTML = `${top}
+			<div class="group">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button class="item check-row ${S.restDays.includes(d) ? 'on' : ''}" data-act="rest-day" data-val="${d}"><span class="grow">${DAY_NAMES[d]}</span><i class="tick-on"></i></button>`).join('')}</div>
+			<p class="hint">Los días marcados no sale ningún envío masivo (los chats normales sí funcionan). Descansar los domingos ayuda a que los números se vean como de una persona real.</p>
+		</div>`
+	},
+
+	datos(view, top) {
+		view.innerHTML = `${top}
+			<div class="group">
+				<div class="item"><span class="grow">Clientes cargados<small id="client-data-status">…</small></span></div>
+				<button class="btn" data-act="client-excel" data-val="merge">Cargar Excel (agrega y actualiza)</button>
+				<button class="btn" data-act="client-excel" data-val="replace">Reemplazar todo con un Excel nuevo</button>
+				<button class="btn danger" data-act="client-excel-clear">Borrar datos de clientes</button>
+			</div>
+			<p class="hint">El Excel necesita una columna de teléfono. Las demás (nombre completo, saldo, folio, fecha…) se guardan tal cual y se ven en la info de cada cliente.</p>
+		</div>`
+		loadClientDataStatus()
+	},
+
+	espacio(view, top) {
+		view.innerHTML = `${top}<div id="storage-box"><div class="group"><div class="item"><span class="grow muted">Cargando…</span></div></div></div></div>`
+		api('GET', '/settings/storage').then(renderStorage).catch(e => { const b = $('#storage-box'); if (b) b.innerHTML = `<p class="hint">${esc(e.message)}</p>` })
+	},
+
+	seguridad(view, top) {
+		view.innerHTML = `${top}
+			<div class="group"><button class="btn" data-act="change-pw">Cambiar contraseña</button></div>
+			<div class="section">Dispositivos con la sesión abierta</div>
+			<div class="group" id="devices-box"><div class="item"><span class="grow muted">Cargando…</span></div></div>
+			<p class="hint" id="devices-hint"></p>
+			<div class="group"><button class="btn danger" data-act="logout">Salir en este dispositivo</button></div>
+		</div>`
+		loadDevices()
+	},
+
+	pc(view, top) {
+		if (!AND?.lanEnabled) { view.innerHTML = `${top}<p class="hint">Solo en la app de Android.</p></div>`; return }
 		const lanOn = AND.lanEnabled()
 		const url = lanOn ? (AND.lanUrl() || '') : ''
 		const netSupported = AND.netSupported ? AND.netSupported() : false
@@ -4224,128 +4675,128 @@ function renderSettings() {
 		const netUrl = netOn ? (AND.netUrl() || '') : ''
 		const netErr = netOn && !netUrl && AND.netError ? (AND.netError() || '') : ''
 		const netRow = !netSupported ? '' : `
-			<div class="item"><span class="grow">Desde internet (datos u otra red)<small>La PC entra desde cualquier lugar, aunque no estén en el mismo WiFi</small></span><label class="switch"><input type="checkbox" data-act="android-net"${netOn ? ' checked' : ''}><i></i></label></div>
+			${swRow('Desde internet (datos u otra red)', 'La PC entra desde cualquier lugar, aunque no estén en el mismo WiFi', 'data-act="android-net"', netOn)}
 			${netOn ? (netUrl
-				? `<div class="item"><span class="grow">Enlace de internet</span><button class="btn" data-act="android-net-copy" data-val="${esc(netUrl)}">Copiar</button></div>
+				? `<div class="item"><span class="grow">Enlace de internet</span><button class="chip" data-act="android-net-copy" data-val="${esc(netUrl)}">Copiar</button></div>
 				   <div class="item"><span class="muted" style="user-select:all;-webkit-user-select:all;word-break:break-all">${esc(netUrl)}</span></div>`
 				: netErr
-					? `<div class="item"><span class="grow" style="color:#c4222e">No se pudo crear el enlace</span><button class="btn" data-act="android-net-refresh">Reintentar</button></div>`
-					: `<div class="item"><span class="grow muted">Generando enlace… (puede tardar hasta 1 min con datos)</span><button class="btn" data-act="android-net-refresh">Actualizar</button></div>`) : ''}`
-		pcBlock = `
-			<div class="section">Conectar a una PC</div>
+					? '<div class="item"><span class="grow" style="color:var(--danger)">No se pudo crear el enlace</span><button class="chip" data-act="android-net-refresh">Reintentar</button></div>'
+					: '<div class="item"><span class="grow muted">Generando enlace… (puede tardar hasta 1 min con datos)</span><button class="chip" data-act="android-net-refresh">Actualizar</button></div>') : ''}`
+		view.innerHTML = `${top}
 			<div class="group">
-				<div class="item"><span class="grow">Abrir también en la computadora<small>Entra desde el navegador de una PC en el mismo WiFi</small></span><label class="switch"><input type="checkbox" data-act="android-lan"${lanOn ? ' checked' : ''}><i></i></label></div>
+				${swRow('Abrir también en la computadora', 'Entra desde el navegador de una PC en el mismo WiFi', 'data-act="android-lan"', lanOn)}
 				${lanOn ? `<div class="item"><span class="grow">Dirección para la PC</span><span class="muted" style="user-select:all;-webkit-user-select:all">${url ? esc(url.replace('http://', '')) : 'Conéctate al WiFi'}</span></div>` : ''}
 				${netRow}
 			</div>
-			<p class="hint">${lanOn ? 'En tu computadora (en el mismo WiFi) abre esa dirección en el navegador e inicia sesión con tu contraseña. Se verá en modo computadora, como WhatsApp Web. Déjalo apagado cuando no lo uses: mientras esté activo, quien esté en tu WiFi y tenga la contraseña puede entrar.' : 'Actívalo para abrir MultiWA en una computadora como WhatsApp Web, por WiFi y sin nube. El servidor se reinicia unos segundos al activarlo.'}${netSupported ? ' «Desde internet» crea un enlace https que funciona aunque el celular y la PC estén en redes distintas (datos y WiFi). El enlace cambia cada vez que lo activas; el tráfico pasa por Cloudflare. Protégelo siempre con tu contraseña y apágalo cuando no lo uses.' : ''}</p>`
-	}
-	view.innerHTML = `
-		${largeBar('Ajustes')}
-		<div class="settings" style="min-height:100%">
-			<div class="section">Notificaciones</div>
-			<div class="group">${notif}</div>
-			<p class="hint">${AND ? 'Tus números siguen conectados y recibes avisos aunque cierres la app. Deja el teléfono con internet y la batería sin restricciones para MultiWA.' : isStandalone() ? 'Recibirás avisos aunque la app esté cerrada.' : 'En iPhone, primero añade la app a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde ese ícono.'}</p>
-			${pcBlock}
-
-			<div class="section">Etiquetas</div>
-			<div class="group">
-				${S.labels.map(l => `<div class="item"><span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span><span class="grow"></span><button class="icon-btn" data-act="del-label" data-val="${l.id}" aria-label="Borrar">${IC.trash}</button></div>`).join('')}
-				<div class="item"><input type="text" id="nl-name" placeholder="Nueva etiqueta (ej. Cliente, Pendiente)"></div>
-				${colorPicker(COLORS[1])}
-				<button class="btn" data-act="add-label">Agregar etiqueta</button>
-			</div>
-			<p class="hint">Asigna etiquetas desde el menú ⋯ de cada chat y filtra por ellas en la bandeja.</p>
-
-			<div class="group" style="margin-top:14px"><div class="item"><span class="grow">Sonido de mensaje nuevo<small>Suena cuando llega un mensaje con la app abierta</small></span><label class="switch"><input type="checkbox" data-act="sound-toggle" ${store.get('sound', true) !== false ? 'checked' : ''}><i></i></label></div></div>
-			<div class="section">Avisos</div>
-			<div class="group">
-				<div class="item"><span class="grow">Cliente esperando respuesta<small>Avisar si lleva más de estos minutos sin contestarle (0 = apagado). De 8 a 22 h.</small></span><input type="number" id="al-wait" min="0" max="720" value="0" class="num"></div>
-				<div class="item"><span class="grow">Resumen de números a las 9 am<small>Cuántos están listos, descansando, bloqueados o por vincular</small></span><label class="switch"><input type="checkbox" id="al-daily" checked><i></i></label></div>
-				<button class="btn" data-act="alerts-save">Guardar avisos</button>
-			</div>
-			<div class="section">Hoja de pagos</div>
-			<div class="group"><a class="item" href="#/sheet"><span class="grow">📊 Promesas desde Google Sheets<small id="sh-sum">Cargando…</small></span>${IC.chevron}</a></div>
-			<p class="hint">Conecta tu hoja de control: programa solo el recordatorio al cliente desde el número donde quedaron y lo quita cuando pones PAGADO.</p>
-			<div class="section">Asistente inteligente</div>
-			<div class="group"><div class="item"><span class="grow">Entender respuestas de clientes<small>Detecta pagos y promesas y sugiere respuestas</small></span><label class="switch"><input type="checkbox" data-act="smart-toggle" id="smart-cb" checked><i></i></label></div></div>
-			<p class="hint">Cuando un cliente contesta, la app lo entiende: «ya pagué» o «mañana le deposito» quedan en la nota del chat y en su historial de promesas (si no tienes conectada tu hoja de pagos, también te pone un recordatorio ese día); «¿a qué cuenta deposito?» → te sugiere tu respuesta de datos de pago. También detecta el monto prometido, si dice que no tiene dinero, si se niega, si pregunta su saldo o si está molesto, y te deja una respuesta sugerida en cada caso; si pasa un día de la fecha sin que diga que pagó, te avisa. Las etiquetas no se ponen solas: solo las que tú pongas. Además los masivos respetan la hora local del cliente (según su lada) y el horario legal de 7 a 22 h.</p>
-
-			<div class="section">Corrección de texto</div>
-			<div class="group"><div class="item"><span class="grow">Revisar antes de enviar<small>Corrige ortografía y propone una respuesta mejorada</small></span><label class="switch"><input type="checkbox" data-act="ai-review-toggle" id="ai-review-cb"${S.ai.review ? ' checked' : ''}><i></i></label></div></div>
-			<p class="hint">Al tocar enviar se abre una revisión con el texto corregido (acentos, abreviaturas, signos y mayúsculas) y una versión más cordial; eliges cuál mandar o la editas. También puedes usar el botón ✨ junto al mensaje. Todo se hace en tu servidor, sin IA ni servicios externos.</p>
-
-			<div class="section">Calentamiento de números</div>
-				<div class="group"><a class="item" href="#/warmup"><span class="grow">Calentamiento<small id="wu-sum">Cargando…</small></span>${IC.chevron}</a></div>
-				<p class="hint">Tus números platican entre sí como personas para que WhatsApp confíe en ellos antes de usarlos en masivos.</p>
-
-				<div class="section">Días sin envíos masivos</div>
-			<div class="chips" style="padding:8px 16px">${[[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [0, 'Dom']].map(([d, t]) => `<button class="chip ${S.restDays.includes(d) ? 'on' : ''}" style="--c:#7C5CFF" data-act="rest-day" data-val="${d}">${t}</button>`).join('')}</div>
-			<p class="hint">Los días marcados no sale ningún envío masivo (los chats normales sí funcionan). Descansar los domingos ayuda a que los números se vean como de una persona real.</p>
-
-			<div class="section">Respuestas rápidas</div>
-			<div class="group">
-				${S.replies.map(r => `<div class="item"><span class="grow"><b>${esc(r.title)}</b><small style="white-space:pre-wrap">${esc(r.text)}</small></span><button class="icon-btn" data-act="del-reply" data-val="${r.id}" aria-label="Borrar">${IC.trash}</button></div>`).join('')}
-				<div class="item"><input type="text" id="qr-title" placeholder="Nombre (ej. Datos de pago)"></div>
-				<div class="item"><textarea id="qr-text" rows="3" placeholder="Texto. Usa {nombre} para poner el nombre del cliente."></textarea></div>
-				<button class="btn" data-act="add-reply">Agregar respuesta rápida</button>
-			</div>
-			<p class="hint">En cualquier chat escribe <b>/</b> y elige una respuesta. {nombre} se cambia por el nombre del cliente.</p>
-
-			<div class="section">Almacenamiento</div>
-			<div class="group"><div class="item"><span class="grow">Datos guardados</span><span id="storage">…</span></div><div id="storage-box"></div></div>
-
-			<div class="section">Datos de clientes (Excel)</div>
-			<div class="group">
-				<div class="item"><span class="grow">Cargados</span><span id="client-data-status" class="muted">…</span></div>
-				<button class="btn" data-act="client-excel" data-val="merge">Cargar Excel (agrega y actualiza)</button>
-				<button class="btn" data-act="client-excel" data-val="replace">Reemplazar todo con un Excel nuevo</button>
-				<button class="btn danger" data-act="client-excel-clear">Borrar datos de clientes</button>
-			</div>
-			<p class="hint">El Excel necesita una columna de teléfono; las demás (nombre completo, saldo, folio, fecha…) se guardan tal cual y se ven en <b>Info. del contacto</b> de cada cliente.</p>
-			<p class="hint">Las fotos, audios y documentos más viejos que esos días se borran solos del servidor para no llenar el disco. Los mensajes de texto no se borran. Un archivo borrado a veces se puede volver a descargar al abrirlo, si WhatsApp todavía lo tiene.</p>
-
-			<div class="section">Seguridad</div>
-			<div class="group">
-				<button class="btn" data-act="change-pw">Cambiar contraseña</button>
-				<button class="btn danger" data-act="logout">Salir en este dispositivo</button>
-			</div>
-
-			<div class="section">Dispositivos con la sesión abierta</div>
-			<div class="group" id="devices-box"><div class="item"><span class="sub">Cargando…</span></div></div>
-			<p class="hint" id="devices-hint"></p>
-			<div style="height:30px"></div>
+			<p class="hint">${lanOn ? 'En tu computadora (en el mismo WiFi) abre esa dirección en el navegador e inicia sesión con tu contraseña. Se verá en modo computadora, como WhatsApp Web. Déjalo apagado cuando no lo uses: mientras esté activo, quien esté en tu WiFi y tenga la contraseña puede entrar.' : 'Actívalo para abrir MultiWA en una computadora como WhatsApp Web, por WiFi y sin nube. El servidor se reinicia unos segundos al activarlo.'}${netSupported ? ' «Desde internet» crea un enlace https que funciona aunque el celular y la PC estén en redes distintas (datos y WiFi). El enlace cambia cada vez que lo activas; el tráfico pasa por Cloudflare. Protégelo siempre con tu contraseña y apágalo cuando no lo uses.' : ''}</p>
 		</div>`
-	$('#nl-name').value = prevLabel
-	loadDevices()
-	loadClientDataStatus()
-	loadWarmup()
-	loadSheetSum()
-	api('GET', '/settings/alerts').then(r => { if ($('#al-wait')) { $('#al-wait').value = r.waitingMinutes; $('#al-daily').checked = r.dailySummary } }).catch(() => {})
-	api('GET', '/settings/storage').then(renderStorage).catch(() => {})
-	api('GET', '/settings/smart').then(r => { const cb = $('#smart-cb'); if (cb) cb.checked = r.enabled }).catch(() => {})
-	api('GET', '/settings/ai').then(r => { S.ai = r; const cb = $('#ai-review-cb'); if (cb) cb.checked = r.review }).catch(() => {})
-	api('GET', '/info').then(info => {
-		const el = $('#storage')
-		if (el) el.innerHTML = info.persistent
-			? '<span style="color:var(--accent)">Permanentes ✅</span>'
-			: '<span style="color:var(--danger)">Temporales ⚠️ falta el disco /data</span>'
-	}).catch(() => {})
-	view.dataset.labelColor = COLORS[1]
-	bindColorPicker(view, c => { view.dataset.labelColor = c })
+	}
+}
+
+// Crear o cambiar una etiqueta
+function openLabel(id) {
+	const l = S.labels.find(x => x.id === id)
+	let color = l?.color || COLORS[S.labels.length % COLORS.length]
+	const colors = COLORS.some(c => c.toLowerCase() === color.toLowerCase()) ? COLORS : [color, ...COLORS]
+	sheet(l ? 'Etiqueta' : 'Nueva etiqueta', `
+		<div class="lab-prev"><span class="tag solid" id="lb-prev" style="--c:${esc(color)}">${esc(l?.name || 'Etiqueta')}</span></div>
+		<div class="group"><div class="item"><input type="text" id="lb-name" maxlength="30" placeholder="Nombre (ej. Cliente, Pendiente)" value="${esc(l?.name || '')}"></div>
+		<div class="swatches">${colors.map(c => `<button type="button" class="swatch ${c.toLowerCase() === color.toLowerCase() ? 'on' : ''}" style="--c:${esc(c)}" data-color="${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}</div></div>
+		<div class="pad"><button class="btn primary" id="lb-save">${l ? 'Guardar' : 'Crear etiqueta'}</button></div>
+		${l ? `<div class="group"><button class="btn danger center" data-act="del-label" data-val="${l.id}">Borrar etiqueta</button></div>` : ''}`, el => {
+		const name = $('#lb-name', el), prev = $('#lb-prev', el)
+		name.oninput = () => { prev.textContent = name.value.trim() || 'Etiqueta' }
+		bindColorPicker(el, c => { color = c; prev.style.setProperty('--c', c) })
+		const save = async () => {
+			const text = name.value.trim()
+			if (!text) return toast('Escribe un nombre para la etiqueta')
+			try {
+				const r = await api(l ? 'PATCH' : 'POST', l ? `/labels/${l.id}` : '/labels', { name: text, color })
+				S.labels = [...S.labels.filter(x => x.id !== r.id), r].sort((a, b) => a.name.localeCompare(b.name))
+				closeSheet()
+				renderSettings()
+			} catch (err) { toast(err.message) }
+		}
+		$('#lb-save', el).onclick = save
+		name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) save() }
+		if (!l && canHover()) name.focus()
+	})
+}
+
+// Crear o cambiar una respuesta rápida
+function openQuickReply(id) {
+	const r = S.replies.find(x => x.id === id)
+	sheet(r ? 'Respuesta rápida' : 'Nueva respuesta', `
+		<div class="section">Nombre</div>
+		<div class="group"><div class="item"><input type="text" id="qr-title" maxlength="60" placeholder="Ej. Datos de pago" value="${esc(r?.title || '')}"></div></div>
+		<div class="section">Texto</div>
+		<div class="group"><div class="item"><textarea id="qr-text" class="grows" rows="4" maxlength="2000" placeholder="Hola {nombre}, te comparto los datos para tu pago…">${esc(r?.text || '')}</textarea></div>
+		<button class="btn" id="qr-name">Insertar {nombre}</button></div>
+		<p class="hint">{nombre} se cambia por el nombre del cliente al mandarla.</p>
+		<div class="pad"><button class="btn primary" id="qr-save">${r ? 'Guardar' : 'Crear respuesta'}</button></div>
+		${r ? `<div class="group"><button class="btn danger center" data-act="del-reply" data-val="${r.id}">Borrar respuesta</button></div>` : ''}`, el => {
+		const text = $('#qr-text', el)
+		$('#qr-name', el).onclick = () => { text.setRangeText('{nombre}', text.selectionStart, text.selectionEnd, 'end'); text.focus() }
+		$('#qr-save', el).onclick = async () => {
+			const body = { title: $('#qr-title', el).value.trim(), text: text.value.trim() }
+			if (!body.title || !body.text) return toast('Escribe el nombre y el texto')
+			try {
+				const n = await api(r ? 'PUT' : 'POST', r ? `/quick-replies/${r.id}` : '/quick-replies', body)
+				S.replies = [...S.replies.filter(x => x.id !== n.id), n].sort((a, b) => a.title.localeCompare(b.title))
+				closeSheet()
+				renderSettings()
+			} catch (err) { toast(err.message) }
+		}
+	})
+}
+
+function openPassword() {
+	sheet('Cambiar contraseña', `
+		<div class="group" style="margin-top:12px">
+			<div class="item"><input type="password" id="pw-1" autocomplete="new-password" placeholder="Contraseña nueva"></div>
+			<div class="item"><input type="password" id="pw-2" autocomplete="new-password" placeholder="Escríbela otra vez"></div>
+		</div>
+		<p class="hint" id="pw-hint">Mínimo 6 caracteres.</p>
+		<div class="pad"><button class="btn primary" id="pw-save" disabled>Cambiar contraseña</button></div>`, el => {
+		const a = $('#pw-1', el), b = $('#pw-2', el), btn = $('#pw-save', el), hint = $('#pw-hint', el)
+		const check = () => {
+			const short = a.value.length < 6, diff = b.value && a.value !== b.value
+			hint.textContent = diff ? 'Las dos no son iguales.' : short ? 'Mínimo 6 caracteres.' : b.value ? 'Lista.' : 'Escríbela otra vez para confirmar.'
+			hint.style.color = diff ? 'var(--danger)' : ''
+			btn.disabled = short || a.value !== b.value
+		}
+		a.oninput = b.oninput = check
+		btn.onclick = async () => {
+			btn.disabled = true
+			try { await api('POST', '/password', { password: a.value }); closeSheet(); toast('Contraseña cambiada') } catch (err) { toast(err.message); btn.disabled = false }
+		}
+		b.onkeydown = e => { if (e.key === 'Enter' && !btn.disabled) btn.click() }
+		if (canHover()) a.focus()
+	})
 }
 
 function renderStorage(st) {
 	const el = $('#storage-box'); if (!el) return
 	S.chatMonths = st.chatMonths || 0
-	const used = st.totalMb ? Math.round((1 - st.freeMb / st.totalMb) * 100) : null
+	const total = st.totalMb || 0, media = st.mediaMb || 0, chats = st.dbMb || 0
+	const other = total ? Math.max(0, total - (st.freeMb || 0) - media - chats) : 0
+	const used = total ? Math.round((1 - (st.freeMb || 0) / total) * 100) : null
+	const pct = mb => total ? Math.max(mb > 0 ? 0.8 : 0, mb / total * 100) : 0
 	el.innerHTML = `
-		<div class="item"><span class="grow">Fotos, audios y documentos</span><span class="muted">${st.mediaMb >= 1024 ? (st.mediaMb / 1024).toFixed(1) + ' GB' : Math.round(st.mediaMb) + ' MB'}</span></div>
-		${used != null ? `<div class="item"><span class="grow">Disco usado</span><span class="${used >= 80 ? '' : 'muted'}" ${used >= 80 ? 'style="color:var(--danger)"' : ''}>${used}%</span></div>` : ''}
-		<div class="item"><span class="grow">Borrar archivos después de (días)</span><input type="number" id="st-days" min="1" max="365" value="${st.days}" class="num"></div>
-		<div class="item"><span class="grow">Mensajes y chats guardados</span><span class="muted">${Math.round(st.dbMb || 0)} MB</span></div>
-		<div class="item"><span class="grow">Borrar chats sin actividad después de (meses)<small>0 = nunca. No borra chats con recordatorio pendiente.</small></span><input type="number" id="st-months" min="0" max="60" value="${st.chatMonths || 0}" class="num"></div>
-		<button class="btn" data-act="storage-save">Guardar</button>`
+		${used != null ? `<div class="group space">
+			<div class="space-top"><b>${used}% usado</b><span class="${used >= 80 ? 'bad' : ''}">${sizeText(st.freeMb)} libres de ${sizeText(total)}</span></div>
+			<div class="space-bar"><i style="width:${pct(media)}%;background:#0A84FF"></i><i style="width:${pct(chats)}%;background:var(--accent)"></i><i style="width:${pct(other)}%;background:#8E8E93"></i></div>
+			<div class="space-key"><span><i style="background:#0A84FF"></i>Archivos ${sizeText(media)}</span><span><i style="background:var(--accent)"></i>Chats ${sizeText(chats)}</span><span><i style="background:#8E8E93"></i>Otros ${sizeText(other)}</span></div>
+		</div>` : `<div class="group"><div class="item"><span class="grow">Fotos, audios y documentos</span><span class="set-val">${sizeText(media)}</span></div><div class="item"><span class="grow">Mensajes y chats</span><span class="set-val">${sizeText(chats)}</span></div></div>`}
+		<div class="section">Borrar solo</div>
+		<div class="group">
+			<div class="item"><span class="grow">Fotos, audios y documentos<small>Días que se guardan</small></span><input type="number" id="st-days" min="1" max="365" value="${st.days}" class="num" inputmode="numeric"></div>
+			<div class="item"><span class="grow">Chats sin actividad<small>Meses (0 = nunca)</small></span><input type="number" id="st-months" min="0" max="60" value="${st.chatMonths || 0}" class="num" inputmode="numeric"></div>
+			<button class="btn" data-act="storage-save">Guardar</button>
+		</div>
+		<p class="hint">Los mensajes de texto no se borran con los archivos. Un archivo borrado a veces se puede volver a descargar al abrirlo, si WhatsApp todavía lo tiene. No se borran chats con recordatorio pendiente.</p>
+		<p class="hint" id="storage"></p>`
+	api('GET', '/info').then(info => { const p = $('#storage'); if (p && !info.persistent) p.innerHTML = '<b style="color:var(--danger)">Los datos son temporales: falta el disco /data.</b>' }).catch(() => {})
 }
 
 // ---------- Centro de calentamiento (página propia) ----------
@@ -4361,7 +4812,7 @@ async function loadSheetSum() {
 	const el = $('#sh-sum'); if (!el) return
 	try {
 		const s = await api('GET', '/sheet?summary=1')
-		el.textContent = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}`
+		el.textContent = (S.setVals ||= {}).sheet = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}`
 	} catch { el.textContent = 'No se pudo cargar' }
 }
 async function loadSheet() {
@@ -4639,15 +5090,14 @@ function warmupParts(st) {
 	const dt = t => new Date(t).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 	const arcs = (st.arcs || []).map(a => `<div class="item"><span class="grow">${ARC_ICON[a.key] || '📖'} ${ARC_NAME[a.key] || a.key} · ${esc(nameOf(a.a))} y ${esc(nameOf(a.b))}<small>${a.nextAt ? `Siguiente paso: ${dt(a.nextAt)} · paso ${a.step + 1} de ${a.steps}` : 'Terminando'}</small></span></div>`).join('')
 	const bdays = (st.birthdays || []).map(id => { const n = nums.find(x => x.id === id); return `<div class="item"><span class="grow">🎂 Hoy cumple ${esc(n?.persona?.first || '')} (${esc(nameOf(id))})<small>Su familia y amigos lo felicitan, también en el grupo</small></span></div>` }).join('')
-	const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d` }
 	const tst = st.test
 	const tIcon = r => ({ pending: '⏳', sent: '⏳', ok: r.ms > 30000 ? '🐢' : '✅', fail: '❌', error: '⚠️' })[r.state] || '•'
 	const tText = r => r.state === 'ok' ? `llegó a ${esc(r.toName || '')} en ${Math.max(1, Math.round(r.ms / 1000))} s${r.ms > 30000 ? ' (lento)' : ''}` : r.state === 'fail' ? `no le llegó a ${esc(r.toName || '')} en 90 s` : r.state === 'error' ? `no se pudo enviar: ${esc(r.error || '')}` : r.state === 'sent' ? `enviado a ${esc(r.toName || '')}, esperando…` : 'en espera'
-	const testHtml = `${tst ? `<div class="item"><span class="grow">${tst.running ? (tst.trigger === 'auto' ? 'Prueba diaria en curso (un número a la vez durante la mañana)' : 'Probando…') : `Última prueba ${tst.trigger === 'auto' ? '(automática) ' : ''}${new Date(tst.finishedAt || tst.startedAt).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`}<small>${tst.results.filter(r => r.state === 'ok').length} de ${tst.results.length} llegaron</small></span></div>
-		${tst.results.map(r => `<div class="item"><span style="width:22px;text-align:center">${tIcon(r)}</span><span class="grow" style="font-size:15px">${esc(r.name)}<small>${tText(r)}</small></span></div>`).join('')}` : ''}
+	const testHtml = `${tst ? fold('wu-test', tst.running ? (tst.trigger === 'auto' ? 'Prueba diaria en curso' : 'Probando…') : `Última prueba${tst.trigger === 'auto' ? ' (automática)' : ''}`, tst.running ? 'Un número a la vez' : esc(new Date(tst.finishedAt || tst.startedAt).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' })), tst.results.map(r => logRow(tIcon(r), `<b>${esc(r.name)}</b> ${tText(r)}`, '')).join(''), { n: `${tst.results.filter(r => r.state === 'ok').length} de ${tst.results.length} llegaron`, open: tst.running && tst.trigger !== 'auto' }) : ''}
 		<button class="btn" data-act="warmup-test" ${tst?.running ? 'disabled' : ''}>🧪 ${tst?.running ? (tst.trigger === 'auto' ? 'Prueba diaria en curso…' : 'Probando entrega…') : 'Probar entrega ahora'}</button>`
 	if (tst?.running) { clearTimeout(S.wuTestTimer); S.wuTestTimer = setTimeout(() => { if ($('#warmup-box')) loadWarmup() }, 4000) }
-	const events = (st.events || []).slice(0, 12).map(e => `<div class="item" style="align-items:flex-start"><span style="width:22px;text-align:center">${e.icon}</span><span class="grow" style="font-size:15px">${esc(e.text)}</span><span class="muted" style="font-size:12px;white-space:nowrap">${ago(e.at)}</span></div>`).join('')
+	const evs = (st.events || []).slice(0, 30)
+	const events = evs.length ? fold('wu-log', 'Bitácora', `${evs[0].icon} ${esc(evs[0].text)}`, evs.map(e => logRow(e.icon, esc(e.text), agoShort(e.at))).join(''), { n: agoShort(evs[0].at), cls: 'one' }) : ''
 	return {
 		banners: `
 		${st.holiday ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--accent) 14%, var(--card))">🎉 Hoy es <b>${esc(st.holiday)}</b>: tus números se felicitan, publican estados con tarjeta y platican un poco más.</div>` : ''}
@@ -4661,13 +5111,13 @@ function warmupParts(st) {
 			${tile(st.contactsSaved || 0, 'Contactos guardados', st.generatedMedia ? `${st.generatedMedia} tarjetas y stickers creados` : 'entre tus números')}
 		</div>`,
 		hours: `<div class="section">Hoy, por hora</div><div class="group"><div class="item" style="display:block">${hours}</div></div>`,
-		stories: bdays || arcs ? `<div class="section">Historias en curso</div><div class="group">${bdays}${arcs}</div>` : '',
+		stories: bdays || arcs ? fold('wu-arcs', 'Historias en curso', (st.arcs || []).slice(0, 1).map(a => `${ARC_ICON[a.key] || '📖'} ${ARC_NAME[a.key] || a.key} · ${esc(nameOf(a.a))} y ${esc(nameOf(a.b))}`).join('') || '🎂 Hoy hay cumpleaños', bdays + arcs, { n: (st.arcs || []).length + (st.birthdays || []).length, cls: 'one' }) : '',
 		test: `<div class="section">Prueba de entrega</div>
 		<div class="group">${testHtml}</div>
 		<p class="hint">Cada número le escribe a otro de tus números y se mide si llegó y en cuánto tiempo (la charla sigue normal). Se hace sola cada mañana; úsala antes de lanzar un masivo para no usar números que WhatsApp está frenando.</p>`,
-		events: events ? `<div class="section">Bitácora</div><div class="group">${events}</div>` : '',
+		events,
 		network: `<div class="section">Quién platica con quién (7 días)</div><div class="group"><div class="item" style="display:block">${svg}</div></div>`,
-		phases: `<div class="section">Programa por fases</div><div class="group">${phases}</div>`
+		phases: `<div class="group">${fold('wu-phases', 'Programa por fases', (st.phases || []).map((ph, i) => `<span class="wu-ph sm" style="background:${PHASE_COLOR[i]}">${i + 1}</span> ${nums.filter(n => n.phase === i).length}`).join(' &nbsp; '), phases)}</div>`
 	}
 }
 
@@ -4676,12 +5126,10 @@ const fmtGap = m => (m >= 90 ? `${Math.round(m / 6) / 10} h` : `${m} min`)
 const constColor = p => (p >= 85 ? 'var(--accent)' : p >= 65 ? 'var(--warn)' : 'var(--danger)')
 function constancyHtml(list) {
 	if (!list?.length) return ''
-	return `<div class="section">Constancia (últimos 7 días)</div>
-	<div class="group">${list.map(c => `<div class="item" style="align-items:flex-start"><span class="grow">${esc(c.name)} <b style="color:${constColor(c.activePct)}">${c.activePct}%</b>
-		<div class="wu-risk"><i style="width:${Math.max(2, c.activePct)}%;background:${constColor(c.activePct)}"></i></div>
-		<small>Escribe en ${c.activeHours} de ${c.hours} horas (8 a 22 h) · ${c.chatsPerHour} chats distintos por hora · hueco más largo: ${fmtGap(c.gapMin)}</small>
-		<small>${c.perDay} mensajes al día con ${c.chatsPerDay} chats${c.campPerDay ? ` · ${c.campPerDay} masivos al día` : ''}</small></span></div>`).join('')}</div>
-	<p class="hint">Mide sus mensajes reales (chats con gente y calentamiento, sin contar masivos). Los números que platican parejo todo el día con distintos chats, sin huecos de horas, son los que más aguantan. El calentamiento reparte las charlas para que todos lleven ese ritmo.</p>`
+	const good = list.filter(c => c.activePct >= 85).length
+	return `<div class="group">${fold('wu-const', 'Constancia (7 días)', `${good} de ${list.length} platican parejo todo el día`, list.map(c => `<div class="meter-row"><span><b>${esc(c.name)}</b><em style="color:${constColor(c.activePct)}">${c.activePct}%</em></span>
+		<i class="wu-risk"><i style="width:${Math.max(2, c.activePct)}%;background:${constColor(c.activePct)}"></i></i>
+		<small>${c.activeHours} de ${c.hours} horas · ${c.chatsPerHour} chats por hora · hueco de ${fmtGap(c.gapMin)} · ${c.perDay} mensajes al día${c.campPerDay ? ` · ${c.campPerDay} masivos` : ''}</small></div>`).join('') + '<p class="hint">Mide sus mensajes reales (chats con gente y calentamiento, sin contar masivos). Los números que platican parejo todo el día, sin huecos de horas, son los que más aguantan.</p>')}</div>`
 }
 
 // Pestaña «Protección»: riesgo de bloqueo, ola de bloqueos, bloqueados, lecciones, autopsias y frenos de masivos
@@ -4691,11 +5139,10 @@ function protectionPane(pr, nums) {
 	const dt = t => new Date(t).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 	const wave = pr.wave ? `<div class="wu-caution" style="background:color-mix(in srgb, var(--danger) 12%, var(--card))">🌊 <b>Ola de bloqueos</b>: WhatsApp bloqueó o quitó a ${pr.wave.count} de tus números en 24 h (${pr.wave.names.map(esc).join(', ')}). ${pr.wave.brake ? `Los masivos van a la mitad hasta ${dt(pr.wave.until)}.` : 'El freno de masivos está apagado.'}<br><button class="chip" style="margin-top:6px" data-act="prot-wave-end">Quitar freno</button></div>` : ''
 	const risks = nums.filter(n => n.risk).sort((a, b) => b.risk.score - a.risk.score)
-	const riskRows = risks.map(n => `<div class="item" style="align-items:flex-start"><span class="grow">${esc(n.name)} <b style="color:${RISK_COLOR[n.risk.level]}">${n.risk.score} · ${n.risk.label}</b>
-		<div class="wu-risk"><i style="width:${Math.max(2, n.risk.score)}%;background:${RISK_COLOR[n.risk.level]}"></i></div>
-		${n.risk.reasons.length ? n.risk.reasons.map(r => `<small>• ${esc(r)}</small>`).join('') : '<small>Sin señales de riesgo</small>'}
-		${n.risk.good?.length ? n.risk.good.map(g => `<small style="color:var(--accent)">✓ ${esc(g)}</small>`).join('') : ''}
-		<small>Masivos sugeridos hoy: <b>${n.suggestedDaily ?? '—'}</b>${n.manualDaily ? ' (fijado a mano)' : n.brakes?.length ? ` · ${n.brakes.map(esc).join(' · ')}` : ''}</small></span></div>`).join('')
+	const riskRows = risks.map(n => fold('wr' + n.id, esc(n.name), `<span class="wu-risk"><i style="width:${Math.max(2, n.risk.score)}%;background:${RISK_COLOR[n.risk.level]}"></i></span>`,
+		n.risk.reasons.map(r => logRow('•', esc(r), '')).join('') + (n.risk.good || []).map(g => logRow('✓', esc(g), '')).join('') + (n.risk.reasons.length ? '' : logRow('✓', 'Sin señales de riesgo', ''))
+		+ logRow('📤', `Masivos sugeridos hoy: <b>${n.suggestedDaily ?? '—'}</b>${n.manualDaily ? ' (fijado a mano)' : n.brakes?.length ? ` · ${n.brakes.map(esc).join(' · ')}` : ''}`, ''),
+		{ n: `${n.risk.score} · ${esc(n.risk.label)}`, cls: 'slim' })).join('')
 	const blocked = (pr.blocked || []).map(b => `<div class="item" style="align-items:flex-start"><span class="grow">⛔ ${esc(b.name)}<small>Bloqueado desde ${dt(b.since)} · revisado ${b.checks} ${b.checks === 1 ? 'vez' : 'veces'}${b.checking ? ' · revisando ahora…' : b.next ? ` · siguiente revisión: ${dt(b.next)}` : ' · ya no se revisa solo'}</small></span><button class="chip" data-act="prot-recheck" data-val="${b.id}" ${b.checking ? 'disabled' : ''}>Revisar ahora</button></div>`).join('')
 	const L = pr.lessons || { total: 0, lines: [], caps: [] }
 	const caps = (L.caps || []).filter(c => c.cap != null)
@@ -4729,7 +5176,7 @@ async function loadWarmup() {
 		try {
 			const st = await api('GET', '/warmup'); S.warmup = st
 			const p = st.plan || {}
-			sum.textContent = !st.enabled ? 'En pausa' : st.eligible < 2 ? 'Faltan números conectados' : `Funcionando · ${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes hoy · ${p.activeConvos || 0} charla(s) en curso`
+			sum.textContent = (S.setVals ||= {}).warmup = !st.enabled ? 'En pausa' : st.eligible < 2 ? 'Faltan números conectados' : `Funcionando · ${p.sentToday || 0} de ${p.totalPerDay || 0} mensajes hoy · ${p.activeConvos || 0} charla(s) en curso`
 		} catch { sum.textContent = 'No se pudo cargar' }
 		return
 	}
@@ -4760,11 +5207,12 @@ function renderWarmupBox(st) {
 	const matColor = sc => sc >= 70 ? 'var(--accent)' : sc >= 40 ? 'var(--warn)' : 'var(--danger)'
 	const nums = (st.numbers || []).map(n => {
 		const m = n.maturity || { score: 0, label: '—', tips: [] }
-		return `<div class="item" style="align-items:flex-start"><span class="grow">${esc(n.name)}${n.persona ? ` <span class="muted" style="font-size:13px">· se presenta como ${esc(n.persona.first)}</span>` : ''}
+		const alert = n.flagged ? 'Pausado' : n.restrictedUntil ? 'Restringido' : n.recovering ? 'Saliendo de restricción' : n.slow ? 'Tarda en llegar' : n.grace ? 'Recién vinculado' : n.resting ? 'Descansa de masivos' : ''
+		const head = `${alert ? `<span class="${n.flagged || n.restrictedUntil ? 'bad' : 'warn-t'}">${alert}</span> · ` : ''}${n.target > 0 ? `${n.sentToday} de ${n.target} hoy` : 'hoy solo recibe'} · madurez ${m.score}${n.target > 0 ? bar(n.sentToday, n.target) : ''}`
+		return fold('wn' + n.id, esc(n.name), head, `<div class="item wu-num"><span class="grow">${n.persona ? `<small>Se presenta como ${esc(n.persona.first)}</small>` : ''}
 			<small>${numState(n)}</small>
 			${n.phaseLabel ? `<small style="margin-top:6px"><span class="wu-ph sm" style="background:${PHASE_COLOR[n.phase] || '#999'}">${n.phase + 1}</span> Fase ${n.phase + 1} de 5 · <b>${esc(n.phaseLabel)}</b>${n.fast && n.phase >= 1 && n.phase <= 3 ? ' · 🚀 arranque rápido' : ''}${n.phaseNext ? ` · siguiente: ${esc(n.phaseNext)}` : ''}</small>${n.phase < 4 ? bar(n.phaseProgress || 0, 1, PHASE_COLOR[n.phase]) : ''}` : ''}
 			${n.streak ? `<small style="margin-top:4px">🔥 Racha sana: ${n.streak} día(s)${n.streakBonus ? ` · habla ${n.streakBonus}% más` : ''}${n.contacts ? ` · 📇 ${n.contacts} contacto(s) guardado(s)` : ''}</small>` : n.contacts ? `<small style="margin-top:4px">📇 ${n.contacts} contacto(s) guardado(s)</small>` : ''}
-			${n.target > 0 ? bar(n.sentToday, n.target) : ''}
 			<small style="margin-top:6px">Madurez <b style="color:${matColor(m.score)}">${m.score}/100 · ${m.label}</b>${n.weekDelta ? ` <b style="color:${n.weekDelta > 0 ? 'var(--accent)' : 'var(--danger)'}">${n.weekDelta > 0 ? '▲ +' : '▼ '}${n.weekDelta} esta semana</b>` : ''}${m.score < 70 && m.readyIn ? ` · lista en ~${m.readyIn} día(s)` : ''}</small>
 			${n.prepAt ? `<small style="margin-top:4px">📅 ${n.prepAt > Date.now() ? `Preparándose para masivo el ${new Date(n.prepAt).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}: sube su actividad poco a poco` : 'Recuperándose del masivo: charla extra 2 días'}</small>` : ''}
 			${bar(m.score, 100, matColor(m.score))}
@@ -4776,7 +5224,7 @@ function renderWarmupBox(st) {
 			${n.godchildren?.length ? `<small style="margin-top:4px">🧑‍🏫 Padrino de: ${n.godchildren.map(id => esc(account(id)?.name || '#' + id)).join(', ')} · habla más con él y sigue con los demás</small>` : ''}
 			<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-act="warmup-detail" data-val="${n.id}">📊 Ver ficha</button><button class="chip" data-act="warmup-mentors" data-val="${n.id}">🤝 ${n.mentors?.length ? 'Cambiar padrinos' : 'Elegir padrinos'}</button><button class="chip" data-act="warmup-prep" data-val="${n.id}">📅 ${n.prepAt ? 'Cambiar fecha de masivo' : 'Preparar para masivo'}</button></div>
 			${n.flagged ? `<button class="btn" style="margin-top:8px" data-act="warmup-unflag" data-val="${n.id}">Reanudar ya</button>` : ''}
-		</span>${n.inConvo ? `<span class="pill ok">💬 ${n.convos > 1 ? `${n.convos} charlas` : 'charlando'}</span>` : n.asleep ? '<span class="pill">😴 durmiendo</span>' : ''}</div>`
+		</span></div>`, { icon: `<span class="wu-ph" style="background:${PHASE_COLOR[n.phase] || '#999'}" title="Fase ${n.phase + 1} de 5">${n.phase + 1}</span>`, right: n.inConvo ? `<span class="pill ok">${n.convos > 1 ? `${n.convos} charlas` : 'Charlando'}</span>` : n.asleep ? '<span class="pill">Duerme</span>' : '', cls: 'slim' })
 	}).join('')
 	const wk = p.week || []
 	const wkMax = Math.max(1, ...wk)
@@ -4799,9 +5247,9 @@ function renderWarmupBox(st) {
 	const nameOf = id => (st.numbers || []).find(n => n.id === id)?.name || account(id)?.name || `#${id}`
 	const RS = { completa: ['Completa', 'var(--accent)'], 'reacción': ['Cerró con reacción', 'var(--accent)'], 'en visto': ['Quedó en visto', 'var(--muted)'], ocupado: ['Pospuesta: ocupado', 'var(--warn)'], pausada: ['Pausada', 'var(--danger)'], error: ['Error al enviar', 'var(--danger)'], cortada: ['Se cortó', 'var(--muted)'] }
 	const hist = st.history || []
-	const histHtml = hist.length ? `<div class="item sub-head"><span class="grow">Últimas charlas${st.pendingFollows ? `<small>${st.pendingFollows} seguimiento(s) programado(s) para los próximos días</small>` : ''}</span></div>
-		${hist.slice(0, 10).map(h => `<div class="item" style="align-items:flex-start${h.chat ? ';cursor:pointer' : ''}"${h.chat ? ` data-act="go" data-val="#/chat/${enc(h.chat)}"` : ''}><span class="grow">${h.group ? '👥 ' : ''}${h.members.map(nameOf).map(esc).join(' → ')}${h.followUp ? ' <span class="pill">↩︎ seguimiento</span>' : ''}
-			<small>«${esc(h.preview)}» · ${h.n} mensaje(s)</small></span><span style="text-align:right;font-size:12px"><span style="color:${(RS[h.reason] || RS.cortada)[1]}">${(RS[h.reason] || [h.reason])[0]}</span><br><span class="muted">${timeLabel(h.at)}</span></span></div>`).join('')}` : ''
+	const talkers = h => (h.group ? '👥 ' : '') + h.members.map(nameOf).map(esc).join(' → ')
+	const histHtml = hist.length ? fold('wu-talks', 'Últimas charlas', talkers(hist[0]), hist.map(h => { const [text, color] = RS[h.reason] || [h.reason, 'var(--muted)']; return `<div class="talk"${h.chat ? ` data-act="go" data-val="#/chat/${enc(h.chat)}"` : ''}><b>${talkers(h)}</b><time>${timeLabel(h.at)}</time><span>${h.followUp ? '↩︎ ' : ''}${esc(h.preview)} · ${h.n}</span><em style="--c:${color}">${esc(text)}</em></div>` }).join('')
+		+ (st.pendingFollows ? `<p class="hint">${plural(st.pendingFollows, 'seguimiento programado', 'seguimientos programados')} para los próximos días</p>` : ''), { n: timeLabel(hist[0].at), cls: 'one' }) : ''
 	const lib = st.library || { files: [] }
 	const tk = enc(S.token)
 	const libHtml = `
@@ -4819,8 +5267,7 @@ function renderWarmupBox(st) {
 			${parts.banners}
 			${parts.tiles}
 			<div class="group">
-				<div class="item"><span class="grow">Calentamiento</span>${sw('warmup-toggle', st.enabled)}</div>
-				<div class="item"><span class="grow">Estado</span>${state}</div>
+				<div class="item"><span class="grow">Calentamiento</span>${state}${sw('warmup-toggle', st.enabled)}</div>
 				${st.auto ? manual : ''}
 				${st.enabled ? boostHtml : ''}
 				${st.enabled && st.eligible >= 2 ? `
@@ -4832,9 +5279,7 @@ function renderWarmupBox(st) {
 				<button class="btn" data-act="warmup-now">Iniciar una charla ahora</button>` : ''}
 			</div>
 			${parts.hours}
-			${parts.stories}
-			${parts.events}
-			${histHtml ? `<div class="group">${histHtml}</div>` : ''}
+			${histHtml || parts.events || parts.stories ? `<div class="group">${histHtml}${parts.events}${parts.stories}</div>` : ''}
 		</div>
 		<div data-pane="numeros">
 			<div class="group">${nums || '<div class="item"><span class="grow muted">Aún no hay números conectados</span></div>'}</div>
@@ -4940,11 +5385,11 @@ function renderPromises() {
 	const row = p => `<a class="item" href="#/chat/${enc(p.key)}"><span class="grow"><b>${esc(fmtPhone(p.phone))}</b>${p.name ? ` <span class="muted">${esc(p.name)}</span>` : ''}<small>${esc(day(p.at))}${money(p.amount)}${p.text ? ` · «${esc(p.text.slice(0, 70))}»` : ''}</small><span class="tags">${accountTag(p.accountId)}${tags(p)}</span></span>${IC.chevron}</a>`
 	const pend = rows.filter(p => p.status === 'pending')
 	const groups = [
-		['Vencidas (no han dicho que pagaron)', pend.filter(p => p.at < d0), '#FF3B30'],
+		['Vencidas', pend.filter(p => p.at < d0), '#FF3B30'],
 		['Hoy', pend.filter(p => p.at >= d0 && p.at < d1), '#FF9500'],
 		['Próximas', pend.filter(p => p.at >= d1), '#0A84FF'],
-		['Cumplidas (últimos 14 días)', rows.filter(p => p.status === 'kept').reverse(), '#25D366'],
-		['Incumplidas (últimos 14 días)', rows.filter(p => p.status === 'broken').reverse(), '#8E8E93']
+		['Cumplidas en 14 días', rows.filter(p => p.status === 'kept').reverse(), '#25D366'],
+		['Incumplidas en 14 días', rows.filter(p => p.status === 'broken').reverse(), '#8E8E93']
 	]
 	const total = pend.reduce((n, p) => n + (p.amount || 0), 0)
 	const chips = accIds.length > 1 ? `<div class="chips" style="padding:10px 16px 0;background:none"><button class="chip ${S.prom.acc ? '' : 'on'}" data-act="prom-acc" data-val="">Todos</button>${accIds.map(id => { const a = account(id); return `<button class="chip ${S.prom.acc === id ? 'on' : ''}" style="--c:${esc(a?.color || '#8E8E93')}" data-act="prom-acc" data-val="${id}">${esc(a?.name || '?')}</button>` }).join('')}</div>` : ''
@@ -4953,7 +5398,7 @@ function renderPromises() {
 			<div class="stat"><b style="color:var(--danger)">${groups[0][1].length}</b><small>vencidas</small></div>
 			<div class="stat"><b>${total ? '$' + total.toLocaleString('es-MX') : pend.length}</b><small>${total ? 'prometido pendiente' : 'pendientes'}</small></div>
 		</div>` + (rows.length
-		? groups.filter(g => g[1].length).map(([t, list, color]) => `<div class="section"><i class="hdot" style="background:${color}"></i> ${t} (${list.length})</div><div class="group">${list.map(row).join('')}</div>`).join('')
+		? `<div class="group">${groups.filter(g => g[1].length).map(([t, list, color], i) => fold('pr' + t.slice(0, 5), t, '', list.map(row).join(''), { icon: `<i class="lab-dot" style="--c:${color}"></i>`, n: list.length, open: !i || t === 'Hoy' })).join('')}</div>`
 		: '<p class="hint">Todavía no hay promesas. Cuando un cliente escriba algo como «mañana le deposito», aparecerá aquí sola.</p>')
 }
 
@@ -5249,12 +5694,33 @@ function actionSheet(title, actions) {
 	bg.className = 'sheet-bg action'
 	bg.id = 'sheet'
 	bg.innerHTML = `<div class="actions">
-		<div class="as-group">${title ? `<div class="as-title">${esc(title)}</div>` : ''}${actions.map(a => `<button class="as-btn ${a.danger ? 'danger' : ''}" data-act="${a.act}"${a.val != null ? ` data-val="${esc(a.val)}"` : ''}><span>${esc(a.text)}</span>${a.icon || ''}</button>`).join('')}</div>
+		<div class="as-group">${title ? `<div class="as-title">${esc(title)}</div>` : ''}${actions.map(a => a.href ? `<a class="as-btn" href="${esc(a.href)}" download data-act="close-sheet"><span>${esc(a.text)}</span>${a.icon || ''}</a>` : `<button class="as-btn ${a.danger ? 'danger' : ''}" data-act="${a.act}"${a.val != null ? ` data-val="${esc(a.val)}"` : ''}><span>${esc(a.text)}</span>${a.icon || ''}</button>`).join('')}</div>
 		<div class="as-group"><button class="as-btn cancel" data-act="close-sheet">Cancelar</button></div>
 	</div>`
 	bg.addEventListener('click', e => { if (e.target === bg) closeSheet() })
 	document.body.appendChild(bg)
 }
+
+function toTop(v) {
+	if (!v) return
+	if (v.scrollTop > innerHeight * 3) v.scrollTop = innerHeight * 3
+	v.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' })
+}
+
+// Campos que se guardan solos al cambiarlos (detalle de un número)
+document.addEventListener('change', async e => {
+	const act = e.target.dataset?.save, id = Number(e.target.dataset?.val)
+	if (!act || !account(id)) return
+	if (act === 'ac-look') return saveAccLook(id)
+	const daily = act === 'daily-manual'
+	const n = Math.max(0, Math.min(daily ? 200 : 50, Number(e.target.value) || 0))
+	e.target.value = n
+	try {
+		Object.assign(account(id), await api('PATCH', `/accounts/${id}`, daily ? { dailyManual: n } : { restAllow: n }))
+		toast(daily ? (n ? `Podrá mandar ${n} al día en los envíos (con pausas)` : 'Volvió al tope automático') : n ? `Podrá enviar ${n} al día mientras descansa` : 'No enviará mientras descansa')
+		if (route().name === 'account') renderAccount(id)
+	} catch (err) { toast(err.message) }
+})
 
 // ---------- Eventos ----------
 document.addEventListener('click', async e => {
@@ -5270,6 +5736,11 @@ document.addEventListener('click', async e => {
 	if (hit) { S.jump = { key: hit.dataset.key, id: hit.dataset.m, q: S.filter.q.trim() }; if (S.active === S.jump.key) { e.preventDefault(); const j = S.jump; S.jump = null; jumpTo(j.id, j.q) } }
 	const opened = !isWide() && e.target.closest('#convs a.row, #msg-results a.row')
 	if (opened && !e.defaultPrevented) { clearTapped(); opened.parentElement.classList.add('tapped') }
+	const tab = e.target.closest('.tabs a.active')
+	if (tab && !e.metaKey && !e.ctrlKey && ((location.hash || '#/') === tab.getAttribute('href') || (tab.getAttribute('href') === '#/' && $('#pane')))) {
+		e.preventDefault()
+		return toTop($('#view'))
+	}
 	const el = e.target.closest('[data-act]')
 	if (!el) return
 	const act = el.dataset.act
@@ -5301,6 +5772,25 @@ document.addEventListener('click', async e => {
 			try { insertMsg(await api('POST', `/messages/${m.accountId}/${enc(m.id)}/delete`)); renderMessages(false); toast('Mensaje eliminado') } catch (err) { toast(err.message, 6000) }
 			return
 		}
+		case 'fold': return toggleFold(el, val)
+		case 'camp-menu': return campMenu(Number(val))
+		case 'camp-who': return campWho(Number(val))
+		case 'camp-repeat': return repeatCampaign(Number(val), el.dataset.who)
+		case 'camp-repeat-go': { const [id, who] = val.split(':'); return repeatCampaign(Number(id), who) }
+		case 'stats-all': S.statsAll = true; return drawStats()
+		case 'chart-day': S.chartDay = val; return drawStats()
+		case 'ac-reserve': {
+			try {
+				Object.assign(account(Number(val)), await api('PATCH', `/accounts/${val}`, { reserve: el.checked }))
+				toast(el.checked ? 'Ahora es número de reserva' : 'Ya no es de reserva')
+				if (route().name === 'account') renderAccount(Number(val))
+			} catch (err) { el.checked = !el.checked; toast(err.message) }
+			return
+		}
+		case 'pf-menu': return S.profiles?.[Number(val)]?.picture ? actionSheet('Foto de perfil', [
+			{ act: 'pf-photo', text: 'Elegir otra foto', icon: IC.camera },
+			{ act: 'pf-photo-del', val, text: 'Quitar foto', icon: IC.trash, danger: true }
+		]) : $('#pf-file')?.click()
 		case 'pf-photo': return $('#pf-file')?.click()
 		case 'pf-save': {
 			const id = Number(val)
@@ -5487,10 +5977,6 @@ document.addEventListener('click', async e => {
 			try { await api('DELETE', `/accounts/${id}/chats`); toast('Chats borrados') } catch (err) { toast(err.message) }
 			return
 		}
-		case 'alerts-save': {
-			try { await api('PUT', '/settings/alerts', { waitingMinutes: Number($('#al-wait').value) || 0, dailySummary: $('#al-daily').checked }); toast('Guardado') } catch (err) { toast(err.message) }
-			return
-		}
 		case 'sel-toggle': S.sel = S.sel ? null : new Set(); return renderInbox(false)
 		case 'sel-all': { const all = filteredConvs().map(c => c.key); S.sel = new Set(S.sel.size === all.length ? [] : all); return renderInboxList() }
 		case 'sel-do': return selDo(val)
@@ -5538,21 +6024,12 @@ document.addEventListener('click', async e => {
 			}
 			return
 		}
-		case 'add-reply': {
-			const title = $('#qr-title').value.trim()
-			const text = $('#qr-text').value.trim()
-			if (!title || !text) return toast('Escribe el nombre y el texto')
-			try {
-				S.replies.push(await api('POST', '/quick-replies', { title, text }))
-				S.replies.sort((a, b) => a.title.localeCompare(b.title))
-				renderSettings()
-			} catch (err) { toast(err.message) }
-			return
-		}
+		case 'reply-edit': return openQuickReply(Number(val) || null)
 		case 'del-reply': {
 			if (!await ask('¿Borrar esta respuesta rápida?')) return
 			await api('DELETE', `/quick-replies/${val}`).catch(err => toast(err.message))
 			S.replies = S.replies.filter(r => r.id !== Number(val))
+			closeSheet()
 			return renderSettings()
 		}
 		case 'attach': return actionSheet('', [
@@ -5710,20 +6187,6 @@ document.addEventListener('click', async e => {
 			} catch (err) { toast(err.message) }
 			return
 		}
-		case 'daily-manual': {
-			const n = Math.max(0, Math.min(200, Number($('#ac-daily-manual')?.value) || 0))
-			try {
-				Object.assign(account(Number(val)), await api('PATCH', `/accounts/${val}`, { dailyManual: n }))
-				toast(n ? `Este número podrá mandar ${n} al día en los envíos (con pausas)` : 'Volvió al tope automático')
-				render()
-			} catch (err) { toast(err.message) }
-			return
-		}
-		case 'rest-allow': {
-			const n = Number($('#ac-rest-allow')?.value) || 0
-			try { Object.assign(account(Number(val)), await api('PATCH', `/accounts/${val}`, { restAllow: n })); toast(n ? `Podrá enviar ${n} al día mientras descansa` : 'No enviará mientras descansa') } catch (err) { toast(err.message) }
-			return
-		}
 		case 'rest': {
 			const id = Number(route().arg)
 			const days = Number(val)
@@ -5837,32 +6300,19 @@ document.addEventListener('click', async e => {
 			catch { toast(u) }
 			return
 		}
-		case 'add-label': {
-			const name = $('#nl-name').value.trim()
-			if (!name) return toast('Escribe un nombre para la etiqueta')
-			try {
-				S.labels.push(await api('POST', '/labels', { name, color: $('#view').dataset.labelColor }))
-				S.labels.sort((a, b) => a.name.localeCompare(b.name))
-				$('#nl-name').value = ''
-				renderSettings()
-			} catch (err) { toast(err.message) }
-			return
-		}
+		case 'label-edit': return openLabel(Number(val) || null)
 		case 'del-label': {
 			const id = Number(val)
-			if (!await ask('¿Borrar esta etiqueta?')) return
+			if (!await ask('¿Borrar esta etiqueta? Se quita de todos los chats que la tienen.')) return
 			await api('DELETE', `/labels/${id}`).catch(err => toast(err.message))
 			S.labels = S.labels.filter(l => l.id !== id)
 			S.convs.forEach(c => { c.labelIds = c.labelIds.filter(x => x !== id) })
 			if (S.filter.label === id) S.filter.label = null
+			closeSheet()
 			return renderSettings()
 		}
-		case 'change-pw': {
-			const pw = prompt('Nueva contraseña (mínimo 6 caracteres):')
-			if (!pw) return
-			try { await api('POST', '/password', { password: pw }); toast('Contraseña cambiada') } catch (err) { toast(err.message) }
-			return
-		}
+		case 'change-pw': return openPassword()
+		case 'dev-all': return loadDevices(true)
 		case 'logout': return await ask('¿Salir de MultiWA en este dispositivo?') && logout(true)
 		case 'dev-close': {
 			if (!await ask('¿Cerrar la sesión de ese dispositivo?')) return
