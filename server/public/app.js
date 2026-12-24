@@ -2429,11 +2429,14 @@ function drawWarmupDetail(id, d, body) {
 	const sagas = (d.sagas || []).map(x => `<div class="item"><span class="grow" style="font-size:15px">${esc(x.label)}<small>Desde ${new Date(x.since).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' })}${x.knownBy ? ` · ya lo sabe${x.knownBy > 1 ? 'n' : ''} ${x.knownBy} de tus números` : ' · aún no se lo cuenta a nadie'}</small></span></div>`).join('')
 	patch(body, `
 		<div class="ci-head" style="padding-bottom:8px">
-			<span class="wu-ph" style="width:56px;height:56px;font-size:24px;background:${PHASE_COLOR[d.phase]}">${d.phase + 1}</span>
+			${d.express?.on && account(id) ? `<span class="xp-face big">${ring(xpPct(d.express))}${face(account(id))}</span>` : `<span class="wu-ph" style="width:56px;height:56px;font-size:24px;background:${PHASE_COLOR[d.phase]}">${d.phase + 1}</span>`}
 			<h2 style="margin-top:10px">${esc(d.name)}</h2>
 			<div class="ci-push">Fase ${d.phase + 1} de 5 · ${esc(d.phaseLabel || '')}${d.persona ? ` · se presenta como ${esc(d.persona.first)}` : ''}</div>
-			<div class="ci-push" style="margin-top:6px">Madurez <b>${m.score}/100</b> · ${d.etaDays ? `lista para masivos en ~${d.etaDays} día(s)` : '✅ lista para masivos'}</div>
+			<div class="ci-push" style="margin-top:6px">Madurez <b>${m.score}/100</b> · ${d.express?.on ? `listo para masivos ${xpEta(d.express)}` : d.etaDays ? `listo para masivos en ~${plural(d.etaDays, 'día', 'días')}` : '✅ listo para masivos'}</div>
 		</div>
+		${d.express?.on ? `<div class="section">Arranque exprés</div><div class="group">${xpGoals(d.express)}<button class="btn danger" data-act="warmup-xp" data-val="${id}:0">Detener</button></div>`
+			: d.canExpress ? `<div class="group"><button class="btn" data-act="warmup-xp" data-val="${id}:1">⚡ Calentar ya</button></div><p class="hint">Platica con todos tus números a la vez hasta quedar listo, en cerca de una hora.</p>`
+			: d.express?.why ? `<div class="group"><div class="item"><span class="grow" style="font-size:15px">Arranque exprés en pausa<small>${esc(d.express.why)}</small></span></div></div>` : ''}
 		<div class="group">
 			<div class="item kv"><span class="grow">Hoy</span><span class="muted">${d.sentToday} de ${d.target} mensajes</span></div>
 			${d.peersToday != null ? `<div class="item kv"><span class="grow">Hoy ha platicado con</span><span class="muted">${d.peersToday} de tus números</span></div>` : ''}
@@ -4607,6 +4610,7 @@ function shortHealth(a) {
 	if (h.rejections24h >= 2) return ['red', `WhatsApp rechazó ${h.rejections24h} mensajes`]
 	if (h.level === 'red') return ['red', 'No se entregan sus mensajes']
 	if (h.rejections72h) return ['yellow', 'Tuvo rechazos hace poco' + risk]
+	if (h.readyNew) return ['green', `Listo · ${h.ageDays < 1 ? 'vinculado hoy' : `${plural(h.ageDays, 'día', 'días')} vinculado`}${risk}`]
 	if (h.ageDays < 3) return ['yellow', `Nuevo: vinculado ${['hoy', 'ayer', 'antier'][h.ageDays]}${risk}`]
 	if (h.level === 'yellow') return ['yellow', (h.replyRate != null && /contesta/.test(h.reason) ? `Le contestan poco (${h.replyRate}%)` : 'Con cuidado') + risk]
 	return [risk ? 'yellow' : 'green', 'Sano' + (h.replyRate != null ? ` · le contestan ${h.replyRate}%` : '') + risk]
@@ -5652,6 +5656,20 @@ function setWarmupTab(tab) {
 const ARC_ICON = { comida: '🍽️', paquete: '📦', doctor: '🩺', viaje: '✈️', partido: '⚽', reporte: '📄' }
 const ARC_NAME = { comida: 'Comida', paquete: 'Paquete', doctor: 'Cita con el doctor', viaje: 'Viaje', partido: 'Partido', reporte: 'Reporte del trabajo' }
 const PHASE_COLOR = ['#8E8E93', '#FF3B30', '#FF9500', '#0A84FF', '#25D366']
+// Arranque exprés: cuánto lleva, cuándo queda listo y sus metas
+const xpPct = x => Math.round((x?.pct || 0) * 100)
+const xpEta = x => (x.eta < 55 ? `en ~${Math.max(5, Math.round(x.eta / 5) * 5)} min` : x.eta < 80 ? 'en ~1 h' : `en ~${String(Math.round(x.eta / 30) / 2).replace('.5', '½').replace(/^0/, '')} h`)
+const xpGoals = x => (x.goals || []).map(g => `<div class="xp-goal${g.ok ? ' ok' : ''}"><i>${g.ok ? IC.checkS : ''}</i><span>${esc(g.text)}</span><em>${g.ok ? '' : esc(g.detail || `${g.n} de ${g.need}`)}</em></div>`).join('')
+function expressHtml(st) {
+	const nums = (st.numbers || []).filter(n => account(n.id))
+	const going = nums.filter(n => n.express?.on).sort((a, b) => b.express.pct - a.express.pct)
+	const done = nums.filter(n => n.express?.done && n.phase === 4 && Date.now() - n.express.done < 12 * 36e5)
+	if (!st.enabled || !(going.length || done.length)) return ''
+	return `<div class="section">Arranque exprés</div><div class="group xp">
+		${going.map(n => fold('xp' + n.id, esc(n.name), `Listo ${xpEta(n.express)}`, xpGoals(n.express), { icon: `<span class="xp-face">${ring(xpPct(n.express))}${face(account(n.id))}</span>`, n: `${xpPct(n.express)}%` })).join('')}
+		${done.map(n => { const q = accQuota(account(n.id)); return `<a class="item" href="#/account/${n.id}"><span class="xp-face ok">${ring(100)}${face(account(n.id))}</span><span class="grow">${esc(n.name)}<small>Listo${q?.cap ? ` · hoy puede mandar ${q.cap} masivos` : ''}</small></span><span class="xp-ok">${IC.checkS}</span></a>` }).join('')}
+	</div>`
+}
 function warmupParts(st) {
 	const p = st.plan || {}
 	const nums = st.numbers || []
@@ -5803,12 +5821,13 @@ function renderWarmupBox(st) {
 	const nums = (st.numbers || []).map(n => {
 		const m = n.maturity || { score: 0, label: '—', tips: [] }
 		const alert = n.flagged ? 'Pausado' : n.restrictedUntil ? 'Restringido' : n.recovering ? 'Saliendo de restricción' : n.slow ? 'Tarda en llegar' : n.grace ? 'Recién vinculado' : n.resting ? 'Descansa de masivos' : ''
-		const head = `${alert ? `<span class="${n.flagged || n.restrictedUntil ? 'bad' : 'warn-t'}">${alert}</span> · ` : ''}${n.target > 0 ? `${n.sentToday} de ${n.target} hoy` : 'hoy solo recibe'} · madurez ${m.score}${n.target > 0 ? bar(n.sentToday, n.target) : ''}`
+		const xp = n.express?.on ? `<b class="xp-t">Exprés ${xpPct(n.express)}%</b> · listo ${xpEta(n.express)}` : ''
+		const head = `${alert ? `<span class="${n.flagged || n.restrictedUntil ? 'bad' : 'warn-t'}">${alert}</span> · ` : ''}${xp || `${n.target > 0 ? `${n.sentToday} de ${n.target} hoy` : 'hoy solo recibe'} · madurez ${m.score}`}${xp ? bar(n.express.pct, 1) : n.target > 0 ? bar(n.sentToday, n.target) : ''}`
 		return fold('wn' + n.id, esc(n.name), head, `<div class="item wu-num"><span class="grow">${n.persona ? `<small>Se presenta como ${esc(n.persona.first)}</small>` : ''}
 			<small>${numState(n)}</small>
-			${n.phaseLabel ? `<small style="margin-top:6px"><span class="wu-ph sm" style="background:${PHASE_COLOR[n.phase] || '#999'}">${n.phase + 1}</span> Fase ${n.phase + 1} de 5 · <b>${esc(n.phaseLabel)}</b>${n.fast && n.phase >= 1 && n.phase <= 3 ? ' · 🚀 arranque rápido' : ''}${n.phaseNext ? ` · siguiente: ${esc(n.phaseNext)}` : ''}</small>${n.phase < 4 ? bar(n.phaseProgress || 0, 1, PHASE_COLOR[n.phase]) : ''}` : ''}
+			${n.phaseLabel ? `<small style="margin-top:6px"><span class="wu-ph sm" style="background:${PHASE_COLOR[n.phase] || '#999'}">${n.phase + 1}</span> Fase ${n.phase + 1} de 5 · <b>${esc(n.phaseLabel)}</b>${n.express?.on ? ' · ⚡ arranque exprés' : n.fast && n.phase >= 1 && n.phase <= 3 ? ' · 🚀 arranque rápido' : ''}${n.phaseNext ? ` · siguiente: ${esc(n.phaseNext)}` : ''}</small>${n.phase < 4 ? bar(n.phaseProgress || 0, 1, PHASE_COLOR[n.phase]) : ''}` : ''}
 			${n.streak ? `<small style="margin-top:4px">🔥 Racha sana: ${n.streak} día(s)${n.streakBonus ? ` · habla ${n.streakBonus}% más` : ''}${n.contacts ? ` · 📇 ${n.contacts} contacto(s) guardado(s)` : ''}</small>` : n.contacts ? `<small style="margin-top:4px">📇 ${n.contacts} contacto(s) guardado(s)</small>` : ''}
-			<small style="margin-top:6px">Madurez <b style="color:${matColor(m.score)}">${m.score}/100 · ${m.label}</b>${n.weekDelta ? ` <b style="color:${n.weekDelta > 0 ? 'var(--accent)' : 'var(--danger)'}">${n.weekDelta > 0 ? '▲ +' : '▼ '}${n.weekDelta} esta semana</b>` : ''}${m.score < 70 && m.readyIn ? ` · lista en ~${m.readyIn} día(s)` : ''}</small>
+			<small style="margin-top:6px">Madurez <b style="color:${matColor(m.score)}">${m.score}/100 · ${m.label}</b>${n.weekDelta ? ` <b style="color:${n.weekDelta > 0 ? 'var(--accent)' : 'var(--danger)'}">${n.weekDelta > 0 ? '▲ +' : '▼ '}${n.weekDelta} esta semana</b>` : ''}${m.score < 70 && m.readyIn && !n.express?.on ? ` · listo en ~${plural(m.readyIn, 'día', 'días')}` : ''}</small>
 			${n.prepAt ? `<small style="margin-top:4px">📅 ${n.prepAt > Date.now() ? `Preparándose para masivo el ${new Date(n.prepAt).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}: sube su actividad poco a poco` : 'Recuperándose del masivo: charla extra 2 días'}</small>` : ''}
 			${bar(m.score, 100, matColor(m.score))}
 			${n.risk ? `<small style="margin-top:6px;cursor:pointer" data-act="wu-tab" data-val="proteccion">🛡️ Riesgo de bloqueo <b style="color:${RISK_COLOR[n.risk.level]}">${n.risk.score} · ${n.risk.label}</b>${n.risk.reasons[0] ? ` · ${esc(n.risk.reasons[0])}` : ''}${n.suggestedDaily != null ? ` · masivos hoy: ${n.suggestedDaily}` : ''}</small>` : ''}
@@ -5859,6 +5878,7 @@ function renderWarmupBox(st) {
 		<label class="btn">➕ Subir sticker<input type="file" id="wu-sticker" accept="image/webp,image/png,image/jpeg,image/gif" multiple hidden></label>`
 	patch(box, `
 		<div data-pane="resumen">
+			${expressHtml(st)}
 			${parts.banners}
 			${parts.tiles}
 			<div class="group">
@@ -5890,13 +5910,14 @@ function renderWarmupBox(st) {
 			<div class="group">
 				<div class="item"><span class="grow">Automático<small>Decide solo cuánto y cuándo según cada número</small></span>${sw('warmup-auto', st.auto)}</div>
 				<div class="item"><span class="grow">Las 24 horas<small>De noche casi no habla, como una persona</small></span>${sw('warmup-allday', st.allDay)}</div>
+				<div class="item"><span class="grow">Arranque exprés<small>Un número nuevo platica con todos los demás a la vez y queda listo en cerca de una hora. WhatsApp también se fija en su antigüedad y eso no se puede apurar: empieza con 15 masivos al día y sube solo</small></span>${sw('warmup-express', st.express)}</div>
 				${st.auto ? '' : manual}
 				<div class="item"><span class="grow">Fotos, audios, stickers, GIFs, ubicación y contactos<small>Mensajes variados, no solo texto</small></span>${sw('warmup-media-t', st.media)}</div>
 				<div class="item"><span class="grow">Cambios de perfil<small>Cada número cambia su info cada 10–22 días y su foto cada 35–65 días (usa fotos de la biblioteca; si no tiene foto, le pone una)</small></span>${sw('warmup-profiles', st.profiles)}</div>
-				<div class="item"><span class="grow">Estados<small>Cada número publica un estado cada 2–4 días. Solo lo ven tus números vinculados, nunca tus contactos ni clientes</small></span>${sw('warmup-stories', st.stories)}</div>
-				<div class="item"><span class="grow">Usar la madurez en los masivos<small>Los números listos pueden mandar 50% más masivos al día; los activos, lo normal; los que están socializando, 70%; y los recién vinculados o en primeros pasos, la mitad</small></span>${sw('warmup-camplink', st.campaignLink)}</div>
+				<div class="item"><span class="grow">Estados<small>Cada número publica un estado cada 1 o 2 días. Solo lo ven tus números vinculados, nunca tus contactos ni clientes</small></span>${sw('warmup-stories', st.stories)}</div>
+				<div class="item"><span class="grow">Usar la madurez en los masivos<small>Los números listos con más de una semana pueden mandar 50% más masivos al día (los recién listos empiezan en 15 y suben diario); los activos, lo normal; los que están socializando, 70%; y los recién vinculados o en primeros pasos, la mitad</small></span>${sw('warmup-camplink', st.campaignLink)}</div>
 				<div class="item"><span class="grow">Guardarse como contactos<small>Tus números se agregan entre sí a la agenda (con el nombre que les pusiste en la app) después de platicar. WhatsApp confía más en mensajes entre contactos.</small></span>${sw('warmup-contacts', st.contacts)}</div>
-				<div class="item"><span class="grow">Grupos entre tus números<small>${st.groupsList?.length ? st.groupsList.map(g => `${({ familia: '🏡', trabajo: '💼', amigos: '🍻' })[g.kind] || '👥'} «${esc(g.subject)}» · ${g.members}`).join('<br>') : 'Se crean solos (amigos, familia y trabajo) cuando hay 3 o más números con 2+ días'}</small></span>${sw('warmup-groups', st.groups)}</div>
+				<div class="item"><span class="grow">Grupos entre tus números<small>${st.groupsList?.length ? st.groupsList.map(g => `${({ familia: '🏡', trabajo: '💼', amigos: '🍻' })[g.kind] || '👥'} «${esc(g.subject)}» · ${g.members}`).join('<br>') : 'Se crean solos (amigos, familia y trabajo) cuando hay 3 o más números'}</small></span>${sw('warmup-groups', st.groups)}</div>
 			</div>
 			<div class="group">${libHtml}</div>
 			<div class="group">
@@ -6849,8 +6870,8 @@ document.addEventListener('click', async e => {
 			catch (err) { toast(err.message) }
 			return
 		}
-		case 'warmup-media-t': case 'warmup-stories': case 'warmup-groups': case 'warmup-profiles': case 'warmup-contacts': case 'warmup-camplink': {
-			const key = { 'warmup-media-t': 'media', 'warmup-stories': 'stories', 'warmup-groups': 'groups', 'warmup-profiles': 'profiles', 'warmup-contacts': 'contacts', 'warmup-camplink': 'campaignLink' }[act]
+		case 'warmup-media-t': case 'warmup-stories': case 'warmup-groups': case 'warmup-profiles': case 'warmup-contacts': case 'warmup-camplink': case 'warmup-express': {
+			const key = { 'warmup-media-t': 'media', 'warmup-stories': 'stories', 'warmup-groups': 'groups', 'warmup-profiles': 'profiles', 'warmup-contacts': 'contacts', 'warmup-camplink': 'campaignLink', 'warmup-express': 'express' }[act]
 			try { renderWarmupBox(await api('POST', '/warmup', { enabled: S.warmup?.enabled, [key]: !(S.warmup?.[key]) })) }
 			catch (err) { toast(err.message) }
 			return
@@ -6858,6 +6879,17 @@ document.addEventListener('click', async e => {
 		case 'prot-toggle': {
 			try { await api('PUT', '/protection', { [val]: el.checked }); toast(el.checked ? 'Activado' : 'Desactivado'); loadWarmup() }
 			catch (err) { toast(err.message) }
+			return
+		}
+		case 'warmup-xp': {
+			const [id, on] = val.split(':').map(Number)
+			try {
+				const d = await api('POST', `/warmup/number/${id}/express`, { on: Boolean(on) })
+				learn(`/warmup/number/${id}`, d)
+				const body = $('#sheet .sheet-body'); if (body) drawWarmupDetail(id, d, body)
+				toast(on ? 'Empezó su arranque exprés ⚡' : 'Arranque exprés detenido')
+				loadWarmup()
+			} catch (err) { toast(err.message) }
 			return
 		}
 		case 'warmup-unflag': {

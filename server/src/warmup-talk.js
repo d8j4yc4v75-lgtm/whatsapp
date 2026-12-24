@@ -6,7 +6,7 @@
 import { TOPICS, teamAl } from './warmup-talk-topics.js'
 import { TOPICS2 } from './warmup-talk-topics2.js'
 import { SAGAS } from './warmup-talk-sagas.js'
-import { GROUP_TALK, ONE_SHOT, FIRST_CONTACT } from './warmup-talk-groups.js'
+import { GROUP_TALK, ONE_SHOT, FIRST_CONTACT, WELCOME } from './warmup-talk-groups.js'
 
 const DAY = 864e5
 const TZ = process.env.TZ_CAMPAIGNS || 'America/Mexico_City'
@@ -468,7 +468,7 @@ function greetFor(x, me, other) {
 
 /**
  * Arma una charla 1 a 1 entre a (empieza) y b.
- * x: { a: {id, life}, b: {id, life}, rel, fam, h, wd, mo, season, mem, now, gapDays, hot }
+ * x: { a: {id, life}, b: {id, life}, rel, fam, h, wd, mo, season, mem, now, gapDays, hot, nuevo: 'a' | 'b' (cuál se acaba de vincular), express }
  * Devuelve { lines, who (0 = a, 1 = b), keys, effects }
  */
 export function buildConvo(x) {
@@ -480,12 +480,14 @@ export function buildConvo(x) {
 		who.push(s)
 	}
 	// Primera vez que hablan: «te escribo de mi número nuevo»
-	if (x.gapDays == null && Math.random() < 0.85) {
-		const fc = FIRST_CONTACT[x.rel] || FIRST_CONTACT.amigos
+	// (si el otro es el que se acaba de vincular, el saludo es al revés: «me pasaron tu número nuevo»)
+	if (x.gapDays == null && (x.express || Math.random() < 0.85)) {
+		const set = x.nuevo === 'b' ? WELCOME : FIRST_CONTACT
+		const fc = set[x.rel] || set.amigos
 		const c = ctxFor(x, x.a.life, x.b.life)
 		for (const it of render(pick(fc), c)) push(it.s, finalize(it.x, it.s === 0 ? x.a.life : x.b.life, it.s === 0 ? x.b.life : x.a.life))
 		keys.push('saludo:primera')
-		if (x.rel === 'trabajo' || x.rel === 'conocidos' || Math.random() < 0.5) return { lines, who, keys, effects }
+		if (x.express || x.rel === 'trabajo' || x.rel === 'conocidos' || Math.random() < 0.5) return { lines, who, keys, effects }
 	}
 	const chat = (x.a.life.chatty + x.b.life.chatty) / 2
 	// (con poco cupo, un solo tema)
@@ -614,4 +616,4 @@ export const SAGA_LABEL = {
 }
 export const TALK_STATS = { topics: ALL_TOPICS.length, sagas: SAGAS.length, groups: GROUP_TALK.length }
 // Solo para pruebas
-export const _test = { render, finalize, ctxFor, eligible, ALL_TOPICS, SAGAS, GROUP_TALK, ONE_SHOT, FIRST_CONTACT }
+export const _test = { render, finalize, ctxFor, eligible, ALL_TOPICS, SAGAS, GROUP_TALK, ONE_SHOT, FIRST_CONTACT, WELCOME }

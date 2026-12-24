@@ -78,6 +78,9 @@ function rampLimit(ageDays) {
 	if (ageDays < 7) return 20
 	return 30
 }
+// Número nuevo que ya terminó su arranque exprés: puede empezar masivos el mismo día, pocos, y sube a diario.
+// (la madurez se puede apurar platicando; la antigüedad no, y WhatsApp también se fija en ella)
+const READY_RAMP = [15, 20, 25, 30, 35, 40, 45]
 
 const rrCache = new Map()
 /** De las personas a las que este número les escribió en envíos masivos (3 días), cuántas contestaron */
@@ -146,7 +149,10 @@ export function accountHealth(accountId, status) {
 	const restricted = a.restricted_until && a.restricted_until > now
 	let level
 	let reason
-	let suggestedDaily = rampLimit(ageDays)
+	// (si sus días cuentan desde un descanso, sube con la escalera de siempre)
+	const ready = a.warmup_phase === 4 && ageDays < READY_RAMP.length && !(a.rest_ended_at > (a.linked_at || 0)) && warmupLinked()
+	const ramp = ready ? READY_RAMP[ageDays] : rampLimit(ageDays)
+	let suggestedDaily = ramp
 	if (st !== 'connected') {
 		level = 'red'
 		reason = 'Desconectado'
@@ -170,6 +176,9 @@ export function accountHealth(accountId, status) {
 		level = 'yellow'
 		reason = 'Tuvo rechazos en los últimos 3 días. Envía poco.'
 		suggestedDaily = Math.max(5, Math.floor(suggestedDaily / 2))
+	} else if (ready) {
+		level = 'green'
+		reason = `Terminó de calentar. Por ser nuevo empieza con ${suggestedDaily} envíos al día y sube diario.`
 	} else if (ageDays < 3) {
 		level = 'yellow'
 		reason = `Vinculado ${ageDays === 0 ? 'hoy' : ageDays === 1 ? 'ayer' : `hace ${ageDays} días`}: se está calentando.`
@@ -198,14 +207,14 @@ export function accountHealth(accountId, status) {
 	}
 	let warmup = null
 	if (a.warmup_phase != null && warmupLinked()) {
-		const factor = PHASE_FACTOR[a.warmup_phase] ?? 1
+		const factor = ready ? 1 : PHASE_FACTOR[a.warmup_phase] ?? 1
 		if (suggestedDaily > 0 && level !== 'red') suggestedDaily = Math.max(Math.min(suggestedDaily, 3), Math.round(suggestedDaily * factor))
 		warmup = { phase: a.warmup_phase, score: a.warmup_score ?? null, factor }
 	}
 	// Riesgo de bloqueo (0–100) con sus motivos
 	let risk = null
 	if (st === 'connected') {
-		try { risk = banRisk(a, { ageDays, r24, r72, rs, dv, restricted, ramp: rampLimit(ageDays), warmup: warmupLinked() }) } catch {}
+		try { risk = banRisk(a, { ageDays, r24, r72, rs, dv, restricted, ramp, warmup: warmupLinked() }) } catch {}
 	}
 	// Frenos automáticos de masivos: lo aprendido de tus bloqueos, riesgo alto y ola de bloqueos
 	const brakes = []
@@ -223,5 +232,5 @@ export function accountHealth(accountId, status) {
 	// desconectado, restringido, descansando o con rechazos: ahí manda la salud.
 	const manual = a.daily_manual > 0 && level !== 'red' ? a.daily_manual : 0
 	if (manual) suggestedDaily = manual
-	return { level, reason, rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, manual, warmup, risk, brakes, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
+	return { level, reason, readyNew: ready && level === 'green', rejections24h: r24, rejections72h: r72, ageDays, suggestedDaily, manual, warmup, risk, brakes, restUntil: resting ? a.rest_until : null, restrictedUntil: restricted ? a.restricted_until : null, replyRate: rs.sent ? Math.round(rs.rate * 100) : null, sent3d: rs.sent }
 }

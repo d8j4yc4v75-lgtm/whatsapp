@@ -278,3 +278,57 @@ export const FIRST_CONTACT = {
 			['{Ah, hola, mucho gusto|Hola, sí, ya l# guardé} {😊|👍|}', ['{Igualmente, para lo de las tareas|Mucho gusto, cualquier cosa de la escuela nos avisamos} {🙌|😊|}', ['{Claro|Sí, perfecto} {👍|}', null]]]] }
 	]
 }
+
+// Primer mensaje hacia un número que se acaba de vincular: le escribe el otro («me pasaron tu número nuevo») y él contesta.
+// Es lo más natural y lo que menos riesgo tiene: un número nuevo que recibe y contesta, no uno que les escribe a todos.
+export const WELCOME = {
+	familia: [
+		c => [`{Hola|Holaa} ${c.addrB}, soy ${c.A.first}, {me pasó mi mamá tu número nuevo|me dijeron que ya tienes número nuevo} {😊|👋|}`,
+			[`{¡Hola ${c.addrA}!|¡Hola!} {Sí, ya es este|Sí, este es el bueno} {😊|🙌|}`, ['{Va, ya te guardé|Ok, ya te agregué} {👍|❤️|}', ['{Gracias, yo también ya te guardé|Va, igual yo} {😊|🙌|}', null], null]],
+			[`{¡Hola ${c.addrA}!|¡Qué gusto!} {Ya te guardé|Ahorita te agrego} {❤️|😊|}`, ['{¿Y qué pasó con el otro?|¿Y por qué cambiaste?}', ['{Se me descompuso el celular|Ya casi no tenía señal con la otra compañía|Me salió más barato este plan} {😅|}', ['{Ah, ya|Bueno, ya quedaste guardad#} {👍|}', null]]]]],
+		c => [`{Hola|Holaa} ${c.addrB}, {¿este es tu número nuevo?|¿ya es este tu número?}`,
+			['{Sí, ya es este|Sí, guárdalo} {🙌|👍|}', ['{Listo, ya quedó|Va, ya te guardé} {😊|👍|}', ['{Gracias|Va} {❤️|😊|}', null], null]],
+			['{Sí|Sí, este}, ¿quién habla?', [`{Soy ${c.A.first}|${c.A.first}, ¿ya no me tienes?} {😂|😅|}`, ['{¡Ay, perdón! Es que|Jaja perdón, es que} {perdí mis contactos|todavía no paso mis contactos} {😅|🙈|}', ['{No te preocupes|Jaja no pasa nada} {😊|}', null]]]]],
+		c => [`{Hola|Holaa} ${c.addrB} {👋|😊|}, {para que me guardes en tu número nuevo|te escribo para que tengas mi número}, soy ${c.A.first}`,
+			[`{Gracias|Va, gracias} ${c.addrA}, {ya te guardé|ya te agregué} {😊|🙌|}`, ['{¿Cómo estás?|¿Cómo va todo?}', ['{Bien, gracias a Dios|Todo bien, aquí con mucho trabajo} {🙏|😊|}, ¿{y tú|ustedes}?', ['{Bien también|Todos bien}, {gracias|gracias a Dios} {❤️|🙏|}', null]]], null]]
+	],
+	amigos: [
+		c => { const via = c.pick(['Toño', 'Memo', 'Lupita', 'Beto']); return [`{Qué onda|Hola|Qué tal} ${c.B.first}, soy ${c.A.first}, {me pasó ${via} tu número nuevo|${via} me pasó tu número} {👋|😄|}`,
+			['{¡Qué onda!|¡Hola!} {Sí, este es el nuevo|Sí, ya es este} {🙌|😄|}', ['{Va, ya te guardé|Sale, ya te agregué} {👍|}', ['{Va, igual|Gracias} {👍|🙌|}', null], null], ['¿{Cómo has estado|Qué cuentas}?', ['{Bien, aquí trabajando|Todo tranquilo} {😊|}, ¿y tú?', ['{Igual, aquí andamos|Bien también} {🙌|}', null]]]]] },
+		c => [`{¿${c.B.first}?|Hola, ¿eres ${c.B.first}?} Soy ${c.A.first}, {el número que tenía ya no sale|me dijeron que ya cambiaste de número} {😅|👋|}`,
+			['{Sí, ya cambié|Sí, ya es este} {😅|👍|}', ['{Ah, ya decía|Va, ya lo cambié en mis contactos} {😂|👍|}', ['{Jaja sí, perdón, no le avisé a nadie|Gracias, te iba a avisar} {😅|🙈|}', null], null]]],
+		c => [`{Ya supe que estrenas número|Ya me pasaron tu número nuevo} {😂|👀|}`,
+			['{Jaja sí|Sí, apenas}, ¿quién habla?', [`{Soy ${c.A.first}|${c.A.first}, ¿ya no te acuerdas?} {😂|😅|}`, ['{Ahh, ¡qué onda!|Ah, claro, perdón} {😂|😅|}, {ya te guardé|ahorita te agrego}', ['{Va|Sale} {👍|🙌|}', null]]]]],
+		c => { const [ctx, fol, ans] = c.pick([
+			['del gym', '{¿Sigues yendo en las mañanas?|¿Vas a ir hoy al gym?}', '{Sí, casi diario|Hoy no creo, ando cansad@|Sí, al rato voy} {💪|😅|}'],
+			['del fut', '{¿Vas a ir a jugar el domingo?|¿Sí vas el domingo?}', '{Sí, ahí nos vemos|Creo que sí} {⚽|👍|}'],
+			['de la prepa', '{¿Cómo te ha ido?|¿Qué ha sido de tu vida?}', '{Bien, trabajando mucho|Todo bien, ya sabes, en la chamba} {😅|🙌|}']]); return [
+			`{Hola|Qué onda} ${c.B.first}, soy ${c.A.first} ${ctx}, {este ya es tu número, ¿no?|¿este es el nuevo?} {👋|😄|}`,
+			['{Sí, este es|Sí, ya es este} {🙌|👍|}', [fol, [ans, ['{Va|Qué bueno} {🙌|👍|}', null], null]], ['{Va, ya te guardé|Sale, ya te agregué} {👍|🙌|}', null]]] }
+	],
+	trabajo: [
+		c => [`${greetH(c)}, soy ${c.A.first} {del trabajo|de la oficina}, {me pasaron tu número nuevo|me dieron tu número} {👋|}`,
+			['{Hola, mucho gusto|Hola, sí, ya es este mi número} {👍|😊|}', ['{Perfecto, ya te guardé|Va, gracias} {👍|🙌|}', ['{Igual, gracias|A la orden} {🙌|}', null], null]]],
+		c => [`{Hola|Qué tal} ${c.B.first}, {¿ya es este tu WhatsApp?|¿este ya es tu número?} Soy ${c.A.first} {del trabajo|de la chamba}`,
+			['{Sí, este es|Sí, ya es este} {👍|}', ['{Va, te agrego al grupo|Listo, ya te guardé} {🙌|👍|}', ['{Gracias|Va, gracias} {🙏|👍|}', null]]]],
+		c => [`${greetH(c)} ${c.B.first}, soy ${c.A.first}, {te escribo para que tengas mi número|para lo que necesites del trabajo} {👋|👍|}`,
+			['{Gracias, ya te guardé|Perfecto, gracias} {🙏|👍|}', ['{Va, ahí te aviso cualquier cosa|Sale, bienvenid#} {🙌|}', null], null]]
+	],
+	conocidos: [
+		c => [`${greetH(c)}, soy ${c.A.first}, ${c.A.g === 'a' ? '{la vecina de enfrente|la vecina del 4|la de la tienda}' : '{el vecino de enfrente|el vecino del 4|el de la tienda}'}. {Me pasaron su número|Le escribo para tener su número} {👋|}`,
+			['{Hola, mucho gusto|Ah, hola, sí, este es} {😊|👍|}', ['{Gracias, ya l# guardé|Igualmente, para lo que se ofrezca} {🙌|😊|}', ['{Gracias|Igualmente} {🙏|😊|}', null], null]]],
+		c => [`{Hola|Buenas}, ¿${c.B.first}? {Me dieron este número en la junta de vecinos|Me pasaron este número en el grupo de la colonia}`,
+			['{Sí, soy yo|Sí, dígame} {😊|}', [`{Soy ${c.A.first}, para tenerl# agregad#|Mucho gusto, soy ${c.A.first}} {👋|}`, ['{Mucho gusto, ya l# guardé|Igualmente, gracias} {🙌|👍|}', null]]]]
+	]
+}
+// En el grupo, cuando entra un número nuevo: uno lo presenta, lo saludan y él contesta. who: 0 y 1 = los de siempre, 2 = el nuevo
+export const welcomeGroup = (name, g) => {
+	const o = g === 'a' ? 'a' : 'o'
+	const fin = [[0, '{Qué bueno, ya estamos todos|Ya nada más falta que se ponga de acuerdo la bola|Va, ya quedó} {😂|🙌|}'], [2, '{Jaja sí|Aquí ando para lo que se ofrezca} {😂|🙌|}']]
+	const w = [
+		[[0, `{Ya agregué a ${name}|Les agrego a ${name}, es su número nuevo} {🙌|👋|}`], [1, `{Bienvenid${o}|Hola} ${name} {👋|🎉|}`], [2, '{Hola a todos|Hola, gracias por agregarme} {👋|😊|}']],
+		[[0, `{Este es el número nuevo de ${name}, guárdenlo|${name} cambió de número, ya lo agregué} {👍|}`], [1, '{Va, ya lo guardé|Listo, gracias} {👍|}'], [2, '{Gracias|Sí, este es el bueno, el otro ya no} {😅|🙌|}']],
+		[[2, '{Hola a todos|Buenas, ya estoy por acá} {👋|😄|}'], [0, `{¡${name}!|Ya era hora} {😂|🙌|}`], [1, `{Bienvenid${o}|Qué onda ${name}} {🎉|👋|}`]]
+	]
+	return [...w[Math.floor(Math.random() * w.length)], ...fin.slice(0, Math.floor(Math.random() * 3))]
+}

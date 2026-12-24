@@ -584,6 +584,7 @@ app.post('/api/protection/wave/end', route(() => { endWave(); return protectionW
 app.post('/api/accounts/:id/recheck', route(async req => { const id = accountParam(req); await manager.probe(id); return manager.accountInfo(id) }))
 app.post('/api/warmup/test', route(async () => { await warmup.runTest('manual'); return warmup.status() }))
 app.get('/api/warmup/number/:id', route(req => warmup.numberDetail(Number(req.params.id))))
+app.post('/api/warmup/number/:id/express', route(req => warmup.setExpress(Number(req.params.id), req.body?.on !== false)))
 app.post('/api/warmup/number/:id/seasoned', route(req => warmup.setSeasoned(Number(req.params.id), req.body?.value ?? null)))
 app.post('/api/warmup/unflag/:id', route(req => { warmup.unflag(Number(req.params.id)); return warmup.status() }))
 app.get('/api/warmup/scripts', route(() => ({ text: warmup.customText(), count: warmup.custom.length })))
