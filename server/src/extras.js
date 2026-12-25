@@ -4,6 +4,8 @@ import { chatTitle, sendPush } from './push.js'
 import { setRest } from './health.js'
 import { CloudSession, normalizePhone } from './cloud.js'
 import { goodLocalTime, localHour } from './smart.js'
+import { revisaEnvio, avisaDudas, phoneOfConv } from './sheet.js'
+import { detenidos, saludaAOtro } from './quien.js'
 
 // Herramientas de cobranza: respuestas rápidas, notas, recordatorios, resultados y exportación
 const DAY = 864e5
@@ -166,6 +168,7 @@ function startReminders(manager) {
 			note(null, 'reminder-error', e.message)
 		}
 		sendScheduled(manager)
+		try { avisaDudas(manager) } catch (e) { note(null, 'reminder-error', 'celulares por revisar: ' + e.message) }
 	}, 30000)
 }
 
@@ -175,10 +178,10 @@ function startReminders(manager) {
 const SEND_GRACE = 15 * 60e3 // margen para una reconexión corta
 let sendingScheduled = false
 
-function finishScheduled(manager, r, conv, ok, result) {
+function finishScheduled(manager, r, conv, ok, result, hoja = null) {
 	db.prepare('UPDATE reminders SET done = 1, result = ?, done_at = ? WHERE id = ?').run(result, Date.now(), r.id)
-	const who = conv ? chatTitle(conv) : 'Cliente'
-	if (!ok) sendPush({ title: `⚠️ ${who}`, body: `No se envió el mensaje programado: ${result}.`, jid: r.conv_key, badge: manager.totalUnread() })
+	const who = hoja?.name || (conv ? chatTitle(conv) : 'Cliente')
+	if (!ok) sendPush({ title: `⚠️ ${who}`, body: `No se envió ${hoja ? 'su recordatorio' : 'el mensaje programado'}: ${result}.`, jid: r.conv_key, ...(hoja?.duda ? { url: '/#/sheet' } : {}), badge: manager.totalUnread() })
 	manager.emit('event', { type: 'scheduled', data: { key: r.conv_key, name: who, ok, result } })
 	if (conv) manager.emit('event', { type: 'conversation.update', data: manager.conversation(conv.accountId, conv.jid) || conv })
 }
@@ -204,25 +207,32 @@ export async function sendScheduled(manager) {
 		db.prepare("UPDATE reminders SET result = 'se cortó mientras se enviaba; revisa el chat' WHERE kind = 'send' AND done = 1 AND result = 'Enviando…' AND done_at < ?").run(Date.now() - 10 * 60e3)
 		const due = db.prepare("SELECT * FROM reminders WHERE done = 0 AND kind = 'send' AND at <= ? ORDER BY at").all(Date.now())
 		for (const r of due) {
-			let accountId = null, jid = null, conv = null
+			let accountId = null, jid = null, conv = null, hoja = null
+			if (r.source === 'sheet') {
+				// Última revisión: que siga pendiente en tu hoja y que ese celular sí sea de esa persona
+				hoja = revisaEnvio(r)
+				if (hoja.quitar) { db.prepare('DELETE FROM reminders WHERE id = ? AND done = 0').run(r.id); continue }
+				if (!hoja.no) { r.conv_key = hoja.conv_key; r.text = hoja.text }
+			}
 			try { ({ accountId, jid } = parseKey(r.conv_key)); conv = manager.conversation(accountId, jid) } catch {}
-			if (!accountId || !jid) { finishScheduled(manager, r, null, false, 'el chat ya no existe'); continue }
+			if (hoja?.no) { finishScheduled(manager, r, conv, false, hoja.no, hoja); continue }
+			if (!accountId || !jid) { finishScheduled(manager, r, null, false, 'el chat ya no existe', hoja); continue }
 			const late = Date.now() - r.at > SEND_GRACE
 			const block = scheduledBlock(manager, accountId)
 			if (block) {
 				if (block.wait && !late) continue // se reintenta en el siguiente ciclo
-				finishScheduled(manager, r, conv, false, block.wait ? `${block.why} a la hora programada` : block.why)
+				finishScheduled(manager, r, conv, false, block.wait ? `${block.why} a la hora programada` : block.why, hoja)
 				continue
 			}
-			if (late) { finishScheduled(manager, r, conv, false, 'ya había pasado la hora programada'); continue }
-			if (!jid.endsWith('@g.us') && !goodLocalTime(conv?.phone, 7, 22)) { finishScheduled(manager, r, conv, false, 'era fuera del horario legal (7:00 a 22:00, hora del cliente)'); continue }
+			if (late) { finishScheduled(manager, r, conv, false, 'ya había pasado la hora programada', hoja); continue }
+			if (!jid.endsWith('@g.us') && !goodLocalTime(conv?.phone, 7, 22)) { finishScheduled(manager, r, conv, false, 'era fuera del horario legal (7:00 a 22:00, hora del cliente)', hoja); continue }
 			// Se marca antes de enviar para que nunca salga dos veces
 			if (!db.prepare("UPDATE reminders SET done = 1, result = 'Enviando…', done_at = ? WHERE id = ? AND done = 0").run(Date.now(), r.id).changes) continue
 			try {
 				await manager.sessions.get(accountId).send(jid, { text: r.text })
-				finishScheduled(manager, r, conv, true, 'Enviado')
+				finishScheduled(manager, r, conv, true, 'Enviado', hoja)
 			} catch (e) {
-				finishScheduled(manager, r, conv, false, `WhatsApp no lo aceptó (${String(e.message || e).slice(0, 120)})`)
+				finishScheduled(manager, r, conv, false, `WhatsApp no lo aceptó (${String(e.message || e).slice(0, 120)})`, hoja)
 			}
 		}
 	} catch (e) {
@@ -279,7 +289,8 @@ export function setupExtras({ app, route, manager }) {
 		const { key } = parseKey(req.params.key)
 		const pending = db.prepare('SELECT id, at, text, kind, source FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
 		const past = db.prepare("SELECT id, at, text, kind, result, done_at FROM reminders WHERE conv_key = ? AND done = 1 AND kind = 'send' ORDER BY at DESC LIMIT 5").all(key)
-		return [...pending, ...past.map(r => ({ ...r, done: 1 }))]
+		const hold = detenidos()
+		return [...pending.map(r => ({ ...r, hold: hold.has(r.id) })), ...past.map(r => ({ ...r, done: 1 }))]
 	}))
 	app.post('/api/conversations/:key/reminders', route(req => {
 		const { key, accountId, jid } = parseKey(req.params.key)
@@ -291,7 +302,10 @@ export function setupExtras({ app, route, manager }) {
 			// Mensaje que sale solo desde el número de este chat a la hora elegida
 			if (!text) throw new Error('Escribe el mensaje que se le enviará')
 			if (!db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(accountId)) throw new Error('Este número ya no está en la app')
-			const phone = manager.conversation(accountId, jid)?.phone
+			const c = manager.conversation(accountId, jid), phone = c?.phone
+			// «Hola, Pedro» en el chat de Juan: antes de programarlo se pregunta
+			const otro = req.body.sure !== true && saludaAOtro(text, phoneOfConv(key), c?.savedName || c?.name)
+			if (otro) return { ask: `El mensaje dice «${otro.dice}» y este chat es de ${otro.es}.` }
 			if (!jid.endsWith('@g.us') && !goodLocalTime(phone, 7, 22, at)) {
 				const p = n => String(n).padStart(2, '0')
 				throw new Error(`Por ley solo se le puede escribir de 7:00 a 22:00 en su hora; a esa hora allá serían las ${p(localHour(phone, at))}:${p(new Date(at).getUTCMinutes())}`)

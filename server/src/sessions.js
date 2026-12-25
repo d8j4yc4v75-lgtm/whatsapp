@@ -36,6 +36,7 @@ import { accountHealth, markLinked, markUnlinked, maybeRest, sentToday, setRest 
 import { ensureAssigned, onProxyFailure, onProxyOk, quarantineProxyOf, rebalance } from './proxies.js'
 import { banSummary, nextBlockedCheck, priorBlock, recordBan } from './bans.js'
 import { adoptPhotos, clearPhoto, photoDue, refreshPhoto, savePhoto, savePhotoUrl } from './photos.js'
+import { detenidos } from './quien.js'
 
 // Los avisos de Baileys también se guardan en el diagnóstico
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' }, {
@@ -161,8 +162,9 @@ export const stmt = {
 	setReactions: db.prepare('UPDATE messages SET reactions = ? WHERE account_id = ? AND id = ?'),
 	setChatReaction: db.prepare('UPDATE chats SET reaction = ?, last_ts = MAX(last_ts, ?) WHERE account_id = ? AND jid = ?'),
 	upsertContact: db.prepare(`
-		INSERT INTO contacts (jid, name, notify) VALUES (@jid, @name, @notify)
+		INSERT INTO contacts (jid, name, notify, saved) VALUES (@jid, @name, @notify, @saved)
 		ON CONFLICT (jid) DO UPDATE SET
+			saved = CASE WHEN excluded.name IS NULL THEN contacts.saved ELSE excluded.saved END,
 			name = COALESCE(excluded.name, contacts.name),
 			notify = COALESCE(excluded.notify, contacts.notify)`),
 	setLid: db.prepare('INSERT OR REPLACE INTO lid_map (lid, pn) VALUES (?, ?)'),
@@ -475,7 +477,7 @@ export class Session {
 			this.manager.emit('event', { type: 'conversations.changed', data: { accountId: this.accountId } })
 		})
 		sock.ev.on('lid-mapping.update', m => rememberLid(m.lid, m.pn))
-		sock.ev.on('contacts.upsert', c => this.saveContacts(c))
+		sock.ev.on('contacts.upsert', c => this.saveContacts(c, true))
 		sock.ev.on('contacts.update', c => {
 			this.saveContacts(c)
 			// Cambiaste la foto de este número desde el teléfono
@@ -507,7 +509,7 @@ export class Session {
 			for (const { key, update } of updates) {
 				// Leído desde el teléfono: WhatsApp avisa con el estado «leído» de un mensaje recibido
 				if (!key.fromMe && typeof update.status === 'number' && update.status >= 4 && key.remoteJid) {
-					this.clearUnread(canonicalJid(key.remoteJid, key.remoteJidAlt))
+					this.clearUnread(canonicalJid(key.remoteJid, this.altOf(key)))
 					continue
 				}
 				if (typeof update.status === 'number') {
@@ -719,12 +721,13 @@ export class Session {
 		this.manager.emit('device-removed', { accountId: this.accountId, ...info })
 	}
 
-	saveContacts(contacts) {
+	/** agenda = vienen de los contactos guardados en el teléfono (no del historial) */
+	saveContacts(contacts, agenda = false) {
 		for (const c of contacts) {
 			if (c.lid && c.phoneNumber) rememberLid(c.lid, c.phoneNumber)
 			const jid = canonicalJid(c.phoneNumber || c.id, c.phoneNumber)
 			if (!jid || isJidGroup(jid)) continue
-			stmt.upsertContact.run({ jid, name: c.name || null, notify: c.notify || c.verifiedName || null })
+			stmt.upsertContact.run({ jid, name: c.name || null, notify: c.notify || c.verifiedName || null, saved: agenda && c.name ? 1 : null })
 		}
 	}
 
@@ -816,6 +819,8 @@ export class Session {
 		return { phone: me.split('@')[0], name: sock.user?.name || sock.authState?.creds?.me?.name || '', status: status || '', picture }
 	}
 	isMe(jid) { const u = this.sock?.user; return Boolean(jid && u && (areJidsSameUser(jid, u.id) || (u.lid && areJidsSameUser(jid, u.lid)))) }
+	/** El número del chat de un mensaje. En lo que escribes desde tu celular a veces viene el tuyo: ese no es el del cliente */
+	altOf(key) { return key.fromMe && this.isMe(key.remoteJidAlt) && !this.isMe(key.remoteJid) ? undefined : key.remoteJidAlt }
 	tellApp() { this.manager.emit('event', { type: 'account.update', data: this.manager.accountInfo(this.accountId) }) }
 	/** Foto de este número para Cuentas y Envíos: se pide una vez al día, o cuando la cambias */
 	photoSoon(ms, force) {
@@ -884,7 +889,7 @@ export class Session {
 		const d = describe(content)
 		if (!d) return
 
-		const jid = canonicalJid(key.remoteJid, key.remoteJidAlt)
+		const jid = canonicalJid(key.remoteJid, this.altOf(key))
 		const isGroup = isJidGroup(jid)
 		const fromMe = Boolean(key.fromMe)
 		const sender = fromMe ? null : isGroup ? canonicalJid(key.participant, key.participantAlt) : jid
@@ -892,7 +897,7 @@ export class Session {
 		// Chat entre tus propios números (calentamiento): sin notificación, sin asistente y archivado
 		const internal = isOwnJid(jid)
 
-		if (!fromMe && !isGroup && m.pushName) stmt.upsertContact.run({ jid, name: null, notify: m.pushName })
+		if (!fromMe && !isGroup && m.pushName) stmt.upsertContact.run({ jid, name: null, notify: m.pushName, saved: null })
 		if (isGroup && live) this.groupName(jid)
 
 		const row = {
@@ -1703,10 +1708,10 @@ export class SessionManager extends EventEmitter {
 			ORDER BY c.pinned IS NULL, c.last_ts DESC, c.account_id, c.jid
 			LIMIT ${Number(limit) || 500} OFFSET ${Number(offset) || 0}`).all(params)
 		// Etiquetas, notas y recordatorios se leen una sola vez para toda la lista (antes: 5 consultas por chat)
-		const ctx = { labels: new Map(), notes: new Map(), reminders: new Map() }
+		const ctx = { labels: new Map(), notes: new Map(), reminders: new Map(), hold: detenidos() }
 		for (const l of db.prepare('SELECT jid, label_id FROM conversation_labels').all()) { const a = ctx.labels.get(l.jid); if (a) a.push(l.label_id); else ctx.labels.set(l.jid, [l.label_id]) }
 		for (const n of db.prepare('SELECT conv_key, text FROM conversation_notes').all()) ctx.notes.set(n.conv_key, n)
-		for (const r of db.prepare('SELECT conv_key, at, text, kind FROM reminders WHERE done = 0 ORDER BY at DESC').all()) ctx.reminders.set(r.conv_key, r)
+		for (const r of db.prepare('SELECT id, conv_key, at, text, kind FROM reminders WHERE done = 0 ORDER BY at DESC').all()) ctx.reminders.set(r.conv_key, r)
 		return rows.map(r => this.formatConversation(r, ctx))
 	}
 
@@ -1777,7 +1782,7 @@ export class SessionManager extends EventEmitter {
 		const links = db.prepare(`SELECT COUNT(*) n FROM messages WHERE account_id = ? AND jid = ? AND text LIKE '%http%'`).get(accountId, jid).n
 		let promises = []
 		try { promises = db.prepare('SELECT at, amount, status, text FROM promises WHERE conv_key = ? ORDER BY created_at DESC LIMIT 20').all(key) } catch {}
-		const reminders = db.prepare('SELECT id, at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key)
+		const hold = detenidos(), reminders = db.prepare('SELECT id, at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at').all(key).map(r => ({ ...r, hold: hold.has(r.id) }))
 		const optedOut = Boolean(db.prepare('SELECT 1 FROM optouts WHERE phone = ?').get(phone))
 		let campaigns = []
 		try {
@@ -1820,7 +1825,7 @@ export class SessionManager extends EventEmitter {
 		const labels = ctx ? (ctx.labels.get(key) || []) : db.prepare('SELECT label_id FROM conversation_labels WHERE jid = ?').all(key).map(l => l.label_id)
 		const note = ctx ? ctx.notes.get(key) : db.prepare('SELECT text FROM conversation_notes WHERE conv_key = ?').get(key)
 		const react = parse(r.reaction), reacted = react && react.ts >= (last?.ts || 0) ? react : null
-		const reminder = ctx ? ctx.reminders.get(key) : db.prepare('SELECT at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at LIMIT 1').get(key)
+		const reminder = ctx ? ctx.reminders.get(key) : db.prepare('SELECT id, at, text, kind FROM reminders WHERE conv_key = ? AND done = 0 ORDER BY at LIMIT 1').get(key)
 		return {
 			key,
 			accountId: r.account_id,
@@ -1844,7 +1849,8 @@ export class SessionManager extends EventEmitter {
 			hasAvatar: Boolean(r.avatar_url),
 			labelIds: labels,
 			note: note?.text || null,
-			reminder: reminder ? { at: reminder.at, text: reminder.text, kind: reminder.kind || null } : null
+			// hold = detenido: ese celular parece de otra persona
+			reminder: reminder ? { at: reminder.at, text: reminder.text, kind: reminder.kind || null, hold: (ctx?.hold || detenidos()).has(reminder.id) } : null
 		}
 	}
 

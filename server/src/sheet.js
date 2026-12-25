@@ -1,8 +1,9 @@
 import crypto from 'node:crypto'
 import { db } from './db.js'
 import { note } from './sessions.js'
-import { zoneFor, promiseOutcome, dropChatReminders } from './smart.js'
-import { chatTitle } from './push.js'
+import { zoneFor, goodLocalTime, promiseOutcome, dropChatReminders } from './smart.js'
+import { chatTitle, sendPush } from './push.js'
+import { dudaDe, mismaPersona, confirmaCelular, palabras } from './quien.js'
 
 // ---- Hoja de pagos (Google Sheets) ----
 // Un script dentro de la hoja de Google manda sus filas aquí cada vez que cambia (y cada 5 minutos).
@@ -10,6 +11,7 @@ import { chatTitle } from './push.js'
 // (el chat donde el cliente escribió más recientemente); al marcarla PAGADO, o borrar la fila,
 // se cancela lo que todavía no haya salido. Los envíos usan los mensajes programados de siempre:
 // horario legal, número bloqueado o desvinculado = no se manda y avisa.
+// Si hay duda de que el celular sea de esa persona (quien.js), tampoco se manda hasta que lo corrijas o lo confirmes.
 
 const DAY = 864e5
 const DEFAULT_ZONE = 'America/Mexico_City'
@@ -41,6 +43,12 @@ try { db.exec('ALTER TABLE sheet_promises ADD COLUMN rows TEXT') } catch {}
 // Cuánto pagó (lo que marcaste en la app o lo que dice PAGADO) y lo último que se vio en la hoja
 try { db.exec('ALTER TABLE sheet_promises ADD COLUMN paid_amount REAL') } catch {}
 try { db.exec('ALTER TABLE sheet_promises ADD COLUMN sheet_paid REAL') } catch {}
+// Por qué ese celular parece de otra persona, desde cuándo y cuándo se avisó
+try { db.exec('ALTER TABLE sheet_promises ADD COLUMN duda TEXT') } catch {}
+try { db.exec('ALTER TABLE sheet_promises ADD COLUMN duda_at INTEGER') } catch {}
+try { db.exec('ALTER TABLE sheet_promises ADD COLUMN duda_told INTEGER') } catch {}
+// 1 = ese recordatorio no salió por la duda del celular (sale el mismo día si lo confirmas o lo corriges)
+try { db.exec('ALTER TABLE reminders ADD COLUMN hold INTEGER') } catch {}
 // Lo que marcaste en la app y el código de la hoja todavía no anota
 db.exec(`CREATE TABLE IF NOT EXISTS sheet_edits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -227,7 +235,8 @@ function reconcile(p, cfg, now, touched) {
 	const zone = zoneOf(p.phone)
 	const active = p.in_sheet && !p.paid && !p.broken && !p.skip && p.pay_date >= localDate(zone, now)
 	let convKey = p.conv_key
-	if (convKey && !accountExists(accountOfKey(convKey))) convKey = null
+	// El chat tiene que ser de ese mismo celular
+	if (convKey && (!accountExists(accountOfKey(convKey)) || phoneOfConv(convKey) !== p.phone)) convKey = null
 	if (active && !convKey) convKey = findChat(p.phone, p.gestion)
 	const desired = new Map()
 	if (active && convKey) {
@@ -251,13 +260,22 @@ function reconcile(p, cfg, now, touched) {
 		}
 	}
 	for (const [slot, want] of desired) {
-		if (slot in slots || want.at <= now + 60e3) continue // ya existe, ya salió, lo quitaste, o esa hora ya pasó
-		slots[slot] = Number(insRem.run(convKey, want.at, want.text, now).lastInsertRowid)
+		if (slot in slots) continue // ya existe, ya salió o lo quitaste
+		// Esa hora ya pasó: no sale tarde, salvo que hoy se haya detenido por el celular equivocado y ya lo corregiste
+		const late = want.at <= now + 60e3
+		if (late && !(aTiempo(p, want.at, now) && seDetuvo(p, slot))) continue
+		slots[slot] = Number(insRem.run(convKey, late ? now : want.at, want.text, now).lastInsertRowid)
 		touched.add(convKey)
 	}
 	const s = JSON.stringify(slots)
 	if (s !== p.slots || convKey !== p.conv_key) savePromise.run(convKey, s, p.key)
 }
+
+// ¿Todavía vale mandarlo hoy? (mismo día que le tocaba y en horario legal, en la hora del cliente)
+const aTiempo = (p, at, now) => localDate(zoneOf(p.phone), at) === localDate(zoneOf(p.phone), now) && goodLocalTime('52' + p.phone, 7, 22, now)
+// ¿Ese recordatorio se detuvo porque en la hoja tenía otro celular, que no era suyo?
+const seDetuvo = (p, slot) => db.prepare('SELECT name, slots FROM sheet_promises WHERE pay_date = ? AND key != ? AND in_sheet = 0').all(p.pay_date, p.key)
+	.some(o => palabras(o.name).length && mismaPersona(o.name, p.name) && db.prepare('SELECT 1 FROM reminders WHERE id = ? AND hold = 1').get(JSON.parse(o.slots || '{}')[slot] || 0))
 
 function refreshConvs(manager, touched) {
 	for (const key of touched) {
@@ -269,11 +287,95 @@ function refreshConvs(manager, touched) {
 	manager.emit('event', { type: 'sheet.update', data: {} })
 }
 
-export function replanAll(manager, only = null) {
-	const cfg = sheetConfig(), now = Date.now(), touched = new Set()
+export function replanAll(manager, only = null, touched = new Set()) {
+	const cfg = sheetConfig(), now = Date.now()
 	const rows = only ? db.prepare('SELECT * FROM sheet_promises WHERE key = ?').all(only) : db.prepare('SELECT * FROM sheet_promises').all()
 	db.transaction(() => { for (const p of rows) reconcile(p, cfg, now, touched) })()
 	refreshConvs(manager, touched)
+}
+
+// ---- ¿El celular de la hoja sí es de esa persona? ----
+const nombreDe = n => titleCase(n).trim()
+/** Por qué no parece suyo, en palabras */
+const porQue = d => d.code === 'lista' ? `ese celular está en tus listas a nombre de ${nombreDe(d.who)}`
+	: d.code === 'excel' ? `en tu Excel de clientes ese celular es de ${nombreDe(d.who)}`
+	: d.code === 'contacto' ? `guardaste ese contacto como ${nombreDe(d.who)}`
+	: d.code === 'saludo' ? `en ese chat saludas a ${nombreDe(d.who)}`
+	: d.code === 'hoja' ? `en tu hoja ese celular también es de ${nombreDe(d.who)}${d.row ? ` (fila ${d.row})` : ''}`
+	: d.label ? `ese chat tiene la etiqueta «${d.label}»` : `desde ese celular contestaron «${d.text}»`
+function dudaDePromesa(p) {
+	const otros = db.prepare('SELECT name, rows FROM sheet_promises WHERE phone = ? AND in_sheet = 1 AND key != ? ORDER BY pay_date DESC').all(p.phone, p.key)
+	return dudaDe(p.phone, p.name, otros.filter(o => palabras(o.name).length).map(o => ({ name: o.name, row: JSON.parse(o.rows || '[]')[0]?.f })))
+}
+/** El recordatorio de hoy que se detuvo por el celular vuelve a la fila y sale en un momento */
+function retoma(p, now) {
+	let sale = false
+	if (p.in_sheet && !p.paid && !p.broken && !p.skip) for (const id of Object.values(JSON.parse(p.slots || '{}'))) {
+		const r = id && db.prepare('SELECT at FROM reminders WHERE id = ? AND done = 1 AND hold = 1').get(id)
+		if (!r || !aTiempo(p, r.at, now)) continue
+		db.prepare('UPDATE reminders SET done = 0, hold = NULL, result = NULL, done_at = NULL, at = ? WHERE id = ?').run(now, id)
+		sale = true
+	}
+	return sale
+}
+function guardaDuda(p, d, now, touched) {
+	const json = d ? JSON.stringify(d) : null
+	if (json === p.duda) return
+	db.prepare('UPDATE sheet_promises SET duda = ?, duda_at = ?, duda_told = ? WHERE key = ?').run(json, d ? p.duda_at || now : null, d ? p.duda_told : null, p.key)
+	// En el chat se ve si su recordatorio está detenido
+	if (!d !== !p.duda) touched?.add(p.conv_key)
+}
+/** Revisa los celulares de las promesas pendientes y de las de los últimos días (para que veas cuál le llegó a otra persona) */
+function revisaCelulares(now, touched, phone = null) {
+	const desde = addDays(localDate(DEFAULT_ZONE, now), -3)
+	for (const p of phone ? db.prepare('SELECT * FROM sheet_promises WHERE pay_date >= ? AND phone = ?').all(desde, phone) : db.prepare('SELECT * FROM sheet_promises WHERE pay_date >= ?').all(desde)) {
+		try {
+			const d = dudaDePromesa(p)
+			guardaDuda(p, d, now, touched)
+			// Corregiste la otra fila que tenía este mismo celular
+			if (!d && p.duda && JSON.parse(p.duda).code === 'hoja') retoma(p, now)
+		} catch (e) { note(null, 'sheet-error', 'revisar celular: ' + e.message) }
+	}
+}
+/** Cuántos celulares de promesas pendientes parecen de otra persona */
+const porRevisar = (now = Date.now()) => db.prepare('SELECT COUNT(*) AS n FROM sheet_promises WHERE duda IS NOT NULL AND in_sheet = 1 AND paid = 0 AND broken = 0 AND skip = 0 AND pay_date >= ?').get(localDate(DEFAULT_ZONE, now)).n
+/** Avisa una vez de los celulares que no parecen de esa persona. Espera unos minutos, por si todavía estás escribiendo en la hoja */
+export function avisaDudas(manager, now = Date.now()) {
+	if (!goodLocalTime('', 7, 22, now)) return
+	const list = db.prepare(`SELECT key, name, duda FROM sheet_promises p WHERE duda IS NOT NULL AND duda_told IS NULL AND duda_at <= ?
+		AND EXISTS (SELECT 1 FROM json_each(p.slots) j JOIN reminders r ON r.id = j.value WHERE r.done = 0) ORDER BY pay_date, name`).all(now - 8 * 60e3)
+	if (!list.length) return
+	for (const p of list) db.prepare('UPDATE sheet_promises SET duda_told = ? WHERE key = ?').run(now, p.key)
+	const nombres = list.map(p => nombreDe(p.name) || 'Sin nombre')
+	sendPush({
+		title: list.length > 1 ? `⚠️ ${list.length} celulares por revisar` : `⚠️ ${nombres[0]}`,
+		body: list.length > 1 ? `Parecen de otra persona: ${nombres.slice(0, 4).join(', ')}${list.length > 4 ? '…' : ''}. No se les manda recordatorio hasta que los revises.`
+			: `Revisa su celular en tu hoja: ${porQue(JSON.parse(list[0].duda))}. No se le manda recordatorio hasta que lo revises.`,
+		url: '/#/sheet', badge: manager.totalUnread()
+	})
+	manager.emit('event', { type: 'sheet.update', data: {} })
+}
+/**
+ * Lo último antes de mandar un recordatorio de la hoja: que siga pendiente, que el chat sea de ese celular y que el celular
+ * sea de esa persona. { quitar } = ya no toca · { no } = por qué no sale · si no, el chat y el texto con los datos de ahora
+ */
+export function revisaEnvio(r, now = Date.now()) {
+	const p = db.prepare('SELECT * FROM sheet_promises WHERE EXISTS (SELECT 1 FROM json_each(slots) j WHERE j.value = ?)').get(r.id)
+	if (!p || !p.in_sheet || p.paid || p.broken || p.skip) return { quitar: true }
+	const name = nombreDe(p.name), d = dudaDePromesa(p)
+	guardaDuda(p, d, now)
+	if (d) {
+		db.prepare('UPDATE reminders SET hold = 1 WHERE id = ?').run(r.id)
+		db.prepare('UPDATE sheet_promises SET duda_told = COALESCE(duda_told, ?) WHERE key = ?').run(now, p.key)
+		return { no: porQue(d), duda: true, name }
+	}
+	const convKey = phoneOfConv(r.conv_key) === p.phone ? r.conv_key : findChat(p.phone, p.gestion)
+	if (!convKey) return { no: 'ya no hay un chat con ese celular', name }
+	const slot = Object.entries(JSON.parse(p.slots)).find(([, id]) => id === r.id)[0]
+	const s = sheetConfig().sends.find(x => 'd' + x.days === slot)
+	const text = s ? renderTemplate(s.text, p, s.days) : r.text
+	if (convKey !== r.conv_key || text !== r.text) updRem.run(r.at, text, convKey, r.id)
+	return { conv_key: convKey, text, name }
 }
 
 // ---- Las promesas que la app detectó en el chat siguen a la hoja ----
@@ -312,7 +414,7 @@ function syncChatPromises(onlyKey = null, touched = new Set()) {
 		const mine = phone && byPhone.get(phone)
 		if (!mine) continue
 		const day = localDate(zoneOf(phone), r.at)
-		const p = mine.filter(x => daysApart(x.pay_date, day) <= 1).sort((a, b) => daysApart(a.pay_date, day) - daysApart(b.pay_date, day))[0]
+		const p = mine.filter(x => daysApart(x.pay_date, day) <= 1).sort((a, b) => daysApart(a.pay_date, day) - daysApart(b.pay_date, day) || a.paid + a.broken - b.paid - b.broken)[0]
 		if (!p) {
 			// En tu hoja quedó para más adelante (la reagendaste): la del chat queda reprogramada, no incumplida
 			const later = !onlyKey && r.status === 'pending' && mine.filter(x => !x.paid && !x.broken && x.pay_date > day).sort((a, b) => a.pay_date.localeCompare(b.pay_date))[0]
@@ -392,20 +494,41 @@ export function syncSheet(manager, body) {
 	}
 	const error = !found ? 'No encontré la columna FECHA DE PAGO en la primera hoja' : noPhone && !names.length ? 'Falta la columna CELULAR (o TELÉFONO) en tu hoja' : null
 
-	// Una promesa por cliente y fecha (si hay dos filas iguales se suman los montos pendientes)
-	const byKey = new Map()
+	// Una promesa por cliente y fecha (si hay dos filas iguales se suman los montos pendientes).
+	// Si ese día el mismo celular tiene dos personas distintas son dos promesas: no se revuelven nombres ni montos
+	const groups = new Map()
 	for (const r of rows) {
-		const key = `${r.phone}|${r.date}`
-		const p = byKey.get(key) || { key, phone: r.phone, pay_date: r.date, name: '', anyName: '', pending: 0, unpaid: 0, brokenRows: 0, total: 0, paidSum: 0, gestion: null, rows: [] }
+		const base = `${r.phone}|${r.date}`
+		if (!groups.has(base)) groups.set(base, [])
+		const list = groups.get(base)
+		let p = list.find(x => mismaPersona(x.fullName, r.name))
+		if (!p) list.push(p = { key: null, phone: r.phone, pay_date: r.date, name: '', anyName: '', fullName: '', pending: 0, unpaid: 0, brokenRows: 0, total: 0, paidSum: 0, gestion: null, rows: [] })
 		// El saludo va para quien tiene el pago pendiente
 		if (!p.name && r.name && !r.paid) p.name = r.name
 		if (!p.anyName && r.name) p.anyName = r.name
+		if (r.name.length > p.fullName.length) p.fullName = r.name
 		if (r.amount) p.total += r.amount
 		if (r.paidAmt > 0) p.paidSum += r.paidAmt
 		if (!r.paid) { p.unpaid++; if (r.broken) p.brokenRows++; if (r.amount) p.pending += r.amount }
 		if (p.rows.length < 20) p.rows.push(r.at)
 		if (r.gestion && (!p.gestion || r.gestion > p.gestion)) p.gestion = r.gestion
-		byKey.set(key, p)
+	}
+	const byKey = new Map()
+	const conNombre = new Set(db.prepare("SELECT phone, pay_date FROM sheet_promises WHERE key LIKE '%|%|%'").all().map(p => `${p.phone}|${p.pay_date}`))
+	for (const [base, list] of groups) {
+		// Cada quien sigue con su promesa (y con lo que ya se le mandó), aunque cambien de fila
+		if (list.length > 1 || conNombre.has(base)) {
+			const antes = db.prepare('SELECT key, name FROM sheet_promises WHERE phone = ? AND pay_date = ? ORDER BY in_sheet DESC, length(key)').all(list[0].phone, list[0].pay_date)
+			for (const p of list) { const i = antes.findIndex(x => mismaPersona(x.name, p.fullName)); if (i >= 0) p.key = antes.splice(i, 1)[0].key }
+		}
+		const usada = k => list.some(p => p.key === k)
+		for (const p of list) {
+			if (!p.key) {
+				const suya = `${base}|${palabras(p.fullName).slice(0, 4).join('-') || 'otro'}`
+				p.key = !usada(base) ? base : !usada(suya) ? suya : `${suya}-${p.rows[0].f}`
+			}
+			byKey.set(p.key, p)
+		}
 	}
 	const cfg = sheetConfig(), touched = new Set(), paidChanged = []
 	if (!error) {
@@ -432,6 +555,7 @@ export function syncSheet(manager, body) {
 			// Las que borraste de la hoja (o les cambiaste el teléfono o la fecha) se cancelan
 			const gone = db.prepare('UPDATE sheet_promises SET in_sheet = 0, updated_at = ? WHERE key = ?')
 			for (const { key } of db.prepare('SELECT key FROM sheet_promises WHERE in_sheet = 1').all()) if (!byKey.has(key)) gone.run(now, key)
+			revisaCelulares(now, touched)
 			for (const p of db.prepare('SELECT * FROM sheet_promises').all()) reconcile(p, cfg, now, touched)
 			// Lo viejo ya no sirve: promesas de hace más de 60 días
 			db.prepare('DELETE FROM sheet_promises WHERE pay_date < ?').run(addDays(localDate(DEFAULT_ZONE, now), -60))
@@ -459,15 +583,18 @@ function promiseView(p, manager, now) {
 	const sends = []
 	for (const [slot, id] of Object.entries(slots)) {
 		if (!id) { sends.push({ slot, removed: true }); continue }
-		const r = db.prepare('SELECT at, done, result FROM reminders WHERE id = ?').get(id)
-		if (r) sends.push({ slot, at: r.at, done: r.done, result: r.result || null })
+		const r = db.prepare('SELECT at, done, result, hold FROM reminders WHERE id = ?').get(id)
+		if (r) sends.push({ slot, at: r.at, done: r.done, result: r.result || null, ...(r.hold ? { hold: 1 } : {}) })
 	}
 	sends.sort((a, b) => (a.at || 0) - (b.at || 0))
 	const accountId = accountOfKey(p.conv_key)
+	const duda = p.duda ? JSON.parse(p.duda) : null
 	const status = !p.in_sheet ? 'gone' : p.paid ? 'paid' : p.broken ? 'broken' : p.skip ? 'skip' : p.pay_date < today ? 'past' : !p.conv_key ? 'nochat' : sends.some(s => s.at && !s.done) ? 'scheduled' : 'idle'
 	return {
 		key: p.key, name: p.name || '', phone: p.phone, date: p.pay_date, amount: p.amount, status, zone,
 		convKey: p.conv_key, accountId, accountStatus: accountId ? manager.sessions.get(accountId)?.status || null : null,
+		// El celular parece de otra persona: por qué y cuál es el suyo según tus listas
+		duda: duda && { text: porQue(duda), right: duda.right || null },
 		manual: Boolean(p.manual), sends, state: stateOf(p), paidAmount: p.paid ? p.paid_amount ?? null : null,
 		// Lo marcaste en la app y la hoja todavía no lo anota
 		pendingEdit: Boolean(db.prepare('SELECT 1 FROM sheet_edits WHERE key = ? AND applied_at IS NULL AND created_at > ?').get(p.key, now - 7 * DAY))
@@ -508,22 +635,24 @@ export function daySummary(manager, day, now = Date.now()) {
 	}
 	// Qué recordatorio de la hoja es cada uno (un día antes o el día del pago) y de quién
 	const slotOf = new Map()
-	for (const p of db.prepare('SELECT key, name, pay_date, slots FROM sheet_promises WHERE pay_date BETWEEN ? AND ?').all(day, addDays(day, 1))) {
+	for (const p of db.prepare('SELECT key, name, pay_date, slots, duda FROM sheet_promises WHERE pay_date BETWEEN ? AND ?').all(day, addDays(day, 1))) {
 		let slots = {}
 		try { slots = JSON.parse(p.slots || '{}') } catch {}
-		for (const [slot, id] of Object.entries(slots)) if (id) slotOf.set(id, { slot, key: p.key, name: p.name, payDate: p.pay_date })
+		for (const [slot, id] of Object.entries(slots)) if (id) slotOf.set(id, { slot, key: p.key, name: p.name, payDate: p.pay_date, duda: p.duda })
 	}
-	const reminders = db.prepare('SELECT id, conv_key, at, text, kind, source, done, result FROM reminders WHERE done IN (0, 1) AND at >= ? AND at < ? ORDER BY at').all(start, end).map(r => {
+	const reminders = db.prepare('SELECT id, conv_key, at, text, kind, source, done, result, hold FROM reminders WHERE done IN (0, 1) AND at >= ? AND at < ? ORDER BY at').all(start, end).map(r => {
 		const s = slotOf.get(r.id)
 		const state = reminderState(r)
 		return {
 			id: r.id, key: r.conv_key, at: r.at, kind: r.kind === 'send' ? 'send' : 'me', source: r.source || null, state,
 			result: state === 'failed' ? r.result || 'no se pudo enviar' : null, text: String(r.text || '').slice(0, 160),
 			name: s?.name || '', chatName: titleOf(r.conv_key), accountId: parseConvKey(r.conv_key).accountId || null,
-			slot: s?.slot || null, payDate: s?.payDate || null, promiseKey: s?.key || null
+			slot: s?.slot || null, payDate: s?.payDate || null, promiseKey: s?.key || null,
+			// A qué celular va (o fue) y si parece de otra persona
+			phone: phoneOfConv(r.conv_key), duda: s?.duda ? porQue(JSON.parse(s.duda)) : null, hold: Boolean(r.hold)
 		}
 	})
-	return { day, today, connected, pays, reminders }
+	return { day, today, connected, pays, reminders, revisar: porRevisar(now) }
 }
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest()
@@ -556,7 +685,7 @@ export function setupSheet({ app, route, manager }) {
 		const last = JSON.parse(setting.get('sheet_last') || 'null')
 		if (req.query.summary) {
 			const n = db.prepare("SELECT COUNT(*) AS n FROM sheet_promises WHERE in_sheet = 1 AND paid = 0 AND broken = 0 AND skip = 0 AND pay_date >= ?").get(localDate(DEFAULT_ZONE)).n
-			return { connected: Boolean(key), lastAt: last?.at || null, error: last?.error || null, upcoming: n }
+			return { connected: Boolean(key), lastAt: last?.at || null, error: last?.error || null, upcoming: n, revisar: porRevisar() }
 		}
 		const now = Date.now()
 		const list = db.prepare('SELECT * FROM sheet_promises WHERE pay_date >= ? ORDER BY pay_date, name LIMIT 800').all(addDays(localDate(DEFAULT_ZONE, now), -3))
@@ -644,6 +773,16 @@ export function setupSheet({ app, route, manager }) {
 		let chat = []
 		try { chat = db.prepare('SELECT at, amount, status, text FROM promises WHERE conv_key = ? ORDER BY created_at DESC LIMIT 20').all(String(req.params.conv)) } catch {}
 		return { connected, version: sheetVersion(), promises: list.map(p => promiseView(p, manager, now)), chat }
+	}))
+	// «Sí es su celular»: ya no se duda de él y, si el recordatorio de hoy se detuvo por eso, sale en un momento
+	app.post('/api/sheet/promises/:key/ok', route(req => {
+		const p = promiseParam(req), now = Date.now(), touched = new Set()
+		confirmaCelular(p.phone, p.name)
+		const sale = retoma(p, now)
+		if (sale) touched.add(p.conv_key)
+		revisaCelulares(now, touched, p.phone)
+		replanAll(manager, p.key, touched)
+		return { ok: true, sale }
 	}))
 	// No mandarle a este cliente (o volver a programarle, incluso lo que quitaste desde el chat)
 	app.post('/api/sheet/promises/:key/skip', route(req => {

@@ -304,7 +304,7 @@ export class CloudSession {
 	handleWebhook(value) {
 		const names = new Map((value.contacts || []).map(c => [c.wa_id, c.profile?.name]))
 		for (const [waId, name] of names) {
-			if (name) stmt.upsertContact.run({ jid: jidOf(waId), name: null, notify: name })
+			if (name) stmt.upsertContact.run({ jid: jidOf(waId), name: null, notify: name, saved: null })
 		}
 		for (const m of value.messages || []) this.receive(m, names.get(m.from))
 		for (const s of value.statuses || []) this.status_(s)

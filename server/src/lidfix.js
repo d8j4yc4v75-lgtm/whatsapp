@@ -5,7 +5,7 @@ import { db } from './db.js'
 // del número real (mensajes, etiquetas, notas, recordatorios y promesas).
 // La equivalencia LID → número se guarda aparte, para que no se pierda si el número se desvincula.
 
-const KEYED = [['conversation_labels', 'jid'], ['conversation_notes', 'conv_key'], ['reminders', 'conv_key'], ['promises', 'conv_key']]
+const KEYED = [['conversation_labels', 'jid'], ['conversation_notes', 'conv_key'], ['reminders', 'conv_key'], ['promises', 'conv_key'], ['sheet_promises', 'conv_key']]
 try { db.exec('CREATE INDEX IF NOT EXISTS idx_items_jid ON campaign_items (jid)') } catch {}
 
 let hook = null
@@ -22,7 +22,7 @@ const q = {
 	mergeChat: db.prepare('UPDATE chats SET last_ts = MAX(last_ts, ?), unread = unread + ?, name = COALESCE(name, ?) WHERE account_id = ? AND jid = ?'),
 	delChat: db.prepare('DELETE FROM chats WHERE account_id = ? AND jid = ?'),
 	renameChat: db.prepare('UPDATE chats SET jid = ? WHERE account_id = ? AND jid = ?'),
-	copyContact: db.prepare('INSERT OR IGNORE INTO contacts (jid, name, notify) SELECT ?, name, notify FROM contacts WHERE jid = ?')
+	copyContact: db.prepare('INSERT OR IGNORE INTO contacts (jid, name, notify, saved) SELECT ?, name, notify, saved FROM contacts WHERE jid = ?')
 }
 
 const isLid = j => /^\d+@lid$/.test(String(j || ''))

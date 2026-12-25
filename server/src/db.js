@@ -153,6 +153,8 @@ CREATE TABLE IF NOT EXISTS app_settings (
 `)
 try { db.exec('ALTER TABLE conversation_labels ADD COLUMN at INTEGER') } catch {}
 try { db.exec('ALTER TABLE chats ADD COLUMN muted INTEGER NOT NULL DEFAULT 0') } catch {}
+// saved = 1: «name» es como lo guardaste en la agenda. Del historial puede venir el nombre de su perfil de WhatsApp
+try { db.exec('ALTER TABLE contacts ADD COLUMN saved INTEGER') } catch {}
 // Reparación única: mensajes marcados «No enviado» por la sincronización aunque el cliente contestó después (sí le llegaron)
 if (!db.prepare("SELECT 1 FROM app_settings WHERE key = 'fix_status0_v1'").get()) {
 	db.prepare(`UPDATE messages SET status = 3 WHERE from_me = 1 AND status = 0 AND error IS NULL AND EXISTS (

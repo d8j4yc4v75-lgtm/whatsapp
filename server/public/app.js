@@ -1652,17 +1652,19 @@ function renderToday() {
 	}
 	// Los mensajes del día
 	const sends = rems.filter(r => r.kind === 'send')
-	const nSent = sends.filter(r => r.state === 'sent').length, nWait = sends.filter(r => r.state === 'pending' || r.state === 'sending').length, nFail = sends.filter(r => r.state === 'failed').length
+	const wait = r => r.state === 'sending' || (r.state === 'pending' && !r.duda)
+	const nSent = sends.filter(r => r.state === 'sent').length, nWait = sends.filter(wait).length, nHold = sends.filter(r => r.state === 'pending' && r.duda).length, nFail = sends.filter(r => r.state === 'failed').length
 	const mine = rems.filter(r => r.kind === 'me').length
-	const next = sends.filter(r => r.state === 'pending').sort((a, b) => a.at - b.at)[0]
-	const remParts = [nSent ? `✓ ${nSent} enviado${nSent === 1 ? '' : 's'}` : '', nWait ? `⏳ ${nWait} por salir${next ? ` (${mxTime(next.at)})` : ''}` : '', nFail ? `<span class="sh-bad">⚠️ ${nFail} no ${nFail === 1 ? 'salió' : 'salieron'}</span>` : '', mine ? `⏰ ${mine} para ti` : ''].filter(Boolean)
+	const next = sends.filter(wait).sort((a, b) => a.at - b.at)[0]
+	const remParts = [nSent ? `✓ ${nSent} enviado${nSent === 1 ? '' : 's'}` : '', nWait ? `⏳ ${nWait} por salir${next ? ` (${mxTime(next.at)})` : ''}` : '', nHold ? `<span class="sh-bad">⚠️ ${plural(nHold, 'detenido', 'detenidos')}</span>` : '', nFail ? `<span class="sh-bad">⚠️ ${nFail} no ${nFail === 1 ? 'salió' : 'salieron'}</span>` : '', mine ? `⏰ ${mine} para ti` : ''].filter(Boolean)
 	const remRow = `<button class="td-rem${TD.sel === 'rem' ? ' on' : ''}" data-act="td-sel" data-val="rem" aria-pressed="${TD.sel === 'rem'}"><span class="grow"><b>Mensajes del día</b><small>${remParts.length ? remParts.join(' · ') : 'Ninguno programado'}</small></span>${IC.chevron}</button>`
+	const check = d.revisar && day >= today ? `<a class="td-rem" href="#/sheet"><span class="grow"><b class="sh-bad">⚠️ ${plural(d.revisar, 'celular', 'celulares')} por revisar</b><small>${d.revisar === 1 ? 'Parece de otra persona: no se le manda' : 'Parecen de otra persona: no se les manda'}</small></span>${IC.chevron}</a>` : ''
 	el._rest = `<div class="td-card">
 			<div class="td-date">${esc(dateLabel)}${acc ? ` · ${esc(account(acc)?.name || '')}` : ''}${d.connected ? '' : ' · promesas de los chats'}</div>
 			<div class="td-head">${head}</div>
 			${pays.length ? `<div class="td-bar" role="img" aria-label="${pct}% cobrado"><i style="width:${greenW}%;background:#25D366"></i><i style="width:${redW}%;background:#FF3B30"></i></div>` : ''}
 			<div class="td-tiles">${tile('paid', paid, got)}${tile('pending', pending, sum(pending, p => p.amount))}${tile('broken', broken, sum(broken, p => p.amount))}</div>
-			${remRow}
+			${remRow}${check}
 		</div>` + tdList(TD.sel, { paid, pending, broken }, rems, past) + `<div class="section td-next">Próximos recordatorios</div>`
 	patch(el, seg + el._rest)
 }
@@ -1671,7 +1673,8 @@ function tdList(sel, groups, rems, past) {
 		const by = f => rems.filter(f).sort((a, b) => a.at - b.at)
 		const parts = [
 			['No salieron', by(r => r.kind === 'send' && r.state === 'failed')],
-			['Por salir', by(r => r.kind === 'send' && (r.state === 'pending' || r.state === 'sending'))],
+			['Detenidos', by(r => r.kind === 'send' && r.state === 'pending' && r.duda)],
+			['Por salir', by(r => r.kind === 'send' && (r.state === 'sending' || (r.state === 'pending' && !r.duda)))],
 			['Enviados', by(r => r.kind === 'send' && r.state === 'sent')],
 			['Para ti', by(r => r.kind === 'me')]
 		].filter(([, l]) => l.length)
@@ -1688,27 +1691,31 @@ function tdPayRow(p) {
 	const amount = p.state === 'paid' && p.paidAmount != null && p.amount && p.paidAmount !== p.amount ? `${pesos(p.paidAmount)}<small>de ${pesos(p.amount)}</small>` : p.amount ? pesos(p.amount) : ''
 	const sends = (p.sends || []).filter(s => !s.removed && s.at).map(s => {
 		const when = esc(sendWhen(s.at, p.zone))
-		return !s.done ? `⏳ ${when}` : s.result === 'Enviado' ? `✓ ${when}` : s.result === 'Enviando…' ? `… ${when}` : `<span class="sh-bad">⚠️ ${when} no salió</span>`
+		return !s.done ? p.duda ? when : `⏳ ${when}` : s.result === 'Enviado' ? `✓ ${when}` : s.result === 'Enviando…' ? `… ${when}` : `<span class="sh-bad">⚠️ ${when} no salió</span>`
 	})
 	const bits = [
 		p.accountId ? accountTag(p.accountId) + (BAD_ACC[p.accountStatus] ? ` <span class="sh-bad">${BAD_ACC[p.accountStatus]}</span>` : '') : p.source === 'sheet' ? '<span class="sh-bad">⚠️ sin chat</span>' : '',
-		sends.length ? `📤 ${sends.join(' · ')}` : '',
+		sends.length ? `${p.duda && canSend(p) ? 'Detenido:' : '📤'} ${sends.join(' · ')}` : '',
 		p.status === 'skip' ? '🚫 sin mensajes' : '',
 		p.pendingEdit ? '⏳ anotándolo en tu hoja' : '',
 		p.source === 'chat' && p.text ? `💬 ${esc(p.text)}` : ''
 	].filter(Boolean).join(' ')
-	return `<button class="item td-row" data-act="td-pay" data-val="${esc(p.key)}"><span class="grow">${esc(name)}${bits ? `<small>${bits}</small>` : ''}</span>${amount ? `<b class="td-amt">${amount}</b>` : ''}</button>`
+	return `<button class="item td-row" data-act="td-pay" data-val="${esc(p.key)}"><span class="grow">${esc(name)}${bits ? `<small>${bits}</small>` : ''}${dudaHtml(p)}</span>${amount ? `<b class="td-amt">${amount}</b>` : ''}</button>`
 }
 function tdRemRow(r) {
 	const name = titleName(r.name) || r.chatName || 'Chat'
 	const what = r.kind === 'me' ? '⏰ Para ti' : r.slot === 'd1' ? '📤 Un día antes del pago' : r.slot === 'd0' ? '📤 El día del pago' : '📤 Mensaje programado'
 	const st = r.kind === 'me' ? (r.state === 'done' ? ' · ✓ ya te avisó' : '')
-		: r.state === 'failed' ? ` · <span class="sh-bad">no salió: ${esc(r.result || '')}</span>` : r.state === 'sent' ? ' · ✓ enviado' : r.state === 'sending' ? ' · enviando…' : ''
-	return `<button class="item td-row" data-act="td-open" data-val="${esc(r.key)}"><span class="grow">${esc(name)}<small>${what}${st}</small><small class="td-txt">${esc(r.text)}</small></span><span class="td-time">${mxTime(r.at)}</span></button>`
+		: r.state === 'failed' ? ` · <span class="sh-bad">no salió: ${esc(r.result || '')}</span>` : r.state === 'sent' ? ' · ✓ enviado' : r.state === 'sending' ? ' · enviando…' : r.duda ? ' · <span class="sh-bad">detenido</span>' : ''
+	// A qué celular va (o fue); si parece de otra persona, se dice por qué
+	const tel = r.kind === 'send' && r.phone ? ` · al <span class="nw">${esc(tel10(r.phone))}</span>` : ''
+	const stop = r.duda && r.promiseKey && r.state !== 'sent' && r.state !== 'sending'
+	return `<button class="item td-row" data-act="${stop ? 'td-duda' : 'td-open'}" data-val="${esc(stop ? r.promiseKey : r.key)}"><span class="grow">${esc(name)}<small>${what}${tel}${st}</small>${r.duda && !r.hold ? `<small><span class="sh-bad">⚠️ ${esc(upFirst(r.duda))}</span></small>` : ''}<small class="td-txt">${esc(r.text)}</small></span><span class="td-time">${mxTime(r.at)}</span></button>`
 }
 function tdPayMenu(key) {
 	const p = tdData()?.pays.find(x => x.key === key); if (!p) return
 	const actions = []
+	if (p.duda && canSend(p)) actions.push(okAction(key, heldToday(p)))
 	if (p.convKey) actions.push({ text: 'Abrir chat', act: 'sh-open', val: p.convKey })
 	if (p.source === 'sheet') {
 		actions.push({ text: p.state === 'paid' ? '✅ Cambiar cuánto pagó' : '✅ Ya pagó', act: 'sp-paid-ask', val: key })
@@ -2094,7 +2101,7 @@ function convRow(c, d) {
 		side: `${S.sel ? `<span class="pick ${S.sel.has(c.key) ? 'on' : ''}"></span>` : ''}${avatarHtml(c)}`,
 		body: `<div class="top"><span class="name">${esc(convName(c))}${c.name && !c.isGroup && !c.savedName ? ` <span class="cname">${esc(c.name)}</span>` : ''}</span><span class="time ${c.unread ? 'unread' : ''}">${c.lastTs ? timeLabel(c.lastTs) : ''}</span></div>
 				<div class="bottom"><span class="preview">${d[c.key] && c.key !== S.active ? `<b class="draft">Borrador:</b> ${esc(d[c.key])}</span><span hidden>` : ''}${c.lastFromMe && !c.reacted ? (c.lastStatus != null ? `<span class="ptick">${ticks(c.lastStatus)}</span>` : 'Tú: ') : ''}${esc(c.lastText)}</span>${c.muted ? `<span class="r-ic">${IC.mute}</span>` : ''}${c.pinned ? `<span class="r-ic">${IC.pushpinF}</span>` : ''}${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
-				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:#7C5CFF">${c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>`
+				<div class="tags">${accountTag(c.accountId)}${c.labelIds.map(label).filter(Boolean).map(l => `<span class="tag solid" style="--c:${esc(l.color)}">${esc(l.name)}</span>`).join('')}${c.reminder ? `<span class="tag" style="--c:${c.reminder.hold ? '#FF9500' : '#7C5CFF'}">${c.reminder.hold ? '⚠️ ' : c.reminder.kind === 'send' ? '📤 ' : ''}${esc(reminderLabel(c.reminder.at))}</span>` : ''}${c.note ? '<span class="tag" style="--c:#B7791F">Nota</span>' : ''}${S.filter.waiting ? `<span class="tag" style="--c:#E5484D">${waitingLabel(c.lastTs)}</span>` : ''}</div>`
 	}
 }
 
@@ -2321,9 +2328,9 @@ function renderChatHeader() {
 		// Minimizado: fecha corta («hoy 16:56», «23 dic 10:00») para que quepa a la derecha
 		const when = c?.reminder ? (() => { const d = new Date(c.reminder.at), t = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `hoy ${t}` : `${d.toLocaleDateString('es', { day: 'numeric', month: 'short' })} ${t}` })() : ''
 		const html = (min && (c?.note || c?.reminder)
-			? `<div class="banner-pills">${c.note ? `<button class="bpill note" data-act="note">${IC.note}<span>${esc(c.note.split('\n')[0])}</span></button>` : ''}${c.reminder ? `<button class="bpill reminder" data-act="reminder">${c.reminder.kind === 'send' ? '<span>📤</span>' : IC.clock}<span>${esc(when)}</span></button>` : ''}<button class="bpill exp" data-act="banners-toggle" aria-label="Mostrar completo">${IC.chevDown}</button></div>`
+			? `<div class="banner-pills">${c.note ? `<button class="bpill note" data-act="note">${IC.note}<span>${esc(c.note.split('\n')[0])}</span></button>` : ''}${c.reminder ? `<button class="bpill reminder" data-act="reminder">${c.reminder.kind === 'send' ? `<span>${c.reminder.hold ? '⚠️' : '📤'}</span>` : IC.clock}<span>${esc(when)}</span></button>` : ''}<button class="bpill exp" data-act="banners-toggle" aria-label="Mostrar completo">${IC.chevDown}</button></div>`
 			: (c?.note ? `<div class="banner note" data-act="note">${IC.note}<span>${esc(c.note)}</span>${toggle}</div>` : '')
-			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${c.reminder.kind === 'send' ? `📤 Se le enviará ${esc(reminderLabel(c.reminder.at))}` : esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span>${c.note ? '' : toggle}</div>` : ''))
+			+ (c?.reminder ? `<div class="banner reminder" data-act="reminder">${IC.clock}<span>${c.reminder.hold ? `⚠️ Detenido, revisa su celular · ${esc(reminderLabel(c.reminder.at))}` : c.reminder.kind === 'send' ? `📤 Se le enviará ${esc(reminderLabel(c.reminder.at))}` : esc(reminderLabel(c.reminder.at))}${c.reminder.text ? ' · ' + esc(c.reminder.text) : ''}</span>${c.note ? '' : toggle}</div>` : ''))
 			+ liveActive().filter(l => l.key === S.active).map(l => `<div class="banner live" data-act="live-stop" data-val="${esc(l.token)}">${IC.pin}<span>Compartiendo tu ubicación en tiempo real · ${liveLeft(l.expiresAt)}${liveWatch == null ? ' · abre la app para que se actualice' : ''}</span><b>Detener</b></div>`).join('')
 		if (banners.innerHTML !== html) banners.innerHTML = html
 	}
@@ -2559,8 +2566,9 @@ function ciPromisesHTML(chatList, sh) {
 	const sheetRows = list.map(p => {
 		const next = p.sends.filter(s => s.at && !s.done).map(s => sendWhen(s.at, p.zone))
 		const paid = p.paidAmount != null && p.paidAmount !== p.amount ? `💵 Pagó ${pesos(p.paidAmount)}${p.amount ? ' de ' + pesos(p.amount) : ''}` : ''
-		const sub = ['📊 De tu hoja', paid, p.pendingEdit ? '⏳ anotándolo en tu hoja' : '', next.length ? `📤 ${next.join(' · ')}` : ''].filter(Boolean).join(' · ')
-		return `<div class="sp-cell"><div class="item"><span class="grow">${p.amount ? `<b>${pesos(p.amount)}</b> · ` : ''}${day(p.date)}<small>${esc(sub)}</small></span>${tag(stateOf(p))}</div>
+		const sub = ['📊 De tu hoja', paid, p.pendingEdit ? '⏳ anotándolo en tu hoja' : '', next.length ? `${p.duda ? 'detenido:' : '📤'} ${next.join(' · ')}` : ''].filter(Boolean).join(' · ')
+		return `<div class="sp-cell"><div class="item"><span class="grow">${p.amount ? `<b>${pesos(p.amount)}</b> · ` : ''}${day(p.date)}<small>${esc(sub)}</small>${p.duda ? `<small>Es de ${esc(titleName(p.name))}</small>${dudaHtml(p)}` : ''}</span>${tag(stateOf(p))}</div>${p.duda && canSend(p) ? `
+			<button class="sp-ok" data-act="sh-ok" data-val="${esc(p.key)}">Sí es su celular</button>` : ''}
 			<div class="sp-seg"><div class="seg" role="group" aria-label="¿Pagó?">${SEG.map(([st, t]) => `<button class="seg-btn${p.state === st ? ' on' : ''}" data-act="${st === 'paid' ? 'sp-paid' : 'sp-set'}" data-val="${st === 'paid' ? '' : st + '@@'}${esc(p.key)}"${p.state === st ? ' aria-pressed="true"' : ''}>${t}</button>`).join('')}</div></div>
 			${paidEditor(p, true)}</div>`
 	}).join('')
@@ -2692,7 +2700,7 @@ function ciRest(key, cc, info, sh) {
 
 		<div id="ci-prom">${ciPromisesHTML(sh?.chat ?? info.promises ?? [], sh)}</div>
 
-		${info.reminders.length ? `<div class="section">Recordatorios</div><div class="group">${info.reminders.map(r => `<button class="item" data-act="reminder"><span class="grow">${r.kind === 'send' ? '📤' : '⏰'} ${esc(reminderLabel(r.at))}${r.kind === 'send' ? ' · se le enviará' : ''}<small>${esc(r.text || '')}</small></span></button>`).join('')}</div>` : ''}
+		${info.reminders.length ? `<div class="section">Recordatorios</div><div class="group">${info.reminders.map(r => `<button class="item" data-act="reminder"><span class="grow">${r.hold ? '⚠️' : r.kind === 'send' ? '📤' : '⏰'} ${esc(reminderLabel(r.at))}${r.hold ? ' · detenido, revisa su celular' : r.kind === 'send' ? ' · se le enviará' : ''}<small>${esc(r.text || '')}</small></span></button>`).join('')}</div>` : ''}
 
 		<div class="section">Actividad</div>
 		<div class="group">
@@ -2740,10 +2748,9 @@ function localInputValue(d) {
 
 async function openReminder(key = S.active) {
 	const c = conv(key)
-	let list = []
-	try { list = await api('GET', `/conversations/${enc(key)}/reminders`) } catch {}
-	const pending = list.filter(r => !r.done)
-	const past = list.filter(r => r.done)
+	// Con mala señal se abre sin esperar la lista; lo programado se agrega al llegar
+	const asked = api('GET', `/conversations/${enc(key)}/reminders`).catch(() => [])
+	const list = await Promise.race([asked, sleep(350)])
 	const tomorrow = new Date(Date.now() + 864e5)
 	tomorrow.setHours(10, 0, 0, 0)
 	const quick = [
@@ -2754,14 +2761,19 @@ async function openReminder(key = S.active) {
 	]
 	// Recordarme a mí, o dejar programado un mensaje que sale solo desde el número de este chat
 	let mode = store.get('remMode', 'me') === 'send' ? 'send' : 'me'
-	const remRow = r => `<div class="item"><span class="grow">${r.kind === 'send' ? `📤 ${esc(reminderLabel(r.at))} · se le enviará` : `⏰ ${esc(reminderLabel(r.at))}`}${r.source === 'sheet' ? '<small>📊 De tu hoja de pagos (si lo quitas, no se vuelve a poner)</small>' : ''}<small>${esc(r.text || '')}</small></span><button class="icon-btn" data-act="rem-del" data-val="${r.id}" aria-label="${r.kind === 'send' ? 'Cancelar envío' : 'Borrar'}">${IC.trash}</button></div>`
+	const remRow = r => `<div class="item"><span class="grow">${r.hold ? `⚠️ ${esc(reminderLabel(r.at))} · detenido, revisa su celular` : r.kind === 'send' ? `📤 ${esc(reminderLabel(r.at))} · se le enviará` : `⏰ ${esc(reminderLabel(r.at))}`}${r.source === 'sheet' ? '<small>📊 De tu hoja de pagos (si lo quitas, no se vuelve a poner)</small>' : ''}<small>${esc(r.text || '')}</small></span><button class="icon-btn" data-act="rem-del" data-val="${r.id}" aria-label="${r.kind === 'send' ? 'Cancelar envío' : 'Borrar'}">${IC.trash}</button></div>`
 	const pastRow = r => {
 		const ok = r.result === 'Enviado', wip = r.result === 'Enviando…'
 		const why = String(r.result || '')
 		return `<div class="item"><span class="grow">${ok ? '✅' : wip ? '📤' : '⚠️'} ${esc(reminderLabel(r.at))} · ${ok ? 'Enviado' : wip ? 'Enviando…' : 'No se envió'}<small>${esc(ok || wip ? r.text : why.charAt(0).toUpperCase() + why.slice(1))}</small></span></div>`
 	}
+	const pendingHtml = l => l.some(r => !r.done) ? `<div class="section">Pendientes</div><div class="group">${l.filter(r => !r.done).map(remRow).join('')}</div>` : ''
+	const pastHtml = l => l.some(r => r.done) ? `<div class="section">Últimos mensajes programados</div><div class="group">${l.filter(r => r.done).map(pastRow).join('')}</div>` : ''
+	// Para quién es: siempre a la vista, para no programárselo a otra persona
+	const tel = c?.phone && !c.isGroup ? fmtPhone(c.phone) : '', who = c ? c.isGroup ? convName(c) : personName(c, key) : fmtPhone(jidOf(key).split('@')[0])
 	sheet('Recordatorio', `
-		${pending.length ? `<div class="section">Pendientes</div><div class="group">${pending.map(remRow).join('')}</div>` : ''}
+		<div class="group rm-who"><div class="item">${c ? avatarHtml(c) : ''}<span class="grow">${esc(who)}<small>${tel && tel !== who ? `<span class="nw">${esc(tel)}</span> · ` : ''}desde ${accountTag(accOf(key))}</small></span></div></div>
+		${list ? pendingHtml(list) : ''}
 		<div class="seg" style="margin:12px 16px 0">
 			<button class="seg-btn ${mode === 'me' ? 'on' : ''}" data-rm-mode="me">⏰ Recordarme</button>
 			<button class="seg-btn ${mode === 'send' ? 'on' : ''}" data-rm-mode="send">📤 Enviar al cliente</button>
@@ -2775,7 +2787,8 @@ async function openReminder(key = S.active) {
 		<p class="hint rm-me">Te llega una notificación a la hora elegida, aunque la app esté cerrada.</p>
 		<p class="hint rm-send">Sale solo desde ${c ? accountTag(c.accountId) : 'el número de este chat'} a esa hora (de 7:00 a 22:00, hora del cliente). Si en ese momento el número está bloqueado, desvinculado, desconectado o restringido, no se manda, ni después cuando vuelva; te avisa.</p>
 		<div class="pad"><button class="btn primary" id="rm-save"></button></div>
-		${past.length ? `<div class="section">Últimos mensajes programados</div><div class="group">${past.map(pastRow).join('')}</div>` : ''}`, el => {
+		<div id="rm-list">${list ? pastHtml(list) : ''}</div>`, el => {
+		if (!list) asked.then(l => { const box = $('#rm-list', el); if (box) box.innerHTML = pendingHtml(l) + pastHtml(l) })
 		const setMode = m => {
 			mode = m
 			store.set('remMode', m)
@@ -2796,12 +2809,18 @@ async function openReminder(key = S.active) {
 			const at = new Date($('#rm-at', el).value).getTime()
 			if (!at) return toast('Elige la fecha y hora')
 			const send = mode === 'send'
-			const text = send ? fillReply($('#rm-msg', el).value.trim()) : $('#rm-text', el).value
+			const text = send ? fillReply($('#rm-msg', el).value.trim(), key) : $('#rm-text', el).value
 			if (send && !text) return toast('Escribe el mensaje que se le enviará')
 			const btn = $('#rm-save', el)
 			btn.disabled = true
 			try {
-				const updated = await api('POST', `/conversations/${enc(key)}/reminders`, { at, text, send })
+				const path = `/conversations/${enc(key)}/reminders`
+				let updated = await api('POST', path, { at, text, send })
+				if (updated?.ask) {
+					// Saluda a alguien que no es el de este chat
+					if (!await ask(`¿Programarlo así? ${updated.ask}`, { ok: 'Programar' })) return
+					updated = await api('POST', path, { at, text, send, sure: true })
+				}
 				if (updated) upsertConv(updated)
 				closeSheet()
 				renderChatHeader()
@@ -2812,8 +2831,8 @@ async function openReminder(key = S.active) {
 }
 
 // ---------- Respuestas rápidas ----------
-function fillReply(text) {
-	const c = conv(S.active)
+function fillReply(text, key = S.active) {
+	const c = conv(key)
 	const first = (c?.name || '').trim().split(/\s+/)[0] || ''
 	return text.replace(/\{nombre\}/gi, first).replace(/\s+([,.!?])/g, '$1').replace(/Hola\s*,/i, 'Hola,')
 }
@@ -5421,7 +5440,7 @@ async function loadSheetSum() {
 	const el = $('#sh-sum'); if (!el) return
 	try {
 		const s = await api('GET', '/sheet?summary=1')
-		el.textContent = S.setVals.sheet = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}`
+		el.textContent = S.setVals.sheet = !s.connected ? 'Sin conectar' : s.error ? `⚠️ ${s.error}` : !s.lastAt ? 'Esperando tu hoja…' : `Leída ${seenAgo(s.lastAt)} · ${s.upcoming} ${s.upcoming === 1 ? 'promesa pendiente' : 'promesas pendientes'}${s.revisar ? ` · ⚠️ ${plural(s.revisar, 'celular', 'celulares')} por revisar` : ''}`
 	} catch { el.textContent = 'No se pudo cargar' }
 }
 async function loadSheet() {
@@ -5545,6 +5564,19 @@ function timeOptions(cur) {
 const shortDay = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
 const BAD_ACC = { blocked: '🚫 bloqueado', logged_out: '⚠️ desvinculado', qr: '⚠️ desvinculado' }
 
+// ---- Celulares que parecen de otra persona ----
+const tel10 = p => String(p || '').replace(/^(55|56|33|81)(\d{4})(\d{4})$/, '$1 $2 $3').replace(/^(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3')
+const upFirst = t => t.charAt(0).toUpperCase() + t.slice(1)
+const canSend = p => ['scheduled', 'nochat', 'idle'].includes(p.status)
+const dudaHtml = p => p.duda ? `<small><span class="sh-bad">⚠️ ${esc(upFirst(p.duda.text))}</span></small>${p.duda.right ? `<small>En tus listas el suyo es <b class="nw">${esc(tel10(p.duda.right))}</b></small>` : ''}` : ''
+// Hoy se detuvo por eso: al confirmar sale en seguida
+const heldToday = p => (p.sends || []).some(s => s.hold && /^hoy/.test(sendWhen(s.at, p.zone)))
+const okAction = (key, held) => ({ text: held ? 'Sí es su celular: mandarle ya' : 'Sí es su celular', act: 'sh-ok', val: key })
+function dudaMenu(key) {
+	const r = tdData()?.reminders.find(x => x.promiseKey === key && x.duda); if (!r) return
+	actionSheet(`${titleName(r.name) || 'Sin nombre'} · ${tel10(r.phone)}`, [okAction(key, r.hold), { text: 'Abrir chat', act: 'sh-open', val: r.key }, { text: 'No mandarle', act: 'sh-skip', val: key, danger: true }])
+}
+
 // Fecha y hora del envío en la hora del cliente (la que elegiste en «Cuándo se le manda»)
 function sendWhen(at, zone) {
 	const tz = zone || 'America/Mexico_City'
@@ -5556,12 +5588,12 @@ function sendWhen(at, zone) {
 function sheetRow(p) {
 	const money = p.amount ? ` · $${Number(p.amount).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''
 	const sends = p.sends.map(s => s.removed ? `<span class="muted">${s.slot === 'd1' ? 'víspera' : 'el día'}: quitado</span>`
-		: `<span class="nw">${esc(sendWhen(s.at, p.zone))}${!s.done ? '' : s.result === 'Enviado' ? ' ✓' : s.result === 'Enviando…' ? ' …' : ''}</span>${!s.done || ['Enviado', 'Enviando…'].includes(s.result) ? '' : ` <span class="sh-bad">⚠️ ${esc(s.result || 'no se envió')}</span>`}`).join(' · ')
+		: `<span class="nw">${esc(sendWhen(s.at, p.zone))}${!s.done ? '' : s.result === 'Enviado' ? ' ✓' : s.result === 'Enviando…' ? ' …' : ''}</span>${!s.done || ['Enviado', 'Enviando…'].includes(s.result) || (s.hold && p.duda) ? '' : ` <span class="sh-bad">⚠️ ${esc(s.result || 'no se envió')}</span>`}`).join(' · ')
 	const status = p.status === 'scheduled' ? '' : p.status === 'paid' && p.paidAmount != null ? `✅ Pagó ${pesos(p.paidAmount)}: ya no se le manda` : SHEET_STATUS[p.status] || ''
 	const acc = p.accountId ? `${accountTag(p.accountId)}${BAD_ACC[p.accountStatus] ? ` <span class="sh-bad">${BAD_ACC[p.accountStatus]}</span>` : ''} ` : ''
-	const line = [status && esc(status), sends && `📤 ${sends}`].filter(Boolean).join(' · ')
+	const line = [status && esc(status), sends && `${p.duda && canSend(p) ? 'Detenido:' : '📤'} ${sends}`].filter(Boolean).join(' · ')
 	return `<div class="item sh-row" data-act="sh-row" data-val="${esc(p.key)}">
-		<span class="grow">${esc(titleName(p.name) || '+52 ' + p.phone)}<small>Paga el ${esc(shortDay(p.date))}${money}</small>${acc || line ? `<small>${acc}${line}</small>` : ''}</span>${IC.chevron}
+		<span class="grow">${esc(titleName(p.name) || '+52 ' + p.phone)}<small>Paga el ${esc(shortDay(p.date))}${money}${p.duda ? ` · <span class="nw">${esc(tel10(p.phone))}</span>` : ''}</small>${dudaHtml(p)}${acc || line ? `<small>${acc}${line}</small>` : ''}</span>${IC.chevron}
 	</div>`
 }
 
@@ -5574,10 +5606,11 @@ function renderSheet() {
 		: !last ? ['⏳ Esperando tu hoja', 'Sigue los pasos de abajo.']
 		: ['✅ Conectada', `Leída ${seenAgo(last.at)} · ${last.sheets.map(esc).join(', ')} · ${last.promises} ${last.promises === 1 ? 'promesa' : 'promesas'}`]
 	const oldCode = Boolean(key && last && !last.error && (last.version || 1) < 3)
+	const check = promises.filter(p => p.duda && canSend(p)), sure = promises.filter(p => !check.includes(p))
 	const groups = [
-		['Sin chat con tus números', promises.filter(p => p.status === 'nochat'), 'Toca una para elegir desde qué número mandarle.'],
-		['Próximos mensajes', promises.filter(p => p.status === 'scheduled'), ''],
-		['Sin mensajes por mandar', promises.filter(p => !['nochat', 'scheduled'].includes(p.status)), '']
+		['Sin chat con tus números', sure.filter(p => p.status === 'nochat'), 'Toca una para elegir desde qué número mandarle.'],
+		['Próximos mensajes', sure.filter(p => p.status === 'scheduled'), ''],
+		['Sin mensajes por mandar', sure.filter(p => !['nochat', 'scheduled'].includes(p.status)), '']
 	]
 	const steps = `
 		<ol class="sh-steps">
@@ -5597,6 +5630,9 @@ function renderSheet() {
 			<p class="hint">La hoja sigue siendo tuya y privada: un pequeño código dentro de ella le manda los cambios a tu app.</p>`
 		: last && !last.error ? `<details class="sh-how"${oldCode ? ' open' : ''}><summary class="section">Cómo conectarla otra vez</summary>${steps}</details>`
 		: `<div class="section">Cómo conectarla</div>${steps}`}
+
+		${check.length ? `<div class="section">Celulares por revisar (${check.length})</div><div class="group">${check.map(sheetRow).join('')}</div>
+		<p class="hint">Parecen de otra persona. No se les manda recordatorio hasta que corrijas el CELULAR en tu hoja o, si está bien, lo confirmes aquí.</p>` : ''}
 
 		<div class="section">Cuándo se le manda</div>
 		<div class="group">
@@ -5627,15 +5663,16 @@ function renderSheet() {
 function sheetRowMenu(key) {
 	const p = S.sheet?.promises.find(x => x.key === key); if (!p) return
 	const actions = []
+	if (p.duda && canSend(p)) actions.push(okAction(key, heldToday(p)))
 	if (p.convKey) actions.push({ text: 'Abrir chat', act: 'sh-open', val: p.convKey })
-	if (['scheduled', 'nochat', 'idle'].includes(p.status)) actions.push({ text: p.accountId ? 'Mandar desde otro número' : 'Elegir desde qué número', act: 'sh-pick', val: key })
+	if (canSend(p)) actions.push({ text: p.accountId ? 'Mandar desde otro número' : 'Elegir desde qué número', act: 'sh-pick', val: key })
 	if (p.status === 'skip' || p.sends.some(s => s.removed)) actions.push({ text: 'Volver a programarle', act: 'sh-unskip', val: key })
 	if (p.status !== 'gone') {
 		actions.push({ text: p.state === 'paid' ? '✅ Cambiar cuánto pagó' : '✅ Ya pagó', act: 'sp-paid-ask', val: key })
 		if (p.state !== 'broken') actions.push({ text: '❌ No pagó', act: 'sp-set', val: `broken@@${key}` })
 		if (p.state !== 'pending') actions.push({ text: 'Quitar la marca (pendiente)', act: 'sp-set', val: `pending@@${key}` })
 	}
-	if (['scheduled', 'nochat', 'idle'].includes(p.status)) actions.push({ text: 'No mandarle', act: 'sh-skip', val: key, danger: true })
+	if (canSend(p)) actions.push({ text: 'No mandarle', act: 'sh-skip', val: key, danger: true })
 	actionSheet(`${titleName(p.name) || '+52 ' + p.phone} · paga el ${shortDay(p.date)}`, actions)
 }
 function sheetPickAccount(key) {
@@ -6464,6 +6501,17 @@ document.addEventListener('click', async e => {
 		case 'td-sel': { TD.sel = val; return renderToday() }
 		case 'td-pay': return tdPayMenu(val)
 		case 'td-open': return go('#/chat/' + enc(val))
+		case 'td-duda': return dudaMenu(val)
+		case 'sh-ok': {
+			try {
+				const r = await api('POST', `/sheet/promises/${enc(val)}/ok`)
+				toast(r.sale ? 'Listo: su recordatorio sale en un momento 📤' : 'Listo: ya se le puede mandar')
+				if ($('#ci-prom')) refreshCiPromises()
+				if (route().name === 'sheet') loadSheet()
+				loadTodaySoon()
+			} catch (err) { toast(err.message) }
+			return
+		}
 		case 'sh-open': return go('#/chat/' + enc(val))
 		case 'sh-pick': return sheetPickAccount(val)
 		case 'sh-acc': {
@@ -6500,7 +6548,7 @@ document.addEventListener('click', async e => {
 			return
 		}
 		case 'sh-skip': case 'sh-unskip': {
-			try { await api('POST', `/sheet/promises/${enc(val)}/skip`, { skip: act === 'sh-skip' }); toast(act === 'sh-skip' ? 'Ya no se le manda' : 'Se le vuelve a programar'); loadSheet() } catch (err) { toast(err.message) }
+			try { await api('POST', `/sheet/promises/${enc(val)}/skip`, { skip: act === 'sh-skip' }); toast(act === 'sh-skip' ? 'Ya no se le manda' : 'Se le vuelve a programar'); loadSheet(); loadTodaySoon() } catch (err) { toast(err.message) }
 			return
 		}
 		case 'wu-open-prot': { e.preventDefault(); S.wuTab = 'proteccion'; try { localStorage.setItem('wuTab', 'proteccion') } catch {} location.hash = '#/warmup'; return }

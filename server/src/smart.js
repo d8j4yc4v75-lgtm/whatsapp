@@ -153,6 +153,8 @@ export function promisedDate(text, now = Date.now()) {
 	if (addDays === null) {
 		const w = t.match(/\b(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/)
 		if (w) addDays = (WEEKDAYS[w[1]] - today.wd + 7) % 7
+		// En viernes, «el viernes le deposito» es el que sigue: si fuera hoy, diría «hoy»
+		if (addDays === 0 && new RegExp(`\\b(el|proximo|siguiente|otro)( dia)? ${w[1]}\\b`).test(t)) addDays = 7
 	}
 	if (addDays === null && /\bfin de semana\b/.test(t)) addDays = (6 - today.wd + 7) % 7
 	if (addDays === null && /\b((proxima|siguiente|otra) semana|semana que (entra|viene))\b/.test(t)) addDays = ((1 - today.wd + 7) % 7) || 7
